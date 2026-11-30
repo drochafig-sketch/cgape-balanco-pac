@@ -1488,7 +1488,7 @@ def formatar_percentual(valor):
         # tratado como fração — é o próprio número do percentual (1%), e não
         # 100%, evitando a ambiguidade que gerava "100,0%" incorretamente.
         pct = valor * 100 if 0 < valor < 1 else valor
-        return f"{pct:.2f}".replace(".", ",") + "%"
+        return _texto_avanco_fisico(pct) + "%"
     texto = str(valor).strip()
     if texto == "" or texto.upper() == "NAN":
         return ""
@@ -1956,6 +1956,18 @@ def _fv_duracao(dias):
     return txt
 
 
+def _texto_avanco_fisico(valor):
+    # Avanço físico (30/11/2026): número inteiro, exceto entre 99% e 100%,
+    # onde aparece com uma casa decimal truncada (99,4 / 99,9) — arredondar
+    # 99,6 para "100" dava a falsa impressão de ação concluída.
+    v = float(valor)
+    if v >= 100:
+        return "100"
+    if v > 99:
+        return f"{int(v * 10) / 10:.1f}".replace(".", ",")
+    return str(int(v + 0.5))
+
+
 def _fv_pct(valor):
     s = str(valor if valor is not None else "").replace("%", "").strip()
     if not s:
@@ -2008,7 +2020,7 @@ class GaugeAvancoFicha(Flowable):
             c.drawPath(p, stroke=1, fill=0)
         c.setFillColor(_FV_TEXTO)
         c.setFont(FONTE_PADRAO_NEGRITO, lado * 0.21)
-        c.drawCentredString(cx, cy - lado * 0.07, ("100%" if f"{self.valor:.1f}" == "100.0" else f"{self.valor:.1f}%".replace(".", ",")))
+        c.drawCentredString(cx, cy - lado * 0.07, _texto_avanco_fisico(self.valor) + "%")
         c.setFillColor(_FV_ROTULO)
         c.setFont(FONTE_PADRAO_NEGRITO, 6.5)
         c.drawCentredString(cx, 1, "AVANÇO FÍSICO")
@@ -2256,7 +2268,7 @@ JS_FICHA_VISUAL = r"""
     return '<svg class="fv-gauge-svg" width="' + tamanho + '" height="' + tamanho + '" viewBox="0 0 76 76">'
       + '<path class="fv-gauge-trilho" d="' + ARCO + '" fill="none" stroke-width="9.88" stroke-linecap="round" pathLength="100"></path>'
       + (v > 0.5 ? '<path d="' + ARCO + '" fill="none" stroke="#2E7D32" stroke-width="9.88" stroke-linecap="round" pathLength="100" stroke-dasharray="' + v.toFixed(1) + ' 200"></path>' : '')
-      + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">' + (v.toFixed(1) === "100.0" ? "100" : v.toFixed(1).replace(".", ",")) + '%</text></svg>';
+      + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">' + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
 
   // QR "<lado>:<base64>" (qr_compacto, no Python) -> SVG, sempre escuro sobre
@@ -16439,7 +16451,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       + '<path d="' + _GAUGE_ARCO + '" fill="none" stroke="var(--cor-card-elevado)" stroke-width="9.88" stroke-linecap="round" pathLength="100"></path>'
       + (v > 0.5 ? '<path d="' + _GAUGE_ARCO + '" fill="none" stroke="#2E7D32" stroke-width="9.88" stroke-linecap="round" pathLength="100" stroke-dasharray="' + v.toFixed(1) + ' 200"></path>' : '')
       + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">'
-      + (v.toFixed(1) === "100.0" ? "100" : v.toFixed(1).replace(".", ",")) + '%</text></svg>';
+      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
   function _cardAcao(a, i) {
     var local = a.lk ? '<a href="' + _escCards(a.lk) + '" target="_blank" rel="noopener" class="cards-icone-local" title="Ver localização">' + _ICONE_LOCAL + '</a>' : '';

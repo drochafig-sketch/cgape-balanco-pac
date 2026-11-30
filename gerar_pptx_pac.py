@@ -1948,7 +1948,7 @@ LARGURAS_ENTREGA = [6.3, 4.2, 2.1, 2.9, 2.7]
 
 
 def _linha_entrega(item):
-    avanco = f"{item['avanco']:.0f}%" if item["avanco"] is not None else "-"
+    avanco = _pct_1casa(item["avanco"]) + "%" if item["avanco"] is not None else "-"
     # "(fase)"/"(atual)" indica qual prazo foi usado — ver comentário em
     # calcular_metricas sobre a união Execução do Objeto + status Andamento
     # (pedido do usuário em 12/11/2026).
@@ -2934,8 +2934,13 @@ def _pct_1casa(valor):
     # Avanço físico com uma casa decimal ("65,0") em todos os velocímetros —
     # pedido do usuário em 26/11/2026
     # 100% fica sem casa decimal ("100%") — pedido do usuário em 26/11/2026
-    texto = f"{valor:.1f}"
-    return "100" if texto == "100.0" else texto.replace(".", ",")
+    # 30/11/2026: inteiro, com uma casa (truncada) só entre 99% e 100% —
+    # "99,6" não pode virar "100" e parecer concluída
+    if valor >= 100:
+        return "100"
+    if valor > 99:
+        return f"{int(valor * 10) / 10:.1f}".replace(".", ",")
+    return str(int(valor + 0.5))
 
 
 def _svg_gauge_compartilhado(percentual, tamanho, cor, trilho):
@@ -5698,7 +5703,7 @@ JS_CARDS_OBJETO = r"""
       + '<use href="#pac-gauge" stroke="#E9ECF2"></use>'
       + (v > 0.5 ? '<use href="#pac-gauge" stroke="#2E7D32" stroke-dasharray="' + v.toFixed(1) + ' 200"></use>' : '')
       + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="#0B1F3F">'
-      + (v.toFixed(1) === "100.0" ? "100" : v.toFixed(1).replace(".", ",")) + '%</text></svg>';
+      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
   function card(a) {
     var local = a[C.lk] ? '<a href="' + esc(a[C.lk]) + '" target="_blank" rel="noopener" class="entrega-icone-local" '

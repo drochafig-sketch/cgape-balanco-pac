@@ -1187,7 +1187,15 @@ def pagina_resumo_financeiro(historia, df, estilos):
 
 
 def _texto_avanco(v):
-    return "-" if pd.isna(v) else f"{float(v):.1f}%".replace(".", ",")
+    # inteiro; uma casa (truncada) só entre 99% e 100% (30/11/2026)
+    if pd.isna(v):
+        return "-"
+    v = float(v)
+    if v >= 100:
+        return "100%"
+    if v > 99:
+        return f"{int(v * 10) / 10:.1f}".replace(".", ",") + "%"
+    return str(int(v + 0.5)) + "%"
 
 
 def _data_da_linha(r, eh_licitacao):
