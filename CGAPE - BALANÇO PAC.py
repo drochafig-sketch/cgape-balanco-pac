@@ -10944,7 +10944,7 @@ def montar_html_home():
         f'Base atualizada em {data_monitoramento.strftime("%d/%m/%Y às %Hh%Mmin")}'
         if data_monitoramento else "Base “Ações do Cronograma” não encontrada"
     )
-    return f"""<!DOCTYPE html>
+    pagina = f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CGAPE - BALANÇO PAC</title>
@@ -11077,7 +11077,11 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
   document.getElementById("home-pac").addEventListener("click", function () {{ irPara("pac"); }});
   document.getElementById("home-monitoramento").addEventListener("click", function () {{ irPara("monitoramento"); }});
   document.getElementById("home-prazos").addEventListener("click", function () {{ irPara("prazos"); }});
-  document.getElementById("home-doe").addEventListener("click", function () {{ irPara("doe"); }});
+  // DOE abre por cima da própria HOME (janela embutida — ver o fim de montar_html_home)
+  document.getElementById("home-doe").addEventListener("click", function () {{
+    if (window.doeAbrir) {{ window.doeAbrir(); return; }}
+    irPara("doe");
+  }});
   document.getElementById("home-doe").addEventListener("keydown", function (ev) {{ teclaAtivarHome(ev); }});
   document.getElementById("home-sair").addEventListener("click", async function () {{
     if (pacApiDesktopDisponivel()) {{ await window.pywebview.api.sair(); await window.pywebview.api.ir_para_home(); return; }}
@@ -11107,6 +11111,29 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
 </script>
 </body>
 </html>"""
+    # DOE aberto POR CIMA DA HOME (30/11/2026): antes o cartão trocava a
+    # tela pelo painel do PAC e abria o DOE sobre ele — o PAC aparecia no
+    # fundo. Agora a janela do DOE vem embutida na própria HOME; fechar (×
+    # ou Esc) volta para a HOME sem recarregar nada. As variáveis de cor que
+    # a janela usa (definidas no painel) valem só dentro do #doe-overlay.
+    if doe_liberado:
+        try:
+            injetar = (
+                "<style>\n"
+                "#doe-overlay { --cor-fundo:#EDEFF3; --cor-card:#FFFFFF; --cor-card-elevado:#F2F4F7;"
+                " --cor-texto-primario:#0B1F3F; --cor-texto-secundario:#5B6576; --cor-texto-terciario:#8C97A6;"
+                " --cor-acento-teal:#0B5CAD; --cor-acento-teal-texto:#0B5CAD;"
+                " --fonte:'Roboto', 'Segoe UI', Arial, sans-serif; }\n"
+                "html[data-tema=\"escuro\"] #doe-overlay { --cor-fundo:#0A1628; --cor-card:#13233B;"
+                " --cor-card-elevado:#1C304D; --cor-texto-primario:#EAF0F7; --cor-texto-secundario:#AEBBCD;"
+                " --cor-texto-terciario:#8D9CB2; --cor-acento-teal:#2371C6; --cor-acento-teal-texto:#7DBBF3; }\n"
+                "</style>\n" + _modulo_doe().HTML_JANELA
+            )
+            pagina = pagina.replace("</body>", injetar + "\n</body>", 1)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+    return pagina
 
 
 def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, abrir_doe=False):

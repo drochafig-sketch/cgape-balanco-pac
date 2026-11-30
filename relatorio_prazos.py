@@ -84,9 +84,7 @@ def preparar(itens, hoje=None):
             situacao = "vence hoje"
         else:
             situacao = f"faltam {dias} {'dia' if dias == 1 else 'dias'}"
-        inf = str(r.get("prazo_informado") or "").strip()
-        if _norm(inf) == "a definir":
-            inf = ""
+        inf = ""  # "prazo informado" (planilha antiga) não sai mais nos relatórios (30/11/2026)
         inv = r.get("investimento")
         try:
             inv = float(inv) if inv not in (None, "") else None
@@ -121,7 +119,9 @@ def resumo(linhas):
             o["inv"] += x["investimento"]
             o["n_inv"] += 1
     orgaos = sorted(por_orgao.items(), key=lambda kv: (-kv[1]["total"], _norm(kv[0])))
-    return {"total": len(linhas), "cont": cont, "inv_total": sum(invs), "n_inv": len(invs), "orgaos": orgaos}
+    # status com ao menos uma ação — os zerados não aparecem nos relatórios (30/11/2026)
+    ativos = [a for a in ALERTAS if cont[a]]
+    return {"total": len(linhas), "cont": cont, "ativos": ativos, "inv_total": sum(invs), "n_inv": len(invs), "orgaos": orgaos}
 
 
 def grupos(linhas):
@@ -152,8 +152,10 @@ def montar(itens, formato, recorte="", atualizado_em=""):
 # celular em paisagem (cabeçalho compacto, indicadores numa linha só, ações em
 # duas colunas). Cada ação tem o seu botão de compartilhar no WhatsApp, com o
 # texto da ação já montado (wa.me abre a escolha do contato).
-EMOJI_ALERTA = {"Vencido": "\U0001F534", "Crítico": "\U0001F7E0", "Atenção": "\U0001F7E1",
-                "OK": "\U0001F7E2", "Sem data": "⚪", "Concluído": "\U0001F535"}
+# só símbolos do plano básico Unicode (3 bytes): no compartilhamento pelo .exe
+# os emojis de 4 bytes (círculos coloridos) chegavam como "?" (30/11/2026)
+# ⛔ vencido · ⏰ crítico · ⚠️ atenção · ✅ ok · ❔ sem data · ✔️ concluído
+EMOJI_ALERTA = {"Vencido": "\u26D4", "Crítico": "\u23F0", "Atenção": "\u26A0\uFE0F", "OK": "\u2705", "Sem data": "\u2754", "Concluído": "\u2714\uFE0F"}
 
 _ICONE_WHATS = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 '
                 '2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 '
@@ -217,7 +219,7 @@ header .sub { color:#C9D6EA; font-size:13px; }
 main { max-width:1680px; margin:0 auto; padding:20px max(20px, env(safe-area-inset-right)) 56px max(20px, env(safe-area-inset-left)); }
 
 /* indicadores */
-.kpis { display:grid; grid-template-columns:repeat(10, minmax(0, 1fr)); gap:12px; margin-bottom:24px; }
+.kpis { display:grid; grid-template-columns:repeat(calc(var(--na, 6) + 4), minmax(0, 1fr)); gap:12px; margin-bottom:24px; }
 .kpi { background:var(--card); border-radius:12px; padding:12px 14px; border-left:5px solid var(--c, var(--acento));
   box-shadow:var(--sombra); text-decoration:none; color:inherit; display:block; min-width:0; }
 a.kpi { transition:box-shadow .15s, transform .15s; } a.kpi:hover { box-shadow:var(--sombra2); transform:translateY(-1px); }
@@ -352,7 +354,7 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   header h1 { font-size:18px; margin:0; }
   header .sub { font-size:11.5px; }
   main { padding-top:12px; }
-  .kpis { grid-template-columns:minmax(0, .9fr) repeat(6, minmax(0, .75fr)) minmax(0, 1.6fr); gap:6px; margin-bottom:16px; }
+  .kpis { grid-template-columns:minmax(0, .9fr) repeat(var(--na, 6), minmax(0, .75fr)) minmax(0, 1.6fr); gap:6px; margin-bottom:16px; }
   .kpi { padding:7px 8px; border-left-width:4px; display:block; }
   .kpi.total, .kpi.inv { grid-column:auto; display:block; }
   .kpi b, .kpi.total b, .kpi.inv b { font-size:20px; }
@@ -433,7 +435,7 @@ def _html(linhas, res, info):
     e = html.escape
     kpis = [f'<div class="kpi total"><span>AÇÕES NO RECORTE</span><b>{res["total"]}</b>'
             f'<small>{e(info["recorte"])}</small></div>']
-    for a in ALERTAS:
+    for a in res["ativos"]:
         n = res["cont"][a]
         kpis.append(f'<a class="kpi{" zero" if not n else ""}" href="#g-{_slug(a)}" '
                     f'style="--c:#{ALERTA_COR[a]}"><span>{e(a.upper())}</span><b>{n}</b>'
@@ -442,11 +444,11 @@ def _html(linhas, res, info):
     kpis.append(f'<div class="kpi inv"><span>INVESTIMENTO</span><b{"" if res["n_inv"] else " class=ni"}>{e(inv_txt)}</b>'
                 f'<small>{res["n_inv"]} de {res["total"]} ações com valor informado</small></div>')
 
-    cab_org = "".join(f'<th style="--c:#{ALERTA_COR[a]}">{e(a)}</th>' for a in ALERTAS)
+    cab_org = "".join(f'<th style="--c:#{ALERTA_COR[a]}">{e(a)}</th>' for a in res["ativos"])
     lin_org, cards_org = [], []
     for nome, o in res["orgaos"]:
         cels = "".join(f'<td class="n{" z" if not o[a] else ""}" style="--c:#{ALERTA_COR[a]}">{o[a] or "–"}</td>'
-                       for a in ALERTAS)
+                       for a in res["ativos"])
         inv_o = moeda(o["inv"], True) if o["n_inv"] else ""
         lin_org.append(f'<tr><td class="org">{e(nome)}</td>{cels}<td class="n tot">{o["total"]}</td>'
                        f'<td class="r">{e(inv_o) or "–"}</td></tr>')
@@ -506,7 +508,7 @@ def _html(linhas, res, info):
   <button type="button" id="tema">Tema</button>
 </div></header>
 <main>
-  <div class="kpis">{"".join(kpis)}</div>
+  <div class="kpis" style="--na:{len(res["ativos"])}">{"".join(kpis)}</div>
   <h2 class="tit">Resumo por órgão / ministério</h2>
   <div class="tabela"><table><thead><tr><th>Órgão / Ministério</th>{cab_org}<th>Total</th><th>Investimento</th></tr></thead>
   <tbody>{"".join(lin_org)}</tbody></table></div>
@@ -589,7 +591,7 @@ def _pdf(linhas, res, info):
     # indicadores
     cel_k, cores_k = [], []
     itens_k = [("AÇÕES", str(res["total"]), "no recorte", NAVY)]
-    itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in ALERTAS]
+    itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in res["ativos"]]
     itens_k.append(("INVESTIMENTO", moeda(res["inv_total"], True) if res["n_inv"] else "—",
                     f"{res['n_inv']} de {res['total']} com valor", VERMELHO))
     for rot, val, sub, cor in itens_k:
@@ -609,16 +611,17 @@ def _pdf(linhas, res, info):
 
     # resumo por órgão
     el.append(Paragraph("Resumo por órgão / ministério", st["sec"]))
-    cab = [Paragraph("Órgão / Ministério", st["cab"])] + [Paragraph(e(a), st["cabc"]) for a in ALERTAS] + \
+    cab = [Paragraph("Órgão / Ministério", st["cab"])] + [Paragraph(e(a), st["cabc"]) for a in res["ativos"]] + \
           [Paragraph("Total", st["cabc"]), Paragraph("Investimento", st["cabd"])]
     dados = [cab]
     for nome, o in res["orgaos"]:
         dados.append([Paragraph(e(nome), st["celb"])] +
                      [Paragraph(f'<font color="#{ALERTA_COR[a] if o[a] else "8A93A3"}">{o[a] or "–"}</font>', st["num"])
-                      for a in ALERTAS] +
+                      for a in res["ativos"]] +
                      [Paragraph(str(o["total"]), st["num"]),
                       Paragraph(e(moeda(o["inv"], True)) if o["n_inv"] else "–", st["dir"])])
-    lc = [util * 0.34] + [util * 0.07] * 6 + [util * 0.07, util * 0.17]
+    na = len(res["ativos"])
+    lc = [util * (0.76 - 0.07 * na)] + [util * 0.07] * na + [util * 0.07, util * 0.17]
     to = Table(dados, colWidths=lc, repeatRows=1)
     to.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), c(NAVY)), ("LINEBELOW", (0, 0), (-1, 0), 2, c(VERMELHO)),
@@ -747,7 +750,7 @@ def _pptx(linhas, res, info):
     sl = prs.slides.add_slide(vazio)
     cabecalho(sl, "Visão geral")
     itens_k = [("AÇÕES NO RECORTE", str(res["total"]), "", NAVY)]
-    itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in ALERTAS]
+    itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in res["ativos"]]
     x0, y0, gap = cm(0.8), cm(2.6), cm(0.3)
     lk = (W - 2 * x0 - gap * (len(itens_k) - 1)) // len(itens_k)
     for i, (rot, val, sub, cor) in enumerate(itens_k):
@@ -768,22 +771,24 @@ def _pptx(linhas, res, info):
     orgaos = res["orgaos"]
 
     def tabela_orgaos(sl, y, lst):
-        cols = ["Órgão / Ministério"] + ALERTAS + ["Total", "Investimento"]
-        larg = [cm(12.77)] + [cm(2.2)] * 6 + [cm(1.9), cm(4.4)]
+        ativos = res["ativos"]
+        na = len(ativos)
+        cols = ["Órgão / Ministério"] + ativos + ["Total", "Investimento"]
+        larg = [cm(32.27 - 2.2 * na - 6.3)] + [cm(2.2)] * na + [cm(1.9), cm(4.4)]
         tb = sl.shapes.add_table(len(lst) + 1, len(cols), x0, y, sum(larg, Emu(0)), cm(0.75) * (len(lst) + 1)).table
         for j, wj in enumerate(larg):
             tb.columns[j].width = wj
         for j, ctxt in enumerate(cols):
-            _cel(tb.cell(0, j), ctxt, 10, True, "FFFFFF", NAVY if j not in range(1, 7) else ALERTA_COR[ALERTAS[j - 1]],
+            _cel(tb.cell(0, j), ctxt, 10, True, "FFFFFF", NAVY if j not in range(1, na + 1) else ALERTA_COR[ativos[j - 1]],
                  PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
         for i, (nome, o) in enumerate(lst, 1):
             fundo = "FFFFFF" if i % 2 else "F7F8FA"
             _cel(tb.cell(i, 0), nome, 10, True, NAVY, fundo)
-            for j, a in enumerate(ALERTAS, 1):
+            for j, a in enumerate(ativos, 1):
                 _cel(tb.cell(i, j), str(o[a]) if o[a] else "–", 11, bool(o[a]),
                      ALERTA_COR[a] if o[a] else "8A93A3", fundo, PP_ALIGN.CENTER)
-            _cel(tb.cell(i, 7), str(o["total"]), 11, True, NAVY, fundo, PP_ALIGN.CENTER)
-            _cel(tb.cell(i, 8), moeda(o["inv"], True) if o["n_inv"] else "–", 10, True, NAVY, fundo, PP_ALIGN.RIGHT)
+            _cel(tb.cell(i, na + 1), str(o["total"]), 11, True, NAVY, fundo, PP_ALIGN.CENTER)
+            _cel(tb.cell(i, na + 2), moeda(o["inv"], True) if o["n_inv"] else "–", 10, True, NAVY, fundo, PP_ALIGN.RIGHT)
 
     def _cel(cel, txt, pt, neg, cor, fundo, alin=PP_ALIGN.LEFT):
         cel.fill.solid()

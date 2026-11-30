@@ -200,7 +200,8 @@ NOME_DADOS = "Controle de Prazos - dados.json"
 NOME_HISTORICO = "Controle de Prazos - historico.jsonl"
 NOME_BACKUPS = "Controle de Prazos - backups"
 MAX_BACKUPS = 60
-CAMPOS_EDITAVEIS = ("ministerio", "eixo", "projeto", "descricao", "prazo_informado",
+# "prazo_informado" (texto da planilha antiga) saiu da tela e da edição em 30/11/2026
+CAMPOS_EDITAVEIS = ("ministerio", "eixo", "projeto", "descricao",
                     "data_prazo", "status", "responsavel", "observacoes", "fonte")
 LIMITE_TEXTO = 4000
 
@@ -527,7 +528,7 @@ def planilha_exportacao_bytes():
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = ABA_DADOS
-    cab = ["ID", "Ministério/Órgão", "Eixo", "Projeto/Frente", "Descrição", "Prazo informado",
+    cab = ["ID", "Ministério/Órgão", "Eixo", "Projeto/Frente", "Descrição",
            "Data prazo (ref.)", "Status", "Responsável", "Investimento (R$)", "Dias", "Alerta", "Observações",
            "Fonte (slide)", "Última atualização"]
     ws.append(cab)
@@ -543,12 +544,12 @@ def planilha_exportacao_bytes():
         alerta = ("Concluído" if concl else "Sem data" if d is None else "Vencido" if dias < 0
                   else "Crítico" if dias <= 7 else "Atenção" if dias <= 30 else "OK")
         ws.append([int(r["id"]) if str(r["id"]).isdigit() else r["id"], r.get("ministerio"), r.get("eixo"),
-                   r.get("projeto"), r.get("descricao"), r.get("prazo_informado"), d, r.get("status"),
+                   r.get("projeto"), r.get("descricao"), d, r.get("status"),
                    r.get("responsavel"), r.get("investimento"), None if concl else dias, alerta, r.get("observacoes"),
                    r.get("fonte"), r.get("ultima_atualizacao")])
-        ws.cell(ws.max_row, 7).number_format = "DD/MM/YYYY"
-        ws.cell(ws.max_row, 10).number_format = '"R$" #,##0.00'
-    for col, larg in zip("ABCDEFGHIJKLMNO", (6, 28, 16, 28, 50, 16, 13, 14, 20, 17, 7, 11, 50, 14, 22)):
+        ws.cell(ws.max_row, 6).number_format = "DD/MM/YYYY"
+        ws.cell(ws.max_row, 9).number_format = '"R$" #,##0.00'
+    for col, larg in zip("ABCDEFGHIJKLMN", (6, 28, 16, 28, 50, 13, 14, 20, 17, 7, 11, 50, 14, 22)):
         ws.column_dimensions[col].width = larg
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
@@ -661,8 +662,6 @@ HTML_JANELA = r"""
           <input name="projeto" list="przListaProjeto" autocomplete="off" required maxlength="300"></label>
         <label>Data do prazo
           <input name="data_prazo" type="date"></label>
-        <label>Prazo informado (texto original)
-          <input name="prazo_informado" maxlength="300" placeholder="ex.: 2º semestre/2026, a definir…"></label>
         <label>Status
           <select name="status" id="przFormStatus"></select></label>
         <label>Responsável
@@ -857,6 +856,12 @@ HTML_JANELA = r"""
   /* ---- quadro de alertas ---- */
   #przVisQuadro { overflow:auto; padding:14px; }
   .prz-qd { display:grid; grid-template-columns:repeat(6, minmax(200px, 1fr)); gap:12px; align-items:start; min-width:1250px; }
+  /* filtrado (30/11/2026): só as colunas com ações, dividindo a largura toda */
+  .prz-qd.filtrado { grid-template-columns:repeat(var(--cols), minmax(0, 1fr)); min-width:0; }
+  .prz-qd.cols-1 .prz-qd-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); }
+  .prz-qd.cols-2 .prz-qd-cards, .prz-qd.cols-3 .prz-qd-cards { display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); }
+  .prz-qd.filtrado .prz-qd-cards { align-items:start; }
   .prz-qd-col { background:var(--cor-fundo); border:1px solid var(--cor-card-elevado); border-top:4px solid var(--c); border-radius:10px; }
   .prz-qd-cab { padding:10px 12px 8px; }
   .prz-qd-cab .t { display:flex; align-items:center; justify-content:space-between; font-weight:800; font-size:13.5px; }
@@ -1098,10 +1103,8 @@ HTML_JANELA = r"""
     if (dias === 0) return "vence hoje";
     return "faltam " + dias + (dias === 1 ? " dia" : " dias");
   }
-  function prazoInformadoUtil(d) {
-    var p = String(d.prazo_informado || "").trim();
-    return p && norm(p) !== "a definir" ? p : "";
-  }
+  // "prazo informado" (texto da planilha antiga) deixou de ser exibido em 30/11/2026
+  function prazoInformadoUtil(d) { return ""; }
 
   // ---------------- estado ----------------
   var BLOCOS = [
@@ -1155,7 +1158,7 @@ HTML_JANELA = r"""
   function passaBusca(d) {
     var termos = norm(PRZ.busca).split(/\s+/).filter(Boolean);
     if (!termos.length) return true;
-    var alvo = norm([d.id, d.ministerio, d.eixo, d.projeto, d.descricao, d.prazo_informado, d.status,
+    var alvo = norm([d.id, d.ministerio, d.eixo, d.projeto, d.descricao, d.status,
       d.responsavel, d.observacoes, d.fonte, alertaDe(d),
       d.investimento ? moedaCheia(d.investimento) + " " + moedaCurta(d.investimento) : ""].join(" "));
     return termos.every(function (t) { return alvo.indexOf(t) !== -1; });
@@ -1582,8 +1585,17 @@ HTML_JANELA = r"""
   function desenharQuadro() {
     var el = document.getElementById("przVisQuadro");
     var itens = itensFiltrados();
-    el.innerHTML = '<div class="prz-qd">' + ALERTAS.map(function (a) {
-      var lista = itens.filter(function (d) { return alertaDe(d) === a; })
+    // 30/11/2026: com filtro/busca ativos, as colunas zeradas somem e as que
+    // sobram ocupam a largura toda (poucas colunas → cartões em grade).
+    var porAlerta = {};
+    ALERTAS.forEach(function (a) { porAlerta[a] = []; });
+    itens.forEach(function (d) { porAlerta[alertaDe(d)].push(d); });
+    var colunas = nFiltros() ? ALERTAS.filter(function (a) { return porAlerta[a].length; }) : ALERTAS;
+    if (!colunas.length) colunas = ALERTAS;
+    var n = colunas.length;
+    el.innerHTML = '<div class="prz-qd' + (n < ALERTAS.length ? " filtrado cols-" + n : "") + '" style="--cols:' + n + '">' +
+      colunas.map(function (a) {
+      var lista = porAlerta[a]
         .sort(function (x, y) { return (x.data_prazo || "9999").localeCompare(y.data_prazo || "9999"); });
       var cards = lista.map(function (d) {
         var num, rot, medidor = "";
@@ -1790,7 +1802,6 @@ HTML_JANELA = r"""
       '<div class="campo"><b>Alerta</b><span class="prz-selo" style="--c:' + cor + '">' + esc(a) + "</span></div>" +
       '<div class="campo" style="--c:' + cor + '"><b>Contagem</b><span class="contagem-grande">' + esc(contagemTxt(d)) + "</span></div>" +
       campo("Status", esc(d.status)) +
-      campo("Prazo informado (original)", esc(d.prazo_informado || "a definir")) +
       campo("Data de referência", d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "não definida") +
       campo("Responsável", esc(d.responsavel || "não atribuído")) +
       campo("Investimento", d.investimento != null && d.investimento !== "" ? '<b class="prz-invest">' + esc(moedaCheia(d.investimento)) + "</b>" : "não informado") +
@@ -1814,8 +1825,8 @@ HTML_JANELA = r"""
   // ---------------- compartilhar no WhatsApp (30/11/2026) ----------------
   // Mesmo texto do botão do relatório HTML (relatorio_prazos._texto_whats):
   // um item por bloco, separados por linha em branco.
-  var EMOJI_ALERTA = {"Vencido": 0x1F534, "Crítico": 0x1F7E0, "Atenção": 0x1F7E1, "OK": 0x1F7E2,
-                      "Sem data": 0x26AA, "Concluído": 0x1F535};
+  // só símbolos de 3 bytes (⛔ ⏰ ⚠️ ✅ ❔ ✔️): os emojis de 4 bytes chegavam como "?" no WhatsApp
+  var EMOJI_ALERTA = {"Vencido": [0x26D4], "Crítico": [0x23F0], "Atenção": [0x26A0, 0xFE0F], "OK": [0x2705], "Sem data": [0x2754], "Concluído": [0x2714, 0xFE0F]};
   function textoWhats(d) {
     var a = alertaDe(d), inf = prazoInformadoUtil(d), agora = new Date();
     var prazo = (d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "a definir") + (inf ? " (" + inf + ")" : "");
@@ -1827,7 +1838,7 @@ HTML_JANELA = r"""
     if (d.investimento != null && d.investimento !== "") itens.push("*Investimento:* " + moedaCheia(d.investimento));
     if (String(d.observacoes || "").trim()) itens.push("*Observações:* " + String(d.observacoes).trim());
     var NL = String.fromCharCode(10);
-    var cab = "*CONTROLE DE PRAZOS · CGAPE*" + NL + String.fromCodePoint(EMOJI_ALERTA[a]) + " *" + a.toUpperCase() + "* — " + contagemTxt(d);
+    var cab = "*CONTROLE DE PRAZOS · CGAPE*" + NL + String.fromCodePoint.apply(null, EMOJI_ALERTA[a]) + " *" + a.toUpperCase() + "* — " + contagemTxt(d);
     var rod = "_Enviado em " + agora.toLocaleDateString("pt-BR") + " às " + String(agora.getHours()).padStart(2, "0") + "h" +
               String(agora.getMinutes()).padStart(2, "0") + " · ação #" + d.id + "_";
     return [cab].concat(itens, [rod]).join(NL + NL);
@@ -1878,7 +1889,6 @@ HTML_JANELA = r"""
     form.eixo.value = d ? vazio(d.eixo, "Sem eixo") : "";
     form.projeto.value = d ? vazio(d.projeto, "Sem projeto/frente") : "";
     form.data_prazo.value = d && d.data_prazo ? d.data_prazo : "";
-    form.prazo_informado.value = d ? d.prazo_informado || "" : "";
     form.responsavel.value = d ? d.responsavel || "" : "";
     form.investimento.value = d && d.investimento != null && d.investimento !== "" ? moedaCheia(d.investimento).replace("R$ ", "") : "";
     form.observacoes.value = d ? d.observacoes || "" : "";
@@ -1919,7 +1929,7 @@ HTML_JANELA = r"""
     faltando.forEach(function (c) { form[c].classList.add("invalido"); });
     if (faltando.length) { formErro.textContent = "Preencha a descrição da ação e o projeto/frente."; form[faltando[0]].focus(); return; }
     var item = {};
-    ["descricao", "ministerio", "eixo", "projeto", "data_prazo", "prazo_informado", "status", "responsavel",
+    ["descricao", "ministerio", "eixo", "projeto", "data_prazo", "status", "responsavel",
      "investimento", "observacoes", "fonte"].forEach(function (c) { item[c] = form[c].value; });
     if (formEditando) item.id = formEditando.id;
     formSalvar.disabled = true;
