@@ -167,20 +167,19 @@ _ICONE_WHATS = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="current
 def _texto_whats(x, info):
     a = x["alerta"]
     prazo = x["data_txt"] + (f' ({x["prazo_informado"]})' if x["prazo_informado"] else "")
-    partes = [f"*CONTROLE DE PRAZOS · CGAPE*",
-              f'{EMOJI_ALERTA[a]} *{a.upper()}* — {x["situacao"]}',
-              "",
-              f'*Ação:* {x["descricao"]}']
+    # cada item separado por uma linha em branco, para respirar na tela do WhatsApp
+    itens = [f'*Ação:* {x["descricao"]}']
     for rot, chave in (("Órgão/Ministério", "ministerio"), ("Eixo", "eixo"), ("Projeto", "projeto")):
         if x[chave]:
-            partes.append(f"*{rot}:* {x[chave]}")
-    partes += [f"*Prazo:* {prazo}", f'*Status:* {x["status"] or "—"}', f'*Responsável:* {x["responsavel"]}']
+            itens.append(f"*{rot}:* {x[chave]}")
+    itens += [f"*Prazo:* {prazo}", f'*Status:* {x["status"] or "—"}', f'*Responsável:* {x["responsavel"]}']
     if x["investimento"] is not None:
-        partes.append(f'*Investimento:* {moeda(x["investimento"])}')
+        itens.append(f'*Investimento:* {moeda(x["investimento"])}')
     if x["observacoes"]:
-        partes.append(f'*Observações:* {x["observacoes"]}')
-    partes += ["", f'_Relatório gerado em {info["gerado"]} · ação #{x["id"]}_']
-    return "\n".join(partes)
+        itens.append(f'*Observações:* {x["observacoes"]}')
+    cabeca = f'*CONTROLE DE PRAZOS · CGAPE*\n{EMOJI_ALERTA[a]} *{a.upper()}* — {x["situacao"]}'
+    rodape = f'_Relatório gerado em {info["gerado"]} · ação #{x["id"]}_'
+    return "\n\n".join([cabeca, *itens, rodape])
 
 
 def _link_whats(x, info):
@@ -293,19 +292,21 @@ td.z { color:var(--txt3); font-weight:400; } td.tot { color:var(--txt); } td.r {
 .prazo { font-size:12.5px; color:var(--txt2); } .prazo b { color:var(--txt); }
 .inv-v { margin-top:4px; font-weight:800; color:var(--acento); font-variant-numeric:tabular-nums; }
 .whats { margin-top:auto; padding-top:8px; }
-.whats a { display:inline-flex; align-items:center; gap:7px; text-decoration:none; font-weight:700; font-size:12.5px;
-  color:#fff; background:#1FA855; border-radius:999px; padding:7px 14px 7px 10px; min-height:36px;
-  box-shadow:0 1px 2px rgba(0,0,0,.15); transition:background .15s, transform .15s; }
-.whats a:hover { background:#168A45; transform:translateY(-1px); }
+.whats a { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:50%;
+  color:#1FA855; background:color-mix(in srgb, #1FA855 8%, transparent);
+  border:1px solid color-mix(in srgb, #1FA855 35%, transparent); text-decoration:none;
+  transition:color .15s, background .15s, border-color .15s; }
+.whats a:hover { color:#fff; background:#1FA855; border-color:#1FA855; }
 .whats a:focus-visible { outline:3px solid color-mix(in srgb, #1FA855 45%, transparent); outline-offset:2px; }
-.whats svg { width:18px; height:18px; flex:none; }
+.whats svg { width:17px; height:17px; flex:none; }
 @container (max-width:520px) {
   .acao .in { flex-direction:column; gap:8px; }
   .acao .dir { flex-basis:auto; text-align:left; align-items:stretch; flex-direction:row; flex-wrap:wrap;
     column-gap:12px; row-gap:2px; border-top:1px solid var(--borda); padding-top:8px; }
   .acao .dir .sit { width:100%; }
-  .acao .whats { width:100%; }
-  .acao .whats a { width:100%; justify-content:center; min-height:42px; font-size:14px; }
+  .acao .dir { position:relative; padding-right:44px; }
+  .acao .whats { position:absolute; right:0; bottom:0; padding-top:0; }
+  .acao .whats a { width:38px; height:38px; }
 }
 .vazio { color:var(--txt2); padding:30px; text-align:center; }
 #nada { display:none; }
@@ -477,7 +478,7 @@ def _html(linhas, res, info):
     <div class="sit">{e(x["situacao"])}</div>
     <div class="prazo">Prazo: <b>{e(x["data_txt"])}</b>{inf}</div>
     {inv}
-    <div class="whats"><a href="{e(_link_whats(x, info))}" target="_blank" rel="noopener" title="Compartilhar esta ação no WhatsApp">{_ICONE_WHATS}Compartilhar</a></div>
+    <div class="whats"><a href="{e(_link_whats(x, info))}" target="_blank" rel="noopener" title="Compartilhar esta ação no WhatsApp" aria-label="Compartilhar esta ação no WhatsApp">{_ICONE_WHATS}</a></div>
   </div>
 </div></article>''')
         secoes.append(f'''<section class="grupo" id="g-{_slug(a)}" data-alerta="{e(a)}" style="--c:#{cor}">

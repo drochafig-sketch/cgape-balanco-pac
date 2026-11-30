@@ -636,6 +636,8 @@ HTML_JANELA = r"""
       </div>
       <aside class="prz-painel" id="przPainel" aria-hidden="true">
         <button type="button" class="prz-painel-fechar" id="przPainelFechar" title="Fechar" aria-label="Fechar">×</button>
+        <button type="button" class="prz-painel-whats" id="przPainelWhats" title="Compartilhar esta ação no WhatsApp"
+          aria-label="Compartilhar esta ação no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Zm5.8 14.02c-.24.68-1.42 1.31-1.96 1.36-.5.05-.97.24-3.27-.68-2.77-1.09-4.52-3.92-4.66-4.1-.13-.18-1.11-1.48-1.11-2.82 0-1.34.7-2 .95-2.27.25-.27.54-.34.72-.34h.52c.17 0 .4-.06.62.47.24.56.8 1.94.87 2.08.07.14.12.3.02.48-.09.18-.14.3-.27.46-.14.16-.29.36-.41.48-.14.14-.28.29-.12.56.16.27.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.27.14.43.12.59-.07.16-.18.68-.8.86-1.07.18-.27.36-.23.61-.14.25.09 1.58.75 1.85.88.27.14.45.2.52.32.07.11.07.66-.17 1.34Z"/></svg></button>
         <div id="przPainelConteudo"></div>
       </aside>
     </div>
@@ -922,7 +924,15 @@ HTML_JANELA = r"""
   .prz-painel-fechar { position:absolute; top:12px; right:12px; border:none; background:none; font-size:22px; line-height:1;
     color:var(--cor-texto-secundario); cursor:pointer; padding:2px 6px; }
   .prz-painel-fechar:hover { color:var(--cor-acento-prazos-texto); }
-  .prz-painel .trilha { font-size:11.5px; color:var(--cor-texto-secundario); margin:0 26px 8px 0; }
+  .prz-painel .trilha { font-size:11.5px; color:var(--cor-texto-secundario); margin:0 74px 8px 0; }
+  /* compartilhar no WhatsApp (30/11/2026) — mesmo ícone discreto do relatório HTML */
+  .prz-painel-whats { position:absolute; top:12px; right:46px; width:30px; height:30px; border-radius:50%; padding:0;
+    display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:#1FA855;
+    background:color-mix(in srgb, #1FA855 8%, transparent); border:1px solid color-mix(in srgb, #1FA855 35%, transparent);
+    transition:color .15s, background .15s, border-color .15s; }
+  .prz-painel-whats:hover { color:#fff; background:#1FA855; border-color:#1FA855; }
+  .prz-painel-whats:focus-visible { outline:3px solid color-mix(in srgb, #1FA855 45%, transparent); outline-offset:2px; }
+  .prz-painel-whats svg { width:16px; height:16px; }
   .prz-painel h3 { font-size:16px; margin:0 0 14px; line-height:1.3; color:var(--cor-texto-primario); }
   .prz-painel .campo { margin-bottom:12px; }
   .prz-painel .campo b { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
@@ -1801,6 +1811,42 @@ HTML_JANELA = r"""
     painel.classList.add("aberto");
     painel.setAttribute("aria-hidden", "false");
   }
+  // ---------------- compartilhar no WhatsApp (30/11/2026) ----------------
+  // Mesmo texto do botão do relatório HTML (relatorio_prazos._texto_whats):
+  // um item por bloco, separados por linha em branco.
+  var EMOJI_ALERTA = {"Vencido": 0x1F534, "Crítico": 0x1F7E0, "Atenção": 0x1F7E1, "OK": 0x1F7E2,
+                      "Sem data": 0x26AA, "Concluído": 0x1F535};
+  function textoWhats(d) {
+    var a = alertaDe(d), inf = prazoInformadoUtil(d), agora = new Date();
+    var prazo = (d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "a definir") + (inf ? " (" + inf + ")" : "");
+    var itens = ["*Ação:* " + (d.descricao || d.projeto || "(sem descrição)")];
+    [["Órgão/Ministério", "ministerio"], ["Eixo", "eixo"], ["Projeto", "projeto"]].forEach(function (p) {
+      if (String(d[p[1]] || "").trim()) itens.push("*" + p[0] + ":* " + String(d[p[1]]).trim());
+    });
+    itens.push("*Prazo:* " + prazo, "*Status:* " + (d.status || "—"), "*Responsável:* " + (d.responsavel || "Não informado"));
+    if (d.investimento != null && d.investimento !== "") itens.push("*Investimento:* " + moedaCheia(d.investimento));
+    if (String(d.observacoes || "").trim()) itens.push("*Observações:* " + String(d.observacoes).trim());
+    var NL = String.fromCharCode(10);
+    var cab = "*CONTROLE DE PRAZOS · CGAPE*" + NL + String.fromCodePoint(EMOJI_ALERTA[a]) + " *" + a.toUpperCase() + "* — " + contagemTxt(d);
+    var rod = "_Enviado em " + agora.toLocaleDateString("pt-BR") + " às " + String(agora.getHours()).padStart(2, "0") + "h" +
+              String(agora.getMinutes()).padStart(2, "0") + " · ação #" + d.id + "_";
+    return [cab].concat(itens, [rod]).join(NL + NL);
+  }
+  async function compartilharWhats(d) {
+    var texto = textoWhats(d);
+    try {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.compartilhar_whatsapp) {
+        await window.pywebview.api.compartilhar_whatsapp(texto);
+      } else {
+        window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+      }
+    } catch (e) { console.error(e); }
+  }
+  document.getElementById("przPainelWhats").onclick = function () {
+    var d = painel._id && PRZ.itens.find(function (x) { return String(x.id) === painel._id; });
+    if (d) compartilharWhats(d);
+  };
+
   function fecharPainel() { painel.classList.remove("aberto"); painel.setAttribute("aria-hidden", "true"); painel._id = null; }
 
   // ---------------- cadastro no sistema (25/11/2026) ----------------
