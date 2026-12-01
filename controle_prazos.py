@@ -596,11 +596,22 @@ HTML_JANELA = r"""
         <button type="button" class="btn-inicio" id="przLimparBase" title="Limpar filtros (PRAZOS)">LIMPAR FILTROS (PRAZOS)</button>
         <!-- cadastro no sistema (25/11/2026): NOVA AÇÃO só para quem edita -->
         <button type="button" class="prz-btn-nova" id="przNova" hidden title="Cadastrar uma nova ação no Controle de Prazos">+ NOVA AÇÃO</button>
-        <!-- gerador de gráficos do Sistema Prisional (27/11/2026): só Silvana e Diego -->
-        <button type="button" id="przPrisional" hidden title="Abre o gerador de gráficos semanais do Sistema Prisional (janela própria)">SISTEMA PRISIONAL</button>
         <button type="button" id="przRelatorio" title="Gerar relatório (HTML, PDF ou PowerPoint) com as ações do recorte atual — filtros e busca">GERAR RELATÓRIO</button>
-        <button type="button" id="przExportar" title="Baixa um Excel com as ações cadastradas (só para consulta — a fonte é o sistema)">EXPORTAR EXCEL</button>
         <button type="button" class="botao-tema ra-botao-tema" id="przTema" title="Tema escuro" aria-label="Ativar tema escuro" aria-pressed="false"><span class="icone-lua" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span><span class="icone-sol" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></span></button>
+        <!-- ACESSO RÁPIDO (01/12/2026, pedido do usuário): DOE, GRÁFICO DE
+             FLUXO (era "SISTEMA PRISIONAL") e EXPORTAR EXCEL saíram do
+             cabeçalho e vieram pra este menu de grade — mesmo componente do
+             MONITORAMENTO (.ra-menu, CSS em resumo_acoes.py). O DOE é
+             colocado aqui pelo doe_monitor.py (data-doe-menu), só pra quem
+             tem a seção DOE. NOVA AÇÃO e GERAR RELATÓRIO continuam à vista. -->
+        <div class="ra-menu" id="przMenu">
+          <button type="button" class="ra-menu-btn" id="przMenuBtn" aria-haspopup="true" aria-expanded="false" title="Acesso rápido" aria-label="Acesso rápido"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg></button>
+          <div class="ra-menu-lista" id="przMenuLista" role="menu" data-doe-menu>
+            <!-- gerador de gráficos semanais (27/11/2026): só Silvana e Diego -->
+            <button type="button" id="przPrisional" hidden title="Abre o gerador de gráficos de fluxo semanais (janela própria)">GRÁFICO DE FLUXO</button>
+            <button type="button" id="przExportar" title="Baixa um Excel com as ações cadastradas (só para consulta — a fonte é o sistema)">EXPORTAR EXCEL</button>
+          </div>
+        </div>
         <!-- data/hora (HOJE) removida e botões alinhados à direita — pedido
              do usuário em 26/11/2026 (a margem automática do relógio dividia
              o espaço com a da busca) -->
@@ -718,6 +729,12 @@ HTML_JANELA = r"""
   #prz-overlay .ra-botoes > button:hover:not(:disabled) { background:var(--cor-acento-prazos-hover); color:#fff; }
   #prz-overlay .ra-botoes > .ra-botao-tema:hover:not(:disabled) { background:var(--cor-acento-prazos); color:#fff; }
   #prz-overlay .ra-botoes .seletor-secao.troca-base button.ativo { background:var(--cor-acento-prazos); color:#fff; }
+  /* ACESSO RÁPIDO na cor do PRAZOS (01/12/2026) */
+  #prz-overlay .ra-botoes .ra-menu-btn:hover,
+  #prz-overlay .ra-botoes .ra-menu.aberto .ra-menu-btn { background:var(--cor-acento-prazos); color:#fff; }
+  #prz-overlay .ra-botoes .ra-menu-lista button:hover:not(:disabled) { color:var(--cor-acento-prazos-texto); }
+  #prz-overlay .ra-botoes .ra-menu-lista button[hidden] { display:none; }
+  #prz-overlay .ra-botoes .ra-menu-lista .doe-btn-cab { font-weight:inherit; }
   #przBuscaGeral { width:100%; box-sizing:border-box; background:var(--cor-card);
     color:var(--cor-texto-primario); border:1px solid var(--cor-card-elevado);
     border-radius:8px; padding:7px 36px 7px 38px; font-size:13px; font-family:inherit;
@@ -2065,9 +2082,27 @@ HTML_JANELA = r"""
     b.disabled = true;
     api("prisional_abrir").then(function (r) {
       b.disabled = false;
-      if (r && !r.ok) avisar(r.mensagem || "Não foi possível abrir o Sistema Prisional.");
+      if (r && !r.ok) avisar(r.mensagem || "Não foi possível abrir o Gráfico de Fluxo.");
     }).catch(function (e) { b.disabled = false; avisar("Erro: " + e); });
   };
+  // ACESSO RÁPIDO (01/12/2026): abre/fecha no ícone, fecha ao escolher um
+  // item, ao clicar fora ou com Esc — igual ao menu do MONITORAMENTO.
+  (function () {
+    var menu = document.getElementById("przMenu");
+    var btn = document.getElementById("przMenuBtn");
+    function fecharMenu() { menu.classList.remove("aberto"); btn.setAttribute("aria-expanded", "false"); }
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var abrir = !menu.classList.contains("aberto");
+      menu.classList.toggle("aberto", abrir);
+      btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+    });
+    document.getElementById("przMenuLista").addEventListener("click", function (ev) {
+      if (ev.target.closest("button")) fecharMenu();
+    });
+    document.addEventListener("click", function (ev) { if (!menu.contains(ev.target)) fecharMenu(); });
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") fecharMenu(); });
+  })();
   document.getElementById("przRelFechar").onclick = fecharRelatorio;
   relFundo.addEventListener("mousedown", function (e) { if (e.target === relFundo) fecharRelatorio(); });
   relFundo.querySelectorAll("[data-formato]").forEach(function (b) {

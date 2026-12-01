@@ -827,6 +827,17 @@ HTML_JANELA = r"""
   // depois da busca geral, com a mesma classe do botão vizinho
   function botaoNoCabecalho(busca) {
     if (!busca || !busca.parentNode || busca.parentNode.querySelector(".doe-btn-cab")) return;
+    // Cabeçalho com menu ACESSO RÁPIDO marcado com data-doe-menu (PRAZOS,
+    // 01/12/2026): o DOE entra como 1º item do menu, não como botão solto.
+    var menuDoe = busca.parentNode.querySelector("[data-doe-menu]");
+    if (menuDoe) {
+      var item = document.createElement("button");
+      item.type = "button"; item.className = "doe-btn-cab";
+      item.textContent = "DOE"; item.title = "Diário Oficial do Estado — publicações de todas as secretarias";
+      item.onclick = function () { window.doeAbrir(); };
+      menuDoe.insertBefore(item, menuDoe.firstChild);
+      return;
+    }
     var viz = busca.nextElementSibling;
     var b = document.createElement("button");
     b.type = "button"; b.className = ((viz && viz.tagName === "BUTTON" && viz.className) || "btn") + " doe-btn-cab";

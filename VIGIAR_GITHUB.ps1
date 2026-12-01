@@ -70,6 +70,11 @@ $IntervaloLaco = 5
 $NomeCronograma = "A" + [char]0x00E7 + [char]0x00F5 + "es do Cronograma.xlsx"
 $IntervaloCronograma = 3600
 $EsperaFalhaCronograma = 600
+# Relatorio Diario da SEAP (dados estatisticos) -> pasta do Sistema Prisional,
+# a cada hora -- pedido do usuario em 01/12/2026 (baixar_relatorio_seap.py;
+# a pasta de destino fica no proprio .py, por causa dos acentos).
+$IntervaloSeap = 3600
+$EsperaFalhaSeap = 600
 
 $Git = Join-Path $env:LOCALAPPDATA "Programs\PortableGit\cmd\git.exe"
 if (-not (Test-Path $Git)) { $Git = "git" }
@@ -200,6 +205,24 @@ function Importar-Cronograma {
     $msg = G push -q origin HEAD:master
     if ($LASTEXITCODE -eq 0) { Registrar "Acoes do Cronograma atualizada pelo servico da CONDER e enviada ao GitHub ($saida)." }
     else { Registrar "Acoes do Cronograma commitada, mas o envio ao GitHub falhou (tenta de novo no proximo ciclo): $msg" }
+}
+
+# ---- 1c) Relatorio Diario da SEAP -> pasta do Sistema Prisional (a cada hora) --
+# Nao passa pelo Git: o PDF vai direto para X:\COAPI 2\...\RELATORIOS ESTATISTICOS.
+$script:ProximoSeap = [datetime]::MinValue
+function Baixar-RelatorioSeap {
+    if ((Get-Date) -lt $script:ProximoSeap) { return }
+    $script:ProximoSeap = (Get-Date).AddSeconds($IntervaloSeap)
+    $script_ = Join-Path $Repo "baixar_relatorio_seap.py"
+    if (-not (Test-Path $Python) -or -not (Test-Path $script_)) { return }
+    $saida = (& $Python $script_ 2>$null) -join " "
+    $codigo = $LASTEXITCODE
+    if ($codigo -eq 3) { Registrar "SEAP: $saida"; return }
+    if ($codigo -ne 0) {
+        # sem rede, site fora do ar ou pasta X: inacessivel: tenta de novo em 10 min
+        $script:ProximoSeap = (Get-Date).AddSeconds($EsperaFalhaSeap)
+        Registrar "SEAP: nao consegui baixar o relatorio (tenta de novo em 10 min): $saida"
+    }
 }
 
 # ---- 3) OneDrive -> GitHub ------------------------------------------------------
@@ -418,6 +441,7 @@ while ($true) {
         }
         Enviar-Planilha
         Importar-Cronograma
+        Baixar-RelatorioSeap
         if ($script:PrecisaExe) { Gerar-Exe }
         if ($script:ExePendente) { Copiar-Exe }
         Espelhar
