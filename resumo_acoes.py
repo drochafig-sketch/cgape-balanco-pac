@@ -3800,6 +3800,8 @@ HTML_JANELA = r"""
           <div class="ra-menu-lista" id="raMenuLista" role="menu">
             <button type="button" id="raConder" title="Baixa agora a planilha Ações do Cronograma do serviço da CONDER (o mesmo conteúdo do botão Exportar para planilha do site app.conder.ba.gov.br/cronogramaacoes)">ATUALIZAR DA CONDER</button>
             <button type="button" id="raQualidadeSecretaria" title="Quantas ações ainda não têm Secretaria identificada (ver DE-PARA SECRETARIA EXECUTOR.xlsx) e abre esse arquivo pra completar">QUALIDADE SECRETARIA</button>
+            <!-- link externo (01/12/2026): abre no navegador padrão -->
+            <button type="button" id="raLicitacoesSit" data-link="http://sit.infraestrutura.ba.gov.br/sisedi/licitacoes_andamento.asp" title="Abre no navegador: licitações em andamento (SIT / SISEDI)">LICITAÇÕES SIT</button>
             <button type="button" id="raGerar" title="Lê de novo a planilha Ações do Cronograma e gera o slide em Downloads">GERAR APRESENTAÇÃO</button>
           </div>
         </div>
@@ -5274,6 +5276,16 @@ HTML_JANELA = r"""
       btnRaTema.style.display = "none";
     }
   }
+  // "LICITAÇÕES SIT" (01/12/2026): no desktop abre no navegador padrão
+  // (abrir_link_externo, em "CGAPE - BALANÇO PAC.py"); no site, aba nova.
+  document.getElementById("raLicitacoesSit").onclick = function () {
+    var url = this.getAttribute("data-link");
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.abrir_link_externo) {
+      window.pywebview.api.abrir_link_externo(url);
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  };
   // "ATUALIZAR DA CONDER" (pedido do usuário em 17/11/2026): baixa a base
   // do serviço da CONDER e relê tudo (a tabela recarrega pela versão nova)
   document.getElementById("raConder").onclick = function () {

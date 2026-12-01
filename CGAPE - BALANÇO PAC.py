@@ -10807,12 +10807,16 @@ def montar_html_login():
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0A1628">
 <title>CGAPE - Acesso</title>
 <style>
 {iv.CSS_TOKENS}
 * {{ box-sizing:border-box; }}
 body {{ margin:0; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS}; color:{iv.hex_css(iv.NAVY)}; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
+button:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
+html[data-tema="escuro"] button:focus-visible {{ outline-color:#7DBBF3; }}
+@media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
 .login-corpo {{ min-height:calc(100vh - 96px); display:flex; align-items:center; justify-content:center; padding:40px 20px; }}
 .login-cartao {{ background:#fff; border:1px solid {iv.hex_css(iv.CINZA_BORDA)}; border-radius:14px; width:400px; max-width:100%;
   padding:34px 32px 28px; box-shadow:{iv.SOMBRA_HOVER}; }}
@@ -10866,7 +10870,7 @@ html[data-tema="escuro"] .troca-aviso {{ background:rgba(125,187,243,.08); borde
 html[data-tema="escuro"] .troca-regras {{ color:#AEBBCD; }}
 html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
 </style>
-<script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");}})();</script>
+<script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");else{{var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="{iv.hex_css(iv.CINZA_CLARO)}";}}}})();</script>
 </head>
 <body>
 <div class="ivp-cabecalho">
@@ -10875,15 +10879,15 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
   <img class="ivp-governo-logo" src="{logo_governo}" alt="Governo do Estado da Bahia">
 </div>
 <div class="login-corpo">
-  <form class="login-cartao" id="login-form" autocomplete="off" novalidate>
+  <form class="login-cartao" id="login-form" novalidate>
     <h1>Acesso ao painel</h1>
     <p class="sub">Entre com seu usuário e senha para ver todas as seções.</p>
     <label class="login-campo"><span class="rot">Usuário</span>
-      <span class="caixa"><input type="text" id="login-usuario" placeholder="nome.sobrenome" autocapitalize="off" spellcheck="false"></span></label>
+      <span class="caixa"><input type="text" id="login-usuario" name="usuario" autocomplete="username" placeholder="nome.sobrenome…" autocapitalize="off" spellcheck="false"></span></label>
     <label class="login-campo"><span class="rot">Senha</span>
-      <span class="caixa"><input type="password" id="login-senha" class="senha">
+      <span class="caixa"><input type="password" id="login-senha" name="senha" class="senha" autocomplete="current-password">
       <button type="button" class="login-olho" id="login-olho" title="Mostrar a senha" aria-label="Mostrar a senha" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button></span></label>
     <div class="login-erro" id="login-erro" role="alert"></div>
     <button type="submit" class="ivp-botao login-entrar" id="login-entrar">ENTRAR</button>
@@ -10894,18 +10898,18 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
   </form>
   <!-- Gestão de senhas (27/11/2026): troca obrigatória (senha provisória)
        ou voluntária. As regras são conferidas de novo no Python (acesso.py). -->
-  <form class="login-cartao" id="troca-form" autocomplete="off" novalidate hidden>
+  <form class="login-cartao" id="troca-form" novalidate hidden>
     <h1 id="troca-titulo">Defina sua nova senha</h1>
     <p class="sub" id="troca-sub">Primeiro acesso: troque a senha provisória por uma de seu conhecimento.</p>
     <div class="troca-aviso" id="troca-aviso" hidden></div>
     <label class="login-campo" id="troca-campo-usuario"><span class="rot">Usuário</span>
-      <span class="caixa"><input type="text" id="troca-usuario" placeholder="nome.sobrenome" autocapitalize="off" spellcheck="false"></span></label>
+      <span class="caixa"><input type="text" id="troca-usuario" name="usuario" autocomplete="username" placeholder="nome.sobrenome…" autocapitalize="off" spellcheck="false"></span></label>
     <label class="login-campo" id="troca-campo-atual"><span class="rot">Senha atual</span>
       <span class="caixa"><input type="password" id="troca-atual" class="senha" autocomplete="current-password"></span></label>
     <label class="login-campo"><span class="rot">Senha nova</span>
       <span class="caixa"><input type="password" id="troca-nova" class="senha" autocomplete="new-password">
       <button type="button" class="login-olho" id="troca-olho" title="Mostrar as senhas" aria-label="Mostrar as senhas" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button></span></label>
     <ul class="troca-regras" id="troca-regras" aria-live="polite">
       <li data-regra="tam">pelo menos 8 caracteres</li>
@@ -11123,6 +11127,7 @@ def montar_html_home():
     pagina = f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0A1628">
 <title>CGAPE - BALANÇO PAC</title>
 <style>
 {iv.CSS_TOKENS}
@@ -11130,6 +11135,9 @@ def montar_html_home():
 body {{ margin:0; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS};
   color:{iv.hex_css(iv.NAVY)}; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
+button:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
+html[data-tema="escuro"] button:focus-visible {{ outline-color:#7DBBF3; }}
+@media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
 /* Sem barra de rolagem (pedido do usuário em 26/11/2026): a página ocupa
    exatamente a altura da janela — cabeçalho + barra da sessão + corpo
    flexível com os cartões centralizados (antes o corpo tinha a altura da
@@ -11145,7 +11153,7 @@ body {{ display:flex; flex-direction:column; }}
   background:#fff; border:1px solid {iv.hex_css(iv.CINZA_BORDA)}; border-radius:14px;
   width:320px; padding:40px 28px; display:flex; flex-direction:column; align-items:center;
   gap:18px; cursor:pointer; text-align:center; transition:box-shadow .15s, border-color .15s, transform .15s;
-  font-family:inherit;
+  font-family:inherit; font-size:inherit; color:inherit; line-height:inherit;
 }}
 .home-cartao:hover, .home-cartao:focus-visible {{
   border-color:{iv.hex_css(iv.AZUL)}; box-shadow:{iv.SOMBRA_HOVER}; transform:translateY(-3px); outline:none;
@@ -11186,7 +11194,7 @@ html[data-tema="escuro"] .home-cartao-icone {{ color:#7DBBF3; }}
 html[data-tema="escuro"] .home-cartao-prazos .home-cartao-icone {{ color:#FF8A80; }}
 html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .home-cartao-prazos:focus-visible {{ border-color:#FF8A80; }}
 </style>
-<script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");}})();</script>
+<script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");else{{var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="{iv.hex_css(iv.CINZA_CLARO)}";}}}})();</script>
 </head>
 <body>
 <div class="ivp-cabecalho">
@@ -11197,51 +11205,51 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
 <div class="home-sessao"><span>{nome_sessao}</span><button type="button" id="home-sair">{rotulo_sair}</button></div>
 <div class="home-corpo">
   <div class="home-cartoes">
-    <div class="home-cartao" id="home-pac" role="button" tabindex="0" aria-label="Abrir Balanço PAC - Bahia">
+    <button type="button" class="home-cartao" id="home-pac" aria-label="Abrir Balanço PAC - Bahia">
       <img class="home-cartao-logo" src="{logo_pac}" alt="PAC">
-      <div class="home-cartao-rotulo">Balanço PAC - Bahia</div>
-      <div class="home-cartao-sub">Painel de filtros, relatório e apresentação</div>
-      <div class="home-cartao-data">{atualizacao_pac}</div>
-    </div>
-    <div class="home-cartao" id="home-monitoramento" role="button" tabindex="0"
+      <span class="home-cartao-rotulo">Balanço PAC - Bahia</span>
+      <span class="home-cartao-sub">Painel de filtros, relatório e apresentação</span>
+      <span class="home-cartao-data">{atualizacao_pac}</span>
+    </button>
+    <button type="button" class="home-cartao" id="home-monitoramento"
          aria-label="Abrir Ações em Monitoramento">
-      <svg class="home-cartao-icone" viewBox="0 0 24 24" width="64" height="64" fill="none"
+      <svg class="home-cartao-icone" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="64" height="64" fill="none"
            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9"></circle>
         <circle cx="12" cy="12" r="5"></circle>
         <circle cx="12" cy="12" r="1.2" fill="currentColor"></circle>
       </svg>
-      <div class="home-cartao-rotulo">Ações em Monitoramento</div>
-      <div class="home-cartao-sub">Base "Ações do Cronograma"</div>
-      <div class="home-cartao-data">{atualizacao_monitoramento}</div>
-    </div>
+      <span class="home-cartao-rotulo">Ações em Monitoramento</span>
+      <span class="home-cartao-sub">Base “Ações do Cronograma”</span>
+      <span class="home-cartao-data">{atualizacao_monitoramento}</span>
+    </button>
     <!-- Terceira seção: CONTROLE DE PRAZOS (controle_prazos.py) — 25/11/2026 -->
-    <div class="home-cartao home-cartao-prazos" id="home-prazos" role="button" tabindex="0"
+    <button type="button" class="home-cartao home-cartao-prazos" id="home-prazos"
          aria-label="Abrir Controle de Prazos"{'' if prazos_liberado else ' hidden'}>
-      <svg class="home-cartao-icone" viewBox="0 0 24 24" width="64" height="64" fill="none"
+      <svg class="home-cartao-icone" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="64" height="64" fill="none"
            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="13" r="8"></circle>
         <path d="M12 9v4l2.5 2.5"></path>
         <path d="M9 2h6"></path>
         <path d="M12 2v3"></path>
       </svg>
-      <div class="home-cartao-rotulo">Controle de Prazos</div>
-      <div class="home-cartao-sub">Pauta do Governador · Portos e Transporte</div>
-      <div class="home-cartao-data">{atualizacao_prazos}</div>
-    </div>
+      <span class="home-cartao-rotulo">Controle de Prazos</span>
+      <span class="home-cartao-sub">Pauta do Governador · Portos e Transporte</span>
+      <span class="home-cartao-data">{atualizacao_prazos}</span>
+    </button>
     <!-- Quarto cartão: DIÁRIO OFICIAL (doe_monitor.py) — 26/11/2026, só com login -->
-    <div class="home-cartao home-cartao-doe" id="home-doe" role="button" tabindex="0"
+    <button type="button" class="home-cartao home-cartao-doe" id="home-doe"
          aria-label="Abrir Diário Oficial do Estado"{'' if doe_liberado else ' hidden'}>
-      <svg class="home-cartao-icone" viewBox="0 0 24 24" width="64" height="64" fill="none"
+      <svg class="home-cartao-icone" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="64" height="64" fill="none"
            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 5h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z"></path>
         <path d="M17 9h3v10a2 2 0 0 1-2 2"></path>
         <path d="M7 9h7M7 12.5h7M7 16h4"></path>
       </svg>
-      <div class="home-cartao-rotulo">Diário Oficial (DOE)</div>
-      <div class="home-cartao-sub">Publicações de todas as secretarias</div>
-      <div class="home-cartao-data">{atualizacao_doe}</div>
-    </div>
+      <span class="home-cartao-rotulo">Diário Oficial (DOE)</span>
+      <span class="home-cartao-sub">Publicações de todas as secretarias</span>
+      <span class="home-cartao-data">{atualizacao_doe}</span>
+    </button>
   </div>
 </div>
 <script>
@@ -11258,18 +11266,11 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
     if (window.doeAbrir) {{ window.doeAbrir(); return; }}
     irPara("doe");
   }});
-  document.getElementById("home-doe").addEventListener("keydown", function (ev) {{ teclaAtivarHome(ev); }});
   document.getElementById("home-sair").addEventListener("click", async function () {{
     if (pacApiDesktopDisponivel()) {{ await window.pywebview.api.sair(); await window.pywebview.api.ir_para_home(); return; }}
     await fetch("/api/sair", {{method:"POST", headers:{{"Content-Type":"application/json"}}, body:"[]"}});
     window.location.href = "/";
   }});
-  document.getElementById("home-prazos").addEventListener("keydown", teclaAtivarHome);
-  function teclaAtivarHome(ev) {{
-    if (ev.key === "Enter" || ev.key === " ") {{ ev.preventDefault(); ev.currentTarget.click(); }}
-  }}
-  document.getElementById("home-pac").addEventListener("keydown", teclaAtivarHome);
-  document.getElementById("home-monitoramento").addEventListener("keydown", teclaAtivarHome);
   // Fecha o programa depois de 20 min sem uso também aqui na tela HOME
   // (igual ao painel) — pedido do usuário em 16/11/2026: o .exe aberto e
   // esquecido trava a atualização dele na pasta da rede.
@@ -11519,13 +11520,14 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
      acordeão, grade Secretaria em 1 coluna, gráfico de prazo com rolagem)
      realmente entrarem em vigor no celular, em vez de nunca disparar. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0A1628">
 <title>CGAPE - BALANÇO PAC</title>
 <!-- Tema aplicado ANTES do primeiro paint, sem piscar — pedido do usuário em
      17/11/2026. O ESCURO é o padrão (pedido do usuário no mesmo dia: "inicie
      a execução já no modo dark"); a escolha do botão sol/lua fica salva em
      "cgapeTemaV2" (chave nova, para quem já tinha "claro" salvo na chave
      antiga também abrir no escuro). Ver alternarTema(). -->
-<script>(function(){var t="escuro";try{t=localStorage.getItem("cgapeTemaV2")||"escuro";}catch(e){}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");})();</script>
+<script>(function(){var t="escuro";try{t=localStorage.getItem("cgapeTemaV2")||"escuro";}catch(e){}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");else{var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#EDEFF3";}})();</script>
 <style>
   :root {
     /* Identidade visual única do projeto (ver identidade_visual.py) —
@@ -11693,6 +11695,29 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     border: none;
     outline: none;
     transition: background var(--transicao-rapida), transform var(--transicao-rapida), box-shadow var(--transicao-rapida);
+  }
+  /* Revisão de acessibilidade (01/12/2026): o "outline: none" acima tirava o
+     contorno de foco de todos os botões. Quem navega pelo teclado precisa ver
+     onde está; :focus-visible só aparece no teclado, não no clique. */
+  button:focus-visible, [role="button"]:focus-visible, a:focus-visible {
+    outline: 2px solid var(--cor-acento-teal-texto);
+    outline-offset: 2px;
+  }
+  /* Quem pediu ao Windows "menos animação" não vê giros nem deslizes. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important; scroll-behavior: auto !important;
+    }
+  }
+  /* Algarismos de largura fixa: valores alinham em colunas e não "dançam". */
+  td, .valor, .grafico-legenda-valor, .cards-destaque-valor { font-variant-numeric: tabular-nums; }
+  /* Rolar até o fim de um modal não rola a página de trás. SÓ no contêiner
+     do modal: aplicar a todos os elementos internos (versão de 01/12/2026)
+     travava a roda do mouse em cima de tabelas/gráficos com rolagem lateral
+     dentro do dash — eles não repassavam a rolagem vertical para a página. */
+  #modal-overlay, #ficha-overlay, #paginas-overlay, #ficha-multiplos-overlay, #preview-overlay, #cards-acoes-fundo {
+    overscroll-behavior: contain;
   }
 
   .btn {
@@ -12198,7 +12223,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     gap: 6px;
   }
   .paginas-colunas-botoes .btn-mini:hover,
-  .paginas-colunas-botoes .btn-mini:focus {
+  .paginas-colunas-botoes .btn-mini:focus-visible {
     border-color: var(--cor-acento-gold);
     color: var(--cor-acento-gold-claro);
   }
@@ -12713,7 +12738,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     background: var(--cor-card);
     color: var(--cor-texto-secundario);
     cursor: pointer;
-    transition: var(--transicao-rapida);
+    transition: background var(--transicao-rapida), color var(--transicao-rapida);
   }
   .ficha-botao-icone:hover {
     background: var(--cor-acento-teal);
@@ -13102,7 +13127,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     background: var(--cor-card-elevado);
     margin-bottom: 6px;
     cursor: pointer;
-    transition: var(--transicao-rapida);
+    transition: background var(--transicao-rapida), color var(--transicao-rapida);
   }
   .ficha-multiplos-item:hover {
     background: var(--cor-acento-teal);
@@ -13362,6 +13387,10 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   .acesso-rapido-item svg { flex-shrink: 0; }
   .acesso-rapido-item:hover { background: var(--cor-card-elevado); }
   .acesso-rapido-item:disabled { opacity: 0.5; }
+  /* LICITAÇÕES SIT: só na base MONITORAMENTO; no site o menu
+     inteiro só aparece nela (o PUBLICAR não existe lá) — 01/12/2026 */
+  body:not(.secao-mon) .acesso-rapido-mon,
+  body:not(.secao-mon) .acesso-rapido-wrap.so-mon { display: none; }
   /* Botão sol/lua (pedido do usuário em 17/11/2026): mostra a lua no claro
      (ativar escuro) e o sol no escuro (voltar ao claro). */
   html.tema-trocando, html.tema-trocando * { transition: none !important; }
@@ -13450,7 +13479,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     font-family: inherit;
     font-size: 12.5px;
     outline: none;
-    transition: var(--transicao-rapida);
+    transition: border-color var(--transicao-rapida);
   }
   .ficha-multiplos-busca-input::placeholder {
     color: var(--cor-texto-terciario);
@@ -13930,8 +13959,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   .cards-acao { background: var(--cor-card); border: 1px solid var(--cor-card-elevado);
     border-top: 4px solid var(--cor-acento-teal); border-radius: 10px; padding: 16px 18px; cursor: pointer;
     display: flex; flex-direction: column; gap: 12px; transition: box-shadow .15s, border-color .15s; }
-  .cards-acao:hover, .cards-acao:focus { border-color: var(--cor-texto-secundario);
-    box-shadow: 0 4px 14px rgba(0,0,0,.25); outline: none; }
+  .cards-acao:hover, .cards-acao:focus-visible { border-color: var(--cor-texto-secundario);
+    box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   .cards-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .cards-identificacao { min-width: 0; }
   .cards-objeto { font-size: 15px; font-weight: 700; line-height: 1.25; }
@@ -14523,7 +14552,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
   .preview-mapa-poligono-com-dado {
     cursor: pointer;
-    transition: var(--transicao-rapida);
+    transition: stroke var(--transicao-rapida), stroke-width var(--transicao-rapida);
   }
   .preview-mapa-poligono-com-dado:hover {
     stroke: var(--cor-acento-teal-texto);
@@ -14549,7 +14578,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
-    transition: var(--transicao-rapida);
+    transition: background var(--transicao-rapida), color var(--transicao-rapida);
   }
   .preview-mapa-botao-zoom:hover {
     background: var(--cor-acento-teal);
@@ -14776,6 +14805,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
           </svg>
         </button>
         <div class="acesso-rapido-menu" id="acesso-rapido-filtros-menu">
+          <!-- Link externo só na base MONITORAMENTO (01/12/2026) -->
+          <button class="acesso-rapido-item acesso-rapido-mon" data-link="http://sit.infraestrutura.ba.gov.br/sisedi/licitacoes_andamento.asp" title="Abre no navegador: licitações em andamento (SISEDI / SEINFRA)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 4h6v6"></path>
+              <path d="M20 4l-9 9"></path>
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+            </svg>
+            <span>LICITAÇÕES SIT</span>
+          </button>
           <button class="acesso-rapido-item" id="acesso-rapido-filtros-publicar" style="display:none" title="Publicar planilha/código atualizados no site (GitHub + Render)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 16V4"></path>
@@ -14789,7 +14827,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     </div>
   </div>
   <div id="grade"></div>
-  <div id="grade-mon"><div class="mon-aviso">Carregando a base do MONITORAMENTO...</div></div>
+  <div id="grade-mon"><div class="mon-aviso">Carregando a base do MONITORAMENTO…</div></div>
   <!-- Grade de filtros da seção CONTROLE DE PRAZOS (montada por controle_prazos.py) -->
   <div id="grade-prz"><div class="prz-grade-aviso">Carregando a planilha do Controle de Prazos…</div></div>
 </div>
@@ -14842,8 +14880,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   <div id="ficha-multiplos-painel">
     <div class="modal-titulo" id="ficha-multiplos-titulo">Mais de uma ação encontrada — escolha uma</div>
     <div class="ficha-multiplos-busca">
-      <input type="text" id="busca-ficha-descricao" class="ficha-multiplos-busca-input" placeholder="Filtrar por Descrição..." autocomplete="off">
-      <input type="text" id="busca-ficha-municipio" class="ficha-multiplos-busca-input" placeholder="Filtrar por Município..." autocomplete="off">
+      <input type="text" id="busca-ficha-descricao" class="ficha-multiplos-busca-input" placeholder="Filtrar por Descrição…" autocomplete="off">
+      <input type="text" id="busca-ficha-municipio" class="ficha-multiplos-busca-input" placeholder="Filtrar por Município…" autocomplete="off">
     </div>
     <div id="ficha-multiplos-lista" class="ficha-multiplos-lista"></div>
     <div class="modal-rodape">
@@ -14987,6 +15025,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
             <!-- Só existe no modo desktop (roda git de verdade na máquina de
                  quem clica) — nasce escondido e o JS decide se mostra, ver
                  window.PAC_MODO_WEB logo no início do <script> principal. -->
+            <!-- Link externo só na base MONITORAMENTO (01/12/2026) -->
+            <button class="acesso-rapido-item acesso-rapido-mon" data-link="http://sit.infraestrutura.ba.gov.br/sisedi/licitacoes_andamento.asp" title="Abre no navegador: licitações em andamento (SISEDI / SEINFRA)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 4h6v6"></path>
+                <path d="M20 4l-9 9"></path>
+                <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
+              </svg>
+              <span>LICITAÇÕES SIT</span>
+            </button>
             <button class="acesso-rapido-item" id="acesso-rapido-dash-publicar" style="display:none" title="Publicar planilha/código atualizados no site (GitHub + Render)">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 16V4"></path>
@@ -15428,7 +15475,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
       const campo = document.createElement("input");
       campo.type = "search";
-      campo.placeholder = "Buscar município...";
+      campo.placeholder = "Buscar município…";
       campo.autocomplete = "off";
       campo.oninput = () => {
         buscaPorBloco[bloco.chave] = campo.value;
@@ -15915,11 +15962,14 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     document.querySelectorAll(".preview-secao").forEach(function (secao) {
       var titulo = secao.querySelector(".preview-secao-titulo");
       if (!titulo) return;
+      // Ao abrir, só a Visão geral vem expandida; as demais começam
+      // recolhidas (pedido do usuário em 01/12/2026). No celular, todas.
       var celular = window.matchMedia("(max-width: 768px)").matches;
-      if (celular) secao.classList.add("secao-colapsada");
+      var recolher = celular || secao.id !== "secao-visao-geral";
+      if (recolher) secao.classList.add("secao-colapsada");
       titulo.setAttribute("role", "button");
       titulo.setAttribute("tabindex", "0");
-      titulo.setAttribute("aria-expanded", celular ? "false" : "true");
+      titulo.setAttribute("aria-expanded", recolher ? "false" : "true");
       titulo.addEventListener("click", function () { alternar(secao); });
       titulo.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); alternar(secao); }
@@ -16548,12 +16598,13 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     if (chave) chave.addEventListener("change", desenharGraficoFinanceiro);
   })();
 
+  var _fmtMiBi = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function formatarMiBi(valor) {
     var texto;
     if (valor >= 1000000000) {
-      texto = "R$ " + (valor / 1000000000).toFixed(2) + " Bi";
+      texto = "R$ " + _fmtMiBi.format(valor / 1000000000) + " Bi";
     } else if (valor >= 1000000) {
-      texto = "R$ " + (valor / 1000000).toFixed(2) + " Mi";
+      texto = "R$ " + _fmtMiBi.format(valor / 1000000) + " Mi";
     } else {
       texto = "R$ " + valor.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
     }
@@ -16610,7 +16661,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         var cor = corPorRotulo[item.rotulo] || "#888";
         var linha = document.createElement("div");
         linha.className = "grafico-legenda-item";
-        var pct = ((item.valor / total) * 100).toFixed(1);
+        var pct = ((item.valor / total) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
         var sufixoQtd = item.qtd !== undefined ? ' <span class="grafico-legenda-qtd-mini">(' + item.qtd + ')</span>' : "";
         var rotuloHtml = opcoes.semRotulo
           ? '<span class="grafico-legenda-rotulo">' + sufixoQtd.trim() + '</span>'
@@ -17151,6 +17202,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   var _tabDash = { dados: null, col: null, dir: 1, limite: 200 };
   var TAB_PASSO = 200;
   var _tabBRL = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Valor monetário zerado (que sairia "0,00") aparece como "-" — pedido do
+  // usuário em 01/12/2026. Vale pras linhas e pro total do recorte.
+  function _tabMoeda(v) {
+    return Math.abs(v) < 0.005 ? "-" : _tabBRL.format(v);
+  }
   function _tabEsc(t) {
     return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -17167,7 +17223,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
   function _tabCelula(c, v) {
     var cls = _tabClasse(c), abre = cls ? '<td class="' + cls + '">' : "<td>";
-    if (c.t === "valor") return abre + (v == null ? "–" : _tabBRL.format(v)) + "</td>";
+    if (c.t === "valor") return abre + (v == null ? "–" : _tabMoeda(v)) + "</td>";
     if (c.t === "pct") return abre + _tabAvanco(v) + "</td>";
     if (c.t === "data") {
       var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
@@ -17229,7 +17285,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       if (c.t !== "valor") return abre + "</td>";
       var soma = 0;
       L.forEach(function (l) { soma += l[i] || 0; });
-      return abre + _tabBRL.format(soma) + "</td>";
+      return abre + _tabMoeda(soma) + "</td>";
     }).join("");
     var resto = L.length - vis.length;
     alvo.innerHTML = '<div class="tab-topo"><b>AÇÕES (' + L.length.toLocaleString("pt-BR") + ")</b>" +
@@ -17942,7 +17998,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   if (window.PAC_MODO_WEB) {
     ["acesso-rapido-dash-wrap", "acesso-rapido-filtros-wrap"].forEach(function (id) {
       var wrapAcesso = document.getElementById(id);
-      if (wrapAcesso) wrapAcesso.style.display = "none";
+      if (wrapAcesso) wrapAcesso.classList.add("so-mon");
     });
   }
   if (!window.PAC_MODO_WEB) {
@@ -18077,7 +18133,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
     var filtros = montarFiltrosAtuais();
     var cards = document.getElementById("preview-cards");
-    cards.innerHTML = '<div class="preview-destaque-carteira"><div class="preview-destaque-bloco"><div class="rotulo">Investimento total da carteira</div><div class="valor">—</div><div class="subtexto">Carregando...</div></div></div>';
+    cards.innerHTML = '<div class="preview-destaque-carteira"><div class="preview-destaque-bloco"><div class="rotulo">Investimento total da carteira</div><div class="valor">—</div><div class="subtexto">Carregando…</div></div></div>';
     // Com a busca digitada, cada tecla pede o dash de novo: só a resposta
     // do último pedido é desenhada (as atrasadas são descartadas).
     var minhaVez = ++_pedidoDashboard;
@@ -18155,6 +18211,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
   configurarAcessoRapido("acesso-rapido-filtros-wrap");
   configurarAcessoRapido("acesso-rapido-dash-wrap");
+  // Links externos do Acesso Rápido (LICITAÇÕES SIT, 01/12/2026):
+  // no desktop abrem no navegador padrão; no site, numa aba nova.
+  document.querySelectorAll(".acesso-rapido-mon[data-link]").forEach(function (b) {
+    b.onclick = function () {
+      var url = b.getAttribute("data-link");
+      if (pacApiDesktopDisponivel()) window.pywebview.api.abrir_link_externo(url);
+      else window.open(url, "_blank", "noopener");
+    };
+  });
   document.addEventListener("click", function (e) {
     document.querySelectorAll(".acesso-rapido-wrap").forEach(function (wrap) {
       if (!wrap.contains(e.target)) {
@@ -19188,7 +19253,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     // o caso de quem quer navegar em vez de procurar um nome específico.
     campoBuscaMunicipio().value = "";
     campoBuscaDescricao().value = "";
-    renderizarListaBuscaFicha([], 0, 0, "Carregando ações do recorte atual...");
+    renderizarListaBuscaFicha([], 0, 0, "Carregando ações do recorte atual…");
     document.getElementById("ficha-multiplos-overlay").style.display = "flex";
     // Foco no primeiro campo da linha — Descrição, que é por onde a busca
     // costuma começar.
@@ -19335,7 +19400,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   async function gerarSaida(opcoesJanela) {
     var filtros = montarFiltrosAtuais();
 
-    travarBotaoGerar("Verificando...");
+    travarBotaoGerar("Verificando…");
     var inicio;
     try {
       inicio = await chamarAPI("iniciar_geracao", filtros);
@@ -19377,7 +19442,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     // (só vale pro PDF) — remonta os filtros para levar a seleção final.
     filtros = montarFiltrosAtuais();
 
-    travarBotaoGerar("Gerando...");
+    travarBotaoGerar("Gerando…");
     var resultado;
     try {
       if (escolha.formato === "pptx") {
@@ -20232,7 +20297,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         busca.className = "bloco-busca";
         var campo = document.createElement("input");
         campo.type = "search";
-        campo.placeholder = bloco.chave === "MUNICIPIO" ? "Buscar município..." : "Buscar objeto...";
+        campo.placeholder = bloco.chave === "MUNICIPIO" ? "Buscar município…" : "Buscar objeto…";
         campo.oninput = function () {
           var termo = normalizarBusca(campo.value);
           lista.querySelectorAll("label.item").forEach(function (l) {
@@ -21675,6 +21740,18 @@ def abrir_interface_filtros(df_base):
             except Exception as erro:
                 import traceback
                 traceback.print_exc()
+                return {"ok": False, "erro": str(erro)}
+
+        def abrir_link_externo(self, url):
+            # Links fixos do Acesso Rápido (ex.: LICITAÇÕES SIT no
+            # MONITORAMENTO, 01/12/2026) — no navegador padrão. Só http(s).
+            url = str(url or "").strip()
+            if not re.match(r"^https?://", url, re.IGNORECASE):
+                return {"ok": False, "erro": "Endereço inválido."}
+            try:
+                webbrowser.open(url, new=2, autoraise=True)
+                return {"ok": True}
+            except Exception as erro:
                 return {"ok": False, "erro": str(erro)}
 
         def compartilhar_whatsapp(self, texto):
