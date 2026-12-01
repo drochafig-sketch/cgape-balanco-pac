@@ -4982,7 +4982,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
     qr_fichas = {}
     if hasattr(pac, "qr_compacto"):
         for f in fichas_cartoes:
-            for chave in ("link_localizacao",):   # Link Monitora oculto (24/11/2026)
+            for chave in ("link_localizacao", "link_polo"):   # Link Monitora oculto (24/11/2026)
                 url = str((f or {}).get(chave) or "").strip()
                 if url and url not in qr_fichas:
                     codigo = pac.qr_compacto(url)

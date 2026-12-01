@@ -161,6 +161,9 @@ app.add_url_rule(
     "/api/pre_visualizar", view_func=_rota_json(pac._api_pre_visualizar), methods=["POST"]
 )
 app.add_url_rule(
+    "/api/tabela_dash_xlsx", view_func=_rota_json(pac._api_tabela_dash_xlsx), methods=["POST"]
+)
+app.add_url_rule(
     "/api/cards_acoes", view_func=_rota_json(pac._api_cards_acoes), methods=["POST"]
 )
 app.add_url_rule(

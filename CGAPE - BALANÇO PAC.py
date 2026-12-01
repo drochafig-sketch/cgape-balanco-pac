@@ -324,6 +324,9 @@ col_proximos_passos = "PROXIMOS PASSOS"
 col_motivo_clausula_suspensiva = "MOTIVO DA CLAUSULA SUSPENSIVA"
 col_link_monitora = "LINK MONITORA"
 col_link_localizacao = "LINK LOCALIZACAO"
+# Link do polo (coluna LINK_POLO, criada na base em 01/12/2026) — fichas
+# cadastrais (painel, PDF, HTML) e tabela de detalhamento do dash
+col_link_polo = "LINK_POLO"
 col_aviso_licitacao = "AVISO DE LICITACAO"
 col_abertura_licitacao = "ABERTURA DE LICITACAO"
 col_previsao_contratacao = "PREVISAO DE CONTRATACAO"
@@ -1766,6 +1769,7 @@ def _montar_dados_ficha_acao(row):
         # mostram o Link Localização.
         "link_monitora": "",
         "link_localizacao": _normalizar_link_ficha(campo(col_link_localizacao)),
+        "link_polo": _normalizar_link_ficha(campo(col_link_polo)),
         "aviso_licitacao": campo(col_aviso_licitacao),
         "abertura_licitacao": campo(col_abertura_licitacao),
         "previsao_contratacao": campo(col_previsao_contratacao),
@@ -1846,7 +1850,7 @@ def _definicao_secoes_ficha():
         # esquerda→direita: Localização primeiro, Monitora depois. Link
         # Monitora oculto em 24/11/2026 (pedido do usuário).
         {"titulo": "LINKS", "largo": True, "colunas": 2, "campos": [
-            ("link_localizacao", "Link Localização"),
+            ("link_localizacao", "Link Localização"), ("link_polo", "Link Polo"),
         ]},
     ]
 
@@ -2587,7 +2591,7 @@ def gerar_pdf_ficha_acao(dados, caminho):
 
     # Campos da ficha que são endereços — no PDF eles viram link clicável,
     # em azul e sublinhado, em vez de um texto longo qualquer.
-    CHAVES_LINK_FICHA = {"link_monitora", "link_localizacao"}
+    CHAVES_LINK_FICHA = {"link_monitora", "link_localizacao", "link_polo"}
 
     def celula_campo(chave, rotulo, largura):
         valor = str(dados.get(chave, "") or "").strip()
@@ -6704,6 +6708,14 @@ _col_localizacao_encontrada = _resolver_coluna_por_apelido(
 if _col_localizacao_encontrada:
     col_link_localizacao = _col_localizacao_encontrada
 
+_col_polo_encontrada = _resolver_coluna_por_apelido(
+    df.columns,
+    [col_link_polo, "LINK POLO", "LINK DO POLO"],
+    [["LINK", "POLO"]],
+)
+if _col_polo_encontrada:
+    col_link_polo = _col_polo_encontrada
+
 
 def _preencher_hiperlinks_embutidos(arquivo, linha_do_cabecalho, coluna_alvo):
     # Recupera os endereços dos hiperlinks EMBUTIDOS nas células.
@@ -6768,7 +6780,7 @@ def _preencher_hiperlinks_embutidos(arquivo, linha_do_cabecalho, coluna_alvo):
         return
 
 
-for _coluna_link in (col_link_monitora, col_link_localizacao):
+for _coluna_link in (col_link_monitora, col_link_localizacao, col_link_polo):
     _preencher_hiperlinks_embutidos(_arquivo_excel_leitura, linha_header, _coluna_link)
 
 # Diagnóstico rápido no console: se um dos campos de link aparecer vazio na
@@ -6778,6 +6790,7 @@ for _coluna_link in (col_link_monitora, col_link_localizacao):
 for _rotulo_link, _coluna_link, _achou in (
     ("Monitora", col_link_monitora, bool(_col_monitora_encontrada)),
     ("Localização", col_link_localizacao, bool(_col_localizacao_encontrada)),
+    ("Polo", col_link_polo, bool(_col_polo_encontrada)),
 ):
     if not _achou:
         print(f"[Ficha Cadastral] Coluna de link '{_rotulo_link}' NÃO localizada na planilha "
@@ -7613,6 +7626,155 @@ def cores_visao_geral():
     }
 
 
+# --- Tabela de detalhamento das ações do dash (01/12/2026) ---
+# Seção logo antes do mapa, como a tabela das Ações em Monitoramento. Os
+# três valores seguem a regra de contratação do ETL: VALOR CONTRATADO só em
+# ação contratada; PLANEJAMENTO ORÇAMENTÁRIO = Financiamento + Apoiado +
+# Contrapartida + Complementar AJUSTADOS (zerados em ação contratada);
+# INVESTIMENTO TOTAL = soma dos dois (mesma conta do dash e da ficha).
+# Tipos: num, texto, desc (coluna fixa na rolagem lateral), longo, pct,
+# data (aaaa-mm-dd ou o texto da planilha), valor, link.
+COLUNAS_TABELA_DASH = [
+    ("Item", "num"), ("Tipo", "texto"), ("Descrição", "desc"), ("Eixo", "texto"),
+    ("Objeto", "texto"), ("Secretaria/Órgão", "texto"), ("Município", "texto"),
+    ("Fase", "texto"), ("Status", "texto"), ("Avanço da Obra (%)", "pct"),
+    ("Prazo Conclusão da Fase", "data"), ("Prazo Conclusão Atual", "data"),
+    ("Prazo de Conclusão Original", "data"), ("Pendências / Tarefa", "longo"),
+    ("Prazo da Pendência / Tarefa", "data"), ("Planejamento Orçamentário", "valor"),
+    ("Valor Contratado", "valor"), ("Investimento Total", "valor"),
+    ("Link Localização", "link"), ("Link Polo", "link"),
+]
+
+
+def _tabela_dash_data(valor):
+    if valor is None or (not isinstance(valor, str) and pd.isna(valor)):
+        return ""
+    if isinstance(valor, (pd.Timestamp, datetime)):
+        return valor.strftime("%Y-%m-%d")
+    texto = str(valor).strip()
+    if texto.upper() in ("", "NAN", "NAT", "NONE"):
+        return ""
+    data = pd.to_datetime(texto, dayfirst=True, errors="coerce")
+    return data.strftime("%Y-%m-%d") if pd.notna(data) else texto
+
+
+def _tabela_dash_avanco(valor):
+    v = pd.to_numeric(valor, errors="coerce")
+    if pd.isna(v):
+        return None
+    v = float(v)
+    v = v * 100 if 0 < v < 1 else v   # mesma regra de formatar_percentual
+    return round(max(0.0, min(100.0, v)), 2)
+
+
+def _dados_tabela_dash(df):
+    def num(coluna):
+        if coluna not in df.columns:
+            return pd.Series(0.0, index=df.index)
+        return pd.to_numeric(df[coluna], errors="coerce").fillna(0.0)
+
+    contratado = num(col_valor_contratado)
+    planejamento = (num(col_financiamento_ajustado) + num(col_apoiado_ajustado)
+                    + num(col_contrapartida_ajustado) + num(col_complementar_ajustado))
+    linhas = []
+    for idx, r in df.iterrows():
+        def txt(coluna):
+            return _texto_campo_ficha(r, coluna)
+
+        def data(coluna):
+            return _tabela_dash_data(r[coluna]) if coluna in r.index else ""
+
+        cont, plan = float(contratado.loc[idx]), float(planejamento.loc[idx])
+        linhas.append([
+            normalizar_item(r.get(col_item)), txt(col_tipo), txt(col_descricao), txt(col_eixo),
+            txt(col_objeto), txt(col_orgao), txt(col_municipio), txt("FASE_TEXTO"), txt("STATUS_TEXTO"),
+            _tabela_dash_avanco(r.get(col_avanco)) if col_avanco in r.index else None,
+            data(col_prazo), data(col_prazo_atual), data(col_conclusao_original),
+            txt(col_pendencia), data(col_prazo_pendencia),
+            round(plan, 2), round(cont, 2), round(plan + cont, 2),
+            _normalizar_link_ficha(txt(col_link_localizacao)), _normalizar_link_ficha(txt(col_link_polo)),
+        ])
+
+    def chave_item(linha):
+        try:
+            return (0, float(str(linha[0]).replace(",", ".")), "")
+        except ValueError:
+            return (1, 0.0, str(linha[0]))
+
+    linhas.sort(key=chave_item)
+    return {"colunas": [{"r": r, "t": t} for r, t in COLUNAS_TABELA_DASH], "linhas": linhas}
+
+
+def _api_tabela_dash_xlsx(filtros):
+    # EXPORTAR EXCEL da tabela de detalhamento do dash: mesmo recorte de
+    # filtros, gravado em Downloads e aberto (desktop).
+    if MODO_WEB:
+        return {"ok": False, "mensagem": "A planilha é gerada pelo programa desktop."}
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Font, PatternFill
+        from openpyxl.utils import get_column_letter
+
+        df = _filtrar_dataframe(filtros)
+        if df.empty:
+            return {"ok": False, "mensagem": "Nenhuma ação no recorte atual."}
+        t = _dados_tabela_dash(df)
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Ações"
+        ws.append([c["r"] for c in t["colunas"]])
+        for celula in ws[1]:
+            celula.font = Font(bold=True, color="FFFFFF")
+            celula.fill = PatternFill("solid", fgColor="0B1F3F")
+            celula.alignment = Alignment(vertical="center", wrap_text=True)
+        tipos = [c["t"] for c in t["colunas"]]
+        for linha in t["linhas"]:
+            saida = []
+            for tipo, v in zip(tipos, linha):
+                if tipo == "data" and v and re.match(r"^\d{4}-\d{2}-\d{2}$", v):
+                    v = datetime.strptime(v, "%Y-%m-%d")
+                elif tipo == "num":
+                    try:
+                        v = int(float(str(v).replace(",", ".")))
+                    except ValueError:
+                        pass
+                saida.append(v if v not in (None, "") else None)
+            ws.append(saida)
+        larguras = {"num": 7, "texto": 22, "desc": 55, "longo": 45, "pct": 10, "data": 13,
+                    "valor": 18, "link": 40}
+        for j, tipo in enumerate(tipos, 1):
+            ws.column_dimensions[get_column_letter(j)].width = larguras[tipo]
+            for (celula,) in ws.iter_rows(min_row=2, min_col=j, max_col=j):
+                if tipo == "data":
+                    celula.number_format = "DD/MM/YYYY"
+                elif tipo == "valor":
+                    celula.number_format = '"R$" #,##0.00'
+                elif tipo == "pct":
+                    celula.number_format = '0.0"%"'
+                elif tipo in ("desc", "longo"):
+                    celula.alignment = Alignment(wrap_text=True, vertical="top")
+                elif tipo == "link" and celula.value and str(celula.value).lower().startswith("http"):
+                    celula.hyperlink = str(celula.value)
+                    celula.font = Font(color="0B5CAD", underline="single")
+        # Descrição fixa na rolagem, como na tela (Item, Tipo e Descrição)
+        ws.freeze_panes = "D2"
+        ws.auto_filter.ref = ws.dimensions
+        nome = f"Detalhamento das Ações PAC - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+        pasta = os.path.join(os.path.expanduser("~"), "Downloads")
+        os.makedirs(pasta, exist_ok=True)
+        destino = os.path.join(pasta, nome)
+        wb.save(destino)
+        try:
+            os.startfile(destino)
+        except Exception:
+            pass
+        return {"ok": True, "mensagem": "Planilha salva em Downloads: " + nome}
+    except Exception as erro:
+        import traceback
+        traceback.print_exc()
+        return {"ok": False, "mensagem": f"Erro ao exportar: {erro}"}
+
+
 def _dados_pre_visualizacao(df, so_visao_geral=False):
     # so_visao_geral=True: só os gráficos da Visão Geral (cards, prazo,
     # financeiro, panorama das fases e termo), sem o resto do dash — usado
@@ -7902,6 +8064,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
         "faseUnica": fase_unica,
         "statusUnico": status_unico,
         "panoramaCarteira": _panorama_carteira_dash(df),
+        "tabelaAcoes": _dados_tabela_dash(df),
     }
 
 
@@ -14874,7 +15037,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         <button type="button" data-alvo="secao-clausulas"><span class="nav-num">03</span><span class="nav-rotulo">Cláusulas</span></button>
         <button type="button" data-alvo="secao-secretaria"><span class="nav-num">04</span><span class="nav-rotulo">Secretaria | Executor</span></button>
         <button type="button" data-alvo="secao-desempenho"><span class="nav-num">05</span><span class="nav-rotulo">Desempenho</span></button>
-        <button type="button" data-alvo="secao-mapa"><span class="nav-num">06</span><span class="nav-rotulo">Mapa</span></button>
+        <button type="button" data-alvo="secao-tabela-acoes"><span class="nav-num">06</span><span class="nav-rotulo">Detalhamento das Ações</span></button>
+        <button type="button" data-alvo="secao-mapa"><span class="nav-num">07</span><span class="nav-rotulo">Mapa</span></button>
       </nav>
       <div id="dash-busca-vazia" role="status"></div>
       <div id="preview-nota-secretaria"></div>
@@ -14959,8 +15123,59 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         </div>
       </section>
 
+      <!-- Tabela de detalhamento das ações, logo antes do mapa — pedido do
+           usuário em 01/12/2026 (como a das Ações em Monitoramento). A
+           coluna Descrição fica fixa na rolagem lateral. -->
+      <section class="preview-secao" id="secao-tabela-acoes">
+        <h3 class="preview-secao-titulo"><span class="secao-num">06</span><span class="secao-textos"><span class="secao-nome">Detalhamento das Ações</span><span class="secao-desc">Todas as ações do recorte em tabela: situação, prazos, pendências, valores e links. Clique no cabeçalho para ordenar e na linha para abrir a Ficha Cadastral.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <div class="preview-secao-corpo">
+          <style>
+            .tab-topo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px;
+              font-size:12px; color:var(--cor-texto-secundario); }
+            .tab-topo b { color:var(--cor-texto-primario); letter-spacing:.5px; }
+            .tab-topo .tab-dica { flex:1 1 280px; }
+            .tab-topo .tab-msg { font-weight:600; color:var(--cor-texto-primario); }
+            .tab-xlsx { background:var(--cor-acento-teal); color:#fff; border:none; border-radius:6px;
+              padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; }
+            .tab-xlsx:hover { background:var(--cor-acento-teal-hover); }
+            .tab-xlsx:disabled { opacity:.6; cursor:default; }
+            .tab-wrap { overflow:auto; max-height:70vh; border-radius:8px;
+              border:1px solid var(--cor-card-elevado); background:var(--cor-card); }
+            .tab-acoes { width:max-content; min-width:100%; border-collapse:separate; border-spacing:0;
+              font-size:12px; color:var(--cor-texto-primario); }
+            .tab-acoes th { position:sticky; top:0; z-index:2; background:var(--cor-card-elevado);
+              padding:8px; text-align:left; white-space:nowrap; cursor:pointer; user-select:none;
+              font-size:11.5px; letter-spacing:.3px; color:var(--cor-texto-secundario); }
+            .tab-acoes th:hover { color:var(--cor-texto-primario); }
+            .tab-acoes td { padding:6px 8px; border-top:1px solid var(--cor-card-elevado);
+              white-space:nowrap; vertical-align:top; background:var(--cor-card); }
+            .tab-acoes tbody tr { cursor:pointer; }
+            .tab-acoes tbody tr:hover td { background:var(--cor-card-elevado); }
+            .tab-acoes .dir { text-align:right; }
+            .tab-acoes .centro { text-align:center; }
+            .tab-acoes td.tab-longo { white-space:normal; min-width:220px; max-width:320px; }
+            .tab-acoes .tab-desc { position:sticky; left:0; z-index:1; white-space:normal;
+              min-width:280px; max-width:340px;
+              box-shadow:inset -1px 0 0 var(--cor-card-elevado), 6px 0 8px -6px rgba(0,0,0,.35); }
+            .tab-acoes th.tab-desc { z-index:4; }
+            .tab-clamp { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;
+              overflow:hidden; }
+            .tab-acoes tfoot td { position:sticky; bottom:0; z-index:2; background:var(--cor-card-elevado);
+              font-weight:700; border-top:2px solid var(--cor-acento-teal); }
+            .tab-acoes tfoot td.tab-desc { z-index:4; }
+            .tab-link { color:var(--cor-acento-teal-texto); font-weight:700; text-decoration:none; }
+            .tab-link:hover { text-decoration:underline; }
+            .tab-mais { display:block; margin:10px auto 0; background:transparent; cursor:pointer;
+              color:var(--cor-acento-teal-texto); border:1px solid var(--cor-acento-teal);
+              border-radius:6px; padding:6px 14px; font-size:12px; font-weight:700; font-family:inherit; }
+            .tab-vazio { padding:30px 0; text-align:center; font-size:14px; color:var(--cor-texto-secundario); }
+          </style>
+          <div id="preview-tabela-acoes"></div>
+        </div>
+      </section>
+
       <section class="preview-secao" id="secao-mapa">
-        <h3 class="preview-secao-titulo"><span class="secao-num">06</span><span class="secao-textos"><span class="secao-nome">Mapa de Investimentos por Município</span><span class="secao-desc">Investimento por município da Bahia em faixas de valor. Passe o mouse para ver os objetos e clique para ver as ações.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num">07</span><span class="secao-textos"><span class="secao-nome">Mapa de Investimentos por Município</span><span class="secao-desc">Investimento por município da Bahia em faixas de valor. Passe o mouse para ver os objetos e clique para ver as ações.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div id="preview-mapa"></div>
         </div>
@@ -16928,6 +17143,130 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   // o JS só desenha.
   // Handlers de arrasto que a última montagem do mapa deixou registrados na
   // janela — guardados para poderem ser removidos na montagem seguinte.
+  // ---- Tabela de detalhamento das ações (01/12/2026) ----------------------
+  // Dados de _dados_tabela_dash (Python), no mesmo recorte do dash. Ordena
+  // pelo cabeçalho, abre a Ficha Cadastral pela linha e mostra 200 linhas
+  // por vez. A coluna Descrição fica fixa (position:sticky) na rolagem lateral.
+  var _tabDash = { dados: null, col: null, dir: 1, limite: 200 };
+  var TAB_PASSO = 200;
+  var _tabBRL = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function _tabEsc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  // avanço: inteiro; uma casa (truncada) só entre 99% e 100%
+  function _tabAvanco(v) {
+    if (v == null) return "–";
+    return (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + "%";
+  }
+  function _tabClasse(c) {
+    return c.t === "valor" ? "dir" : (c.t === "desc" ? "tab-desc" : (c.t === "longo" ? "tab-longo" :
+      (c.t === "texto" ? "" : "centro")));
+  }
+  function _tabCelula(c, v) {
+    var cls = _tabClasse(c), abre = cls ? '<td class="' + cls + '">' : "<td>";
+    if (c.t === "valor") return abre + (v == null ? "–" : _tabBRL.format(v)) + "</td>";
+    if (c.t === "pct") return abre + _tabAvanco(v) + "</td>";
+    if (c.t === "data") {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+      return abre + (m ? m[3] + "/" + m[2] + "/" + m[1] : (v ? _tabEsc(v) : "–")) + "</td>";
+    }
+    if (c.t === "link") {
+      if (!v) return abre + "–</td>";
+      if (!/^https?:\/\//i.test(v)) return abre + _tabEsc(v) + "</td>";
+      return abre + '<a class="tab-link" href="' + _tabEsc(v) + '" target="_blank" rel="noopener" title="' +
+        _tabEsc(v) + '">Abrir ↗</a></td>';
+    }
+    if (c.t === "desc" || c.t === "longo") {
+      return abre + (v ? '<div class="tab-clamp" title="' + _tabEsc(v) + '">' + _tabEsc(v) + "</div>" : "–") + "</td>";
+    }
+    return abre + (v ? _tabEsc(v) : "–") + "</td>";
+  }
+  function montarTabelaAcoes(t) {
+    _tabDash.dados = t;
+    _tabDash.limite = TAB_PASSO;
+    desenharTabelaAcoes();
+  }
+  function desenharTabelaAcoes() {
+    var alvo = document.getElementById("preview-tabela-acoes");
+    if (!alvo) return;
+    var t = _tabDash.dados;
+    if (!t || !t.linhas || !t.linhas.length) {
+      alvo.innerHTML = '<div class="tab-vazio">Nenhuma ação no recorte atual.</div>';
+      return;
+    }
+    // redesenhar (ordenar, mostrar mais) não volta a rolagem lateral pro começo
+    var wrapAntes = alvo.querySelector(".tab-wrap");
+    var esq = wrapAntes ? wrapAntes.scrollLeft : 0, topo = wrapAntes ? wrapAntes.scrollTop : 0;
+    var cols = t.colunas, L = t.linhas.slice();
+    if (_tabDash.col !== null) {
+      var i = _tabDash.col, tipo = cols[i].t, dir = _tabDash.dir;
+      L.sort(function (a, b) {
+        var x = a[i], y = b[i];
+        var vx = x === "" || x == null, vy = y === "" || y == null;
+        if (vx || vy) return vx === vy ? 0 : (vx ? 1 : -1);
+        if (tipo === "valor" || tipo === "pct") return dir * (x - y);
+        return dir * String(x).localeCompare(String(y), "pt-BR", { numeric: true });
+      });
+    }
+    var cab = cols.map(function (c, i) {
+      var cls = _tabClasse(c);
+      return '<th' + (cls ? ' class="' + cls + '"' : "") + ' data-col="' + i + '" title="Ordenar">' + _tabEsc(c.r) +
+        (_tabDash.col === i ? (_tabDash.dir > 0 ? " ▲" : " ▼") : "") + "</th>";
+    }).join("");
+    var vis = L.slice(0, _tabDash.limite);
+    var corpo = vis.map(function (l) {
+      return '<tr data-item="' + _tabEsc(l[0]) + '" title="Abrir a Ficha Cadastral">' +
+        cols.map(function (c, i) { return _tabCelula(c, l[i]); }).join("") + "</tr>";
+    }).join("");
+    // rodapé fixo: total do recorte nas colunas de valor
+    var rodape = cols.map(function (c, i) {
+      var cls = _tabClasse(c);
+      var abre = cls ? '<td class="' + cls + '">' : "<td>";
+      if (c.t === "desc") return abre + "TOTAL DO RECORTE (" + L.length.toLocaleString("pt-BR") + ")</td>";
+      if (c.t !== "valor") return abre + "</td>";
+      var soma = 0;
+      L.forEach(function (l) { soma += l[i] || 0; });
+      return abre + _tabBRL.format(soma) + "</td>";
+    }).join("");
+    var resto = L.length - vis.length;
+    alvo.innerHTML = '<div class="tab-topo"><b>AÇÕES (' + L.length.toLocaleString("pt-BR") + ")</b>" +
+      '<span class="tab-dica">Clique no cabeçalho para ordenar e na linha para abrir a Ficha Cadastral.</span>' +
+      '<span class="tab-msg" id="tab-msg"></span>' +
+      '<button type="button" class="tab-xlsx" id="tab-xlsx" title="Grava em Downloads a planilha das ações do recorte">EXPORTAR EXCEL</button></div>' +
+      '<div class="tab-wrap"><table class="tab-acoes"><thead><tr>' + cab + "</tr></thead><tbody>" + corpo +
+      "</tbody><tfoot><tr>" + rodape + "</tr></tfoot></table></div>" +
+      (resto > 0 ? '<button type="button" class="tab-mais">Mostrar mais ' + Math.min(TAB_PASSO, resto) +
+        " (faltam " + resto.toLocaleString("pt-BR") + ")</button>" : "");
+    var wrap = alvo.querySelector(".tab-wrap");
+    if (wrap) { wrap.scrollLeft = esq; wrap.scrollTop = topo; }
+    alvo.querySelectorAll("th[data-col]").forEach(function (th) {
+      th.onclick = function () {
+        var i = +th.dataset.col;
+        if (_tabDash.col === i) _tabDash.dir = -_tabDash.dir; else { _tabDash.col = i; _tabDash.dir = 1; }
+        desenharTabelaAcoes();
+      };
+    });
+    alvo.querySelectorAll("tbody tr[data-item]").forEach(function (tr) {
+      tr.onclick = function (e) {
+        if (e.target.closest("a")) return;   // link abre sozinho, sem a ficha
+        if (tr.dataset.item) abrirFichaDireto(tr.dataset.item);
+      };
+    });
+    var mais = alvo.querySelector(".tab-mais");
+    if (mais) mais.onclick = function () { _tabDash.limite += TAB_PASSO; desenharTabelaAcoes(); };
+    document.getElementById("tab-xlsx").onclick = function () {
+      var botao = this, msg = document.getElementById("tab-msg");
+      botao.disabled = true;
+      msg.textContent = "Gerando a planilha…";
+      chamarAPI("tabela_dash_xlsx", montarFiltrosAtuais())
+        .then(function (r) { msg.textContent = (r && r.mensagem) || ""; })
+        .catch(function (e) { msg.textContent = "Erro ao gerar a planilha: " + e; })
+        .finally(function () { botao.disabled = false; });
+    };
+  }
+
   var _arrastoMapaRegistrado = null;
 
   function montarMapa(mapaDados) {
@@ -17179,6 +17518,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     montarPanoramaSecretaria(dados.secretaria);
     montarIndiceDesempenho(dados.desempenho);
     montarPanoramaCarteira(dados.panoramaCarteira);
+    montarTabelaAcoes(dados.tabelaAcoes);
     montarMapa(dados.mapa);
     montarClausulas(dados.clausulas);
   }
@@ -18596,6 +18936,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       ]},
       { titulo: "Links", largo: true, campos: [
         { rotulo: "Link Localização", chave: "link_localizacao", link: true },
+        { rotulo: "Link Polo", chave: "link_polo", link: true },
       ]},
     ];
   }
@@ -21085,6 +21426,9 @@ def abrir_interface_filtros(df_base):
 
         def pre_visualizar(self, filtros):
             return _api_pre_visualizar(filtros)
+
+        def tabela_dash_xlsx(self, filtros):
+            return _api_tabela_dash_xlsx(filtros)
 
         def iniciar_geracao(self, filtros):
             return _api_iniciar_geracao(filtros)
