@@ -7636,7 +7636,8 @@ def cores_visao_geral():
 # data (aaaa-mm-dd ou o texto da planilha), valor, link.
 COLUNAS_TABELA_DASH = [
     ("Item", "num"), ("Tipo", "texto"), ("Descrição", "desc"), ("Eixo", "texto"),
-    ("Objeto", "texto"), ("Secretaria/Órgão", "texto"), ("Município", "texto"),
+    ("Objeto", "texto"), ("Secretaria/Órgão", "texto"), ("Órgão Executor", "texto"),
+    ("Município", "texto"),
     ("Fase", "texto"), ("Status", "texto"), ("Avanço da Obra (%)", "pct"),
     ("Prazo Conclusão da Fase", "data"), ("Prazo Conclusão Atual", "data"),
     ("Prazo de Conclusão Original", "data"), ("Pendências / Tarefa", "longo"),
@@ -7687,7 +7688,7 @@ def _dados_tabela_dash(df):
         cont, plan = float(contratado.loc[idx]), float(planejamento.loc[idx])
         linhas.append([
             normalizar_item(r.get(col_item)), txt(col_tipo), txt(col_descricao), txt(col_eixo),
-            txt(col_objeto), txt(col_orgao), txt(col_municipio), txt("FASE_TEXTO"), txt("STATUS_TEXTO"),
+            txt(col_objeto), txt(col_orgao), limpar_executor(txt(col_executor)), txt(col_municipio), txt("FASE_TEXTO"), txt("STATUS_TEXTO"),
             _tabela_dash_avanco(r.get(col_avanco)) if col_avanco in r.index else None,
             data(col_prazo), data(col_prazo_atual), data(col_conclusao_original),
             txt(col_pendencia), data(col_prazo_pendencia),
