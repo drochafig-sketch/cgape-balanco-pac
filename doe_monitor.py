@@ -481,9 +481,9 @@ HTML_JANELA = r"""
 </div>
 <style>
   #doe-overlay { display:none; position:fixed; inset:0; z-index:1100; background:rgba(5,12,24,.55);
-    align-items:center; justify-content:center; padding:18px; font-family:var(--fonte, 'Segoe UI', Roboto, Arial, sans-serif); }
+    align-items:center; justify-content:center; padding:10px; font-family:var(--fonte, 'Segoe UI', Roboto, Arial, sans-serif); }
   #doe-overlay.aberto { display:flex; }
-  #doe-janela { background:var(--cor-fundo); color:var(--cor-texto-primario); width:min(1500px, 100%); height:100%;
+  #doe-janela { background:var(--cor-fundo); color:var(--cor-texto-primario); width:min(2400px, 100%); height:100%;
     border-radius:12px; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.4);
     border-top:4px solid var(--cor-acento-teal); }
   .doe-cabecalho { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 20px;
