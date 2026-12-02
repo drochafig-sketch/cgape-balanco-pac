@@ -2940,6 +2940,10 @@ def _pct_1casa(valor):
         return "100"
     if valor > 99:
         return f"{int(valor * 10) / 10:.1f}".replace(".", ",")
+    # 02/12/2026: abaixo de 1%, até duas casas ("0,12") — "0" parecia obra
+    # não iniciada. O valor já vem em percentual da carga da planilha.
+    if 0 < valor < 1:
+        return f"{round(valor, 2):g}".replace(".", ",")
     return str(int(valor + 0.5))
 
 
@@ -4740,7 +4744,7 @@ def _dados_cards_acoes(m, fichas_cartoes):
             b["o"], b["f"], b["e"], b["x"], t, "federal" if federal.loc[idx] else "estadual",
             str(r["MUNICIPIO"]) if "MUNICIPIO" in df.columns and pd.notna(r["MUNICIPIO"]) else "",
             ficha.get("executor") or "", ficha.get("descricao") or "", ficha.get("link_localizacao") or "",
-            round(float(avanco), 1) if pd.notna(avanco) else None,
+            round(float(avanco), 2) if pd.notna(avanco) else None,
             data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             1 if na_exec else 0,
             abreviar_moeda(b["inv"]), _indice_ficha(fichas_cartoes, ficha), round(float(b["inv"]), 2), b["se"],
@@ -5703,7 +5707,7 @@ JS_CARDS_OBJETO = r"""
       + '<use href="#pac-gauge" stroke="#E9ECF2"></use>'
       + (v > 0.5 ? '<use href="#pac-gauge" stroke="#2E7D32" stroke-dasharray="' + v.toFixed(1) + ' 200"></use>' : '')
       + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="#0B1F3F">'
-      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
+      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : (v > 0 && v < 1) ? String(Math.round(v * 100) / 100).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
   function card(a) {
     var local = a[C.lk] ? '<a href="' + esc(a[C.lk]) + '" target="_blank" rel="noopener" class="entrega-icone-local" '

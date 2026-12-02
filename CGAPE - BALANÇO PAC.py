@@ -1485,13 +1485,11 @@ def formatar_percentual(valor):
     if pd.isna(valor):
         return ""
     if isinstance(valor, (int, float, np.integer, np.floating)):
-        # Só multiplica por 100 quando o valor é uma fração propriamente dita
-        # (ex: 0,58 vindo de célula formatada como porcentagem no Excel).
-        # O valor exato 1 (sem casas decimais, sem símbolo de %) NÃO é
-        # tratado como fração — é o próprio número do percentual (1%), e não
-        # 100%, evitando a ambiguidade que gerava "100,0%" incorretamente.
-        pct = valor * 100 if 0 < valor < 1 else valor
-        return _texto_avanco_fisico(pct) + "%"
+        # O valor já chega em PERCENTUAL: a conversão das células em formato
+        # porcentagem (fração ×100) é feita uma vez só, na carga da planilha
+        # (_normalizar_avanco_pelo_formato, 02/12/2026). A regra antiga
+        # "menor que 1 → ×100" mostrava 0,12% como 12%.
+        return _texto_avanco_fisico(valor) + "%"
     texto = str(valor).strip()
     if texto == "" or texto.upper() == "NAN":
         return ""
@@ -1969,6 +1967,10 @@ def _texto_avanco_fisico(valor):
         return "100"
     if v > 99:
         return f"{int(v * 10) / 10:.1f}".replace(".", ",")
+    # Abaixo de 1% (02/12/2026): até duas casas (0,12) — arredondar para "0"
+    # parecia obra não iniciada.
+    if 0 < v < 1:
+        return f"{round(v, 2):g}".replace(".", ",")
     return str(int(v + 0.5))
 
 
@@ -2272,7 +2274,7 @@ JS_FICHA_VISUAL = r"""
     return '<svg class="fv-gauge-svg" width="' + tamanho + '" height="' + tamanho + '" viewBox="0 0 76 76">'
       + '<path class="fv-gauge-trilho" d="' + ARCO + '" fill="none" stroke-width="9.88" stroke-linecap="round" pathLength="100"></path>'
       + (v > 0.5 ? '<path d="' + ARCO + '" fill="none" stroke="#2E7D32" stroke-width="9.88" stroke-linecap="round" pathLength="100" stroke-dasharray="' + v.toFixed(1) + ' 200"></path>' : '')
-      + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">' + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
+      + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">' + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : (v > 0 && v < 1) ? String(Math.round(v * 100) / 100).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
 
   // QR "<lado>:<base64>" (qr_compacto, no Python) -> SVG, sempre escuro sobre
@@ -6658,6 +6660,49 @@ df.columns = [
     for c in df.columns
 ]
 
+
+# --- AVANÇO DA OBRA (%) pelo FORMATO da célula (02/12/2026) ---
+# A coluna mistura dois tipos de célula: formato número ("0.00"), em que o
+# valor JÁ é o percentual (0,12 = 0,12%), e formato porcentagem ("0%"), em que
+# o Excel guarda a fração (0,5 = 50%). A regra antiga "menor que 1 → ×100"
+# transformava 0,12% em 12% (pedido do usuário: corrigir de vez). Aqui o
+# valor é posto em PERCENTUAL uma vez só, olhando o formato de cada célula;
+# daí pra frente o código usa o número como está. Se a leitura pelo openpyxl
+# não casar linha a linha com a do pandas, cai na regra antiga e avisa.
+def _normalizar_avanco_pelo_formato(df_base):
+    if col_avanco not in df_base.columns:
+        return
+    try:
+        wb = openpyxl.load_workbook(_arquivo_excel_leitura, data_only=True, read_only=True)
+        try:
+            ws = wb.worksheets[0]
+            linhas = ws.iter_rows(min_row=linha_header + 2)   # 1ª linha de dados
+            cab = next(ws.iter_rows(min_row=linha_header + 1, max_row=linha_header + 1, values_only=True))
+            nomes = [re.sub(r"\s+", " ", remover_acentos(str(c or "")).strip().upper()) for c in cab]
+            idx = nomes.index(col_avanco)
+            celulas = [(r[idx].value, "%" in str(r[idx].number_format or "")) if idx < len(r) else (None, False)
+                       for r in linhas]
+        finally:
+            wb.close()
+        celulas = celulas[:len(df_base)]
+        valores = pd.to_numeric(df_base[col_avanco], errors="coerce")
+        if len(celulas) != len(df_base):
+            raise ValueError(f"{len(celulas)} linhas no openpyxl x {len(df_base)} no pandas")
+        novos = []
+        for (v_xl, eh_pct), v_pd in zip(celulas, valores):
+            n_xl = pd.to_numeric(v_xl, errors="coerce") if not isinstance(v_xl, str) else pd.to_numeric(v_xl.strip() or None, errors="coerce")
+            if pd.isna(v_pd) != pd.isna(n_xl) or (pd.notna(v_pd) and abs(float(v_pd) - float(n_xl)) > 1e-9):
+                raise ValueError("valores do openpyxl e do pandas não casam")
+            novos.append(float(v_pd) * 100 if (pd.notna(v_pd) and eh_pct) else v_pd)
+        df_base[col_avanco] = novos
+    except Exception as exc:
+        print(f"[Avanço da Obra] formato das células não lido ({exc}); usando a regra antiga (<1 → ×100).")
+        valores = pd.to_numeric(df_base[col_avanco], errors="coerce")
+        df_base[col_avanco] = [v * 100 if pd.notna(v) and 0 < v < 1 else v for v in valores]
+
+
+_normalizar_avanco_pelo_formato(df)
+
 # --- Colunas de LINK da Ficha Cadastral (Monitora Bahia / localização) ---
 # São as duas colunas que mais mudam de nome de uma versão da planilha
 # para outra ("LINK MONITORA", "LINK DO MONITORA BAHIA", "LOCALIZAÇÃO
@@ -7664,7 +7709,7 @@ def _tabela_dash_avanco(valor):
     if pd.isna(v):
         return None
     v = float(v)
-    v = v * 100 if 0 < v < 1 else v   # mesma regra de formatar_percentual
+    # já em percentual (ver _normalizar_avanco_pelo_formato, 02/12/2026)
     return round(max(0.0, min(100.0, v)), 2)
 
 
@@ -16718,7 +16763,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       + '<path d="' + _GAUGE_ARCO + '" fill="none" stroke="var(--cor-card-elevado)" stroke-width="9.88" stroke-linecap="round" pathLength="100"></path>'
       + (v > 0.5 ? '<path d="' + _GAUGE_ARCO + '" fill="none" stroke="#2E7D32" stroke-width="9.88" stroke-linecap="round" pathLength="100" stroke-dasharray="' + v.toFixed(1) + ' 200"></path>' : '')
       + '<text x="38" y="43.8" text-anchor="middle" font-size="16" font-weight="900" fill="currentColor">'
-      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
+      + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : (v > 0 && v < 1) ? String(Math.round(v * 100) / 100).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
   function _cardAcao(a, i) {
     var local = a.lk ? '<a href="' + _escCards(a.lk) + '" target="_blank" rel="noopener" class="cards-icone-local" title="Ver localização">' + _ICONE_LOCAL + '</a>' : '';
@@ -17215,7 +17260,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   // avanço: inteiro; uma casa (truncada) só entre 99% e 100%
   function _tabAvanco(v) {
     if (v == null) return "–";
-    return (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(v))) + "%";
+    return (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : (v > 0 && v < 1) ? String(Math.round(v * 100) / 100).replace(".", ",") : String(Math.round(v))) + "%";
   }
   function _tabClasse(c) {
     return c.t === "valor" ? "dir" : (c.t === "desc" ? "tab-desc" : (c.t === "longo" ? "tab-longo" :
@@ -20713,7 +20758,7 @@ def _acoes_para_cards(df):
             "ex": ficha.get("executor") or "",
             "ds": ficha.get("descricao") or "",
             "lk": ficha.get("link_localizacao") or "",
-            "av": round(float(avanco), 1) if pd.notna(avanco) else None,
+            "av": round(float(avanco), 2) if pd.notna(avanco) else None,
             "dt": data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             "fase": 1 if na_exec else 0,
             "v": round(float(investimento.loc[idx]), 2),
