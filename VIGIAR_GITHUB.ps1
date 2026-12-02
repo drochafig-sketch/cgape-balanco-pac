@@ -37,7 +37,16 @@
 #   powershell -ExecutionPolicy Bypass -File VIGIAR_GITHUB.ps1 -Simular    (mostra o que faria, sem mudar nada)
 #   ... -UmaVez -AceitarOneDrive   (conflito: vale a versao do OneDrive, que vai para o GitHub)
 #   ... -UmaVez -AceitarGithub     (conflito: vale a do GitHub; a do OneDrive fica so na copia em _conflitos_onedrive)
-param([switch]$UmaVez, [switch]$Simular, [switch]$AceitarOneDrive, [switch]$AceitarGithub)
+#   ... -Verificar  (outra maquina: confere Git/Python/pymupdf, instala o pymupdf se faltar, e sai)
+#
+# VARIAS MAQUINAS (pedido do usuario em 02/12/2026): o vigia pode estar
+# ligado em mais de uma maquina, mas SO UM trabalha por vez. Quem trabalha
+# grava a trava _vigia_ativo.trava (nome da maquina + hora) nesta pasta a
+# cada 30 s; as outras ficam de reserva e assumem se a trava ficar mais de
+# 15 min sem ser renovada (maquina desligada). O Python e o Git sao
+# procurados na maquina (a .venv so funciona na maquina que a criou), e um
+# destino de espelho inacessivel (ex.: sem o S:) e pulado.
+param([switch]$UmaVez, [switch]$Simular, [switch]$AceitarOneDrive, [switch]$AceitarGithub, [switch]$Verificar)
 
 $ErrorActionPreference = "Continue"
 $Repo = $PSScriptRoot
@@ -61,7 +70,7 @@ $Destinos = @(
     @{ Nome = "COAHS"; Pasta = "S:\00 NOVA REDE - COAM\venv"; Log = "_sync_coam.log"; Recolher = $false }
 )
 $ExcluirPastas = @("Lib", "Scripts", "Include", "share", "build", "dist", "__pycache__", ".git", ".claude", ".venv", "_conflitos_onedrive")
-$ExcluirArquivos = @(".git", "Thumbs.db", "pyvenv.cfg", "desktop.ini", "_sync_onedrive.log", "_sync_coam.log", "_vigia_sincronizacao.log", $NomeAviso)
+$ExcluirArquivos = @(".git", "Thumbs.db", "pyvenv.cfg", "desktop.ini", "_sync_onedrive.log", "_sync_coam.log", "_vigia_sincronizacao.log", "_vigia_ativo.trava", $NomeAviso)
 $IntervaloGithub = 300   # segundos entre consultas ao GitHub (e conferencias do OneDrive)
 $IntervaloLaco = 5
 # "Acoes do Cronograma.xlsx" baixada do servico da CONDER (importar_cronograma.py)
@@ -76,11 +85,44 @@ $EsperaFalhaCronograma = 600
 $IntervaloSeap = 3600
 $EsperaFalhaSeap = 600
 
-$Git = Join-Path $env:LOCALAPPDATA "Programs\PortableGit\cmd\git.exe"
-if (-not (Test-Path $Git)) { $Git = "git" }
+$Git = "git"
+foreach ($g in @((Join-Path $env:LOCALAPPDATA "Programs\PortableGit\cmd\git.exe"),
+                 (Join-Path $env:ProgramFiles "Git\cmd\git.exe"),
+                 (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe"))) {
+    if (Test-Path $g) { $Git = $g; break }
+}
+
+# Python: a .venv desta pasta so funciona na maquina que a criou; nas outras
+# usa o Python instalado (py / python), desde que rode de verdade (o
+# "python" falso da Microsoft Store nao conta).
+function Python-Funciona([string]$exe) {
+    if (-not $exe -or -not (Test-Path $exe)) { return $false }
+    try { & $exe -c "import sys" 2>$null | Out-Null; return ($LASTEXITCODE -eq 0) } catch { return $false }
+}
+function Achar-Python {
+    $cand = @((Join-Path $Repo ".venv\Scripts\python.exe"))
+    foreach ($c in @("py", "python", "python3")) {
+        $cmd = Get-Command $c -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $cmd) { continue }
+        try {
+            $exe = if ($c -eq "py") { (& $cmd.Source -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1) } else { $cmd.Source }
+            if ($exe) { $cand += "$exe".Trim() }
+        } catch {}
+    }
+    $cand += @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\Python\Python3*\python.exe") -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+    foreach ($c in $cand) { if (Python-Funciona $c) { return $c } }
+    return $null
+}
+$Python = Achar-Python
+if (-not $Python) { $Python = Join-Path $Repo ".venv\Scripts\python.exe" }   # nao achou: as etapas que usam Python registram e seguem
+
+$Maquina = $env:COMPUTERNAME
+$Trava = Join-Path $Repo "_vigia_ativo.trava"
+$TravaRenovar = 30      # segundos entre renovacoes da trava
+$TravaVencida = 900     # trava sem renovacao ha mais que isso (15 min) = maquina desligada, outra assume (o build do .exe leva ~5 min)
 
 function Registrar([string]$texto) {
-    $linha = "[{0:dd/MM/yyyy HH:mm:ss}] {1}" -f (Get-Date), $texto
+    $linha = "[{0:dd/MM/yyyy HH:mm:ss}] [{1}] {2}" -f (Get-Date), $Maquina, $texto
     Add-Content -Path $Log -Value $linha -Encoding UTF8
     # Write-Host (e nao Write-Output): a mensagem nao pode se misturar ao
     # valor devolvido pelas funcoes (ex.: o $true/$false de Recolher-Destino)
@@ -354,6 +396,12 @@ function Recolher-Destino($d) {
 $script:ExePendente = $false
 function Gerar-Exe {
     if (-not (Test-Path $Python)) { Registrar "Nao gerei o .exe: .venv nao encontrado."; $script:PrecisaExe = $false; return }
+    & $Python -c "import PyInstaller" 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        # outra maquina, sem o ambiente do build: o .exe fica para a maquina principal
+        Registrar "Codigo novo, mas este Python nao tem o PyInstaller: o .exe NAO foi gerado nesta maquina ($Python)."
+        $script:PrecisaExe = $false; return
+    }
     Registrar "Codigo novo: gerando o .exe..."
     $p = Start-Process -FilePath $Python -ArgumentList @("-m", "PyInstaller", "--noconfirm", "--clean", "`"$Spec`"") `
         -WorkingDirectory $Repo -WindowStyle Hidden -Wait -PassThru `
@@ -400,8 +448,17 @@ function Preparar-Copia([string]$commit) {
     return $true
 }
 
+$script:DestinoSemAcesso = @{}
 function Espelhar {
     foreach ($d in $Destinos) {
+        # destino numa unidade que esta maquina nao tem (ex.: S: na outra
+        # maquina): pula, avisando uma vez so -- 02/12/2026
+        $raiz = [IO.Path]::GetPathRoot($d.Pasta)
+        if (-not (Test-Path -LiteralPath $raiz)) {
+            if (-not $script:DestinoSemAcesso[$d.Nome]) { Registrar "$($d.Nome): $raiz inacessivel nesta maquina; espelho pulado."; $script:DestinoSemAcesso[$d.Nome] = $true }
+            continue
+        }
+        $script:DestinoSemAcesso[$d.Nome] = $false
         $commit = G rev-parse origin/master
         if ($LASTEXITCODE -ne 0) { return }
         $exeMarca = Marca-Exe
@@ -426,12 +483,95 @@ function Espelhar {
     }
 }
 
+# ---- trava entre maquinas (so um vigia trabalha por vez) -- 02/12/2026 ---------
+function Ler-Trava {
+    # devolve @{ Maquina; Idade(s) } ou $null se nao houver trava legivel
+    try {
+        $p = ([IO.File]::ReadAllText($Trava)).Trim().Split("|")
+        $hora = [datetime]::new([long]$p[1], [DateTimeKind]::Utc)
+        return @{ Maquina = $p[0]; Idade = ((Get-Date).ToUniversalTime() - $hora).TotalSeconds }
+    } catch { return $null }
+}
+function Gravar-Trava {
+    try { [IO.File]::WriteAllText($Trava, ("{0}|{1}" -f $Maquina, (Get-Date).ToUniversalTime().Ticks)); return $true } catch { return $false }
+}
+$script:TravaRenovadaEm = [datetime]::MinValue
+$script:EraReserva = $null
+function Tenho-AVez {
+    $t = Ler-Trava
+    if ($t -and $t.Maquina -ne $Maquina -and $t.Idade -lt $TravaVencida) {
+        if ($script:EraReserva -ne $t.Maquina) {
+            Registrar "Vigia de reserva: quem trabalha agora e a maquina $($t.Maquina). Assumo se ela ficar mais de $([int]($TravaVencida/60)) min sem dar sinal."
+            $script:EraReserva = $t.Maquina
+        }
+        return $false
+    }
+    if (((Get-Date) - $script:TravaRenovadaEm).TotalSeconds -lt $TravaRenovar -and $t -and $t.Maquina -eq $Maquina) { return $true }
+    if (-not (Gravar-Trava)) { return $false }   # pasta inacessivel agora
+    if (-not ($t -and $t.Maquina -eq $Maquina)) {
+        # assumindo: espera um pouco e confere se outra maquina nao assumiu junto
+        Start-Sleep -Seconds 3
+        $c = Ler-Trava
+        if (-not $c -or $c.Maquina -ne $Maquina) { return $false }
+        $de = if ($t) { " (a maquina $($t.Maquina) estava sem dar sinal havia $([int]($t.Idade/60)) min)" } else { "" }
+        Registrar "Este vigia assumiu o trabalho$de."
+        $script:EraReserva = $null
+    }
+    $script:TravaRenovadaEm = Get-Date
+    return $true
+}
+
+# ---- conferencia do ambiente (para preparar outra maquina) ---------------------
+function Verificar-Ambiente {
+    Write-Host "Maquina: $Maquina"
+    Write-Host "Pasta do projeto: $Repo"
+    $okGit = $false
+    try { $v = & $Git --version 2>$null; $okGit = ($LASTEXITCODE -eq 0) } catch {}
+    if ($okGit) { Write-Host "[OK] Git: $v ($Git)" } else { Write-Host "[FALTA] Git nao encontrado. Instale o Git for Windows (git-scm.com) e rode de novo." }
+    if ($okGit) {
+        G ls-remote -q origin HEAD | Out-Null
+        if ($LASTEXITCODE -eq 0) { Write-Host "[OK] Acesso ao GitHub." } else { Write-Host "[ATENCAO] Sem acesso ao GitHub (rede ou login). Rode 'git fetch' nesta pasta uma vez para fazer o login." }
+    }
+    if (-not (Python-Funciona $Python)) {
+        Write-Host "[FALTA] Python nao encontrado. Instale o Python 3 (python.org, marcando 'Add python.exe to PATH') e rode de novo."
+    } else {
+        Write-Host "[OK] Python: $Python"
+        & $Python -c "import pymupdf" 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Instalando o pymupdf (leitura do PDF da SEAP)..."
+            & $Python -m pip install --user --quiet pymupdf
+            & $Python -c "import pymupdf" 2>$null | Out-Null
+        }
+        if ($LASTEXITCODE -eq 0) { Write-Host "[OK] pymupdf instalado." } else { Write-Host "[FALTA] Nao consegui instalar o pymupdf: rode '$Python -m pip install pymupdf'." }
+    }
+    $code = "import sys; sys.path.insert(0, r'$Repo'); import sistema_prisional as s, baixar_relatorio_seap as b, os; print(os.path.exists(s.CAMINHO_DADOS), s.CAMINHO_DADOS); print(os.path.isdir(b.PASTA_PADRAO), b.PASTA_PADRAO)"
+    if (Python-Funciona $Python) {
+        $r = @(& $Python -c $code 2>&1)
+        foreach ($l in $r) {
+            $l = "$l"
+            if ($l -like "True *") { Write-Host "[OK] Acesso: $($l.Substring(5))" } elseif ($l -like "False *") { Write-Host "[FALTA] Sem acesso: $($l.Substring(6))" } else { Write-Host "  $l" }
+        }
+    }
+    foreach ($d in $Destinos) {
+        $raiz = [IO.Path]::GetPathRoot($d.Pasta)
+        if (Test-Path -LiteralPath $raiz) { Write-Host "[OK] Espelho $($d.Nome): $($d.Pasta)" } else { Write-Host "[INFO] Espelho $($d.Nome) sera pulado nesta maquina ($raiz nao existe)." }
+    }
+    $t = Ler-Trava
+    if ($t) { Write-Host ("[INFO] Vigia ativo agora: maquina {0} (sinal ha {1} s)." -f $t.Maquina, [int]$t.Idade) }
+}
+
 # ---- laco ---------------------------------------------------------------------
+if ($Verificar) { Verificar-Ambiente; return }
 if ($Simular) { G fetch -q origin | Out-Null; Espelhar; return }
 
-Registrar "Vigia GitHub iniciado (GitHub como referencia: planilha 2026 e edicoes do OneDrive -> GitHub -> pasta/OneDrive/COAHS)."
+Registrar "Vigia GitHub iniciado (GitHub como referencia: planilha 2026 e edicoes do OneDrive -> GitHub -> pasta/OneDrive/COAHS). Python: $Python"
 $ultimaConsulta = [datetime]::MinValue
 while ($true) {
+    if (-not (Tenho-AVez)) {
+        if ($UmaVez) { Write-Host "Outra maquina esta com o vigia ativo; nada feito."; break }
+        Start-Sleep -Seconds 60
+        continue
+    }
     try {
         if (((Get-Date) - $ultimaConsulta).TotalSeconds -ge $IntervaloGithub -or $AceitarOneDrive -or $AceitarGithub) {
             Atualizar-DoGithub

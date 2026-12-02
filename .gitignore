@@ -34,3 +34,6 @@ _vigia_sincronizacao.log
 # Copias de arquivos em conflito vindos do OneDrive (VIGIAR_GITHUB.ps1)
 _conflitos_onedrive/
 _CONFLITO_SINCRONIZACAO.txt
+
+# Trava do vigia (qual maquina esta trabalhando agora) -- 02/12/2026
+_vigia_ativo.trava

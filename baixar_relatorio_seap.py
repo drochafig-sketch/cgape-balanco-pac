@@ -23,7 +23,17 @@ import urllib.parse
 import urllib.request
 
 PAGINA = "https://www.ba.gov.br/seap/publicacoes/dadosestatisticos"
-PASTA_PADRAO = r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP\RELATÓRIOS  ESTATÍSTICOS"
+
+
+def _na_rede(caminho):
+    r"""X:\... -> \\tuba\Coapi\... quando o X: não existe (outra máquina) — 02/12/2026."""
+    if caminho[:2].upper() != "X:" or os.path.exists(caminho):
+        return caminho
+    unc = "\\\\tuba\\Coapi" + caminho[2:]
+    return unc if os.path.exists(unc) else caminho
+
+
+PASTA_PADRAO = _na_rede(r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP\RELATÓRIOS  ESTATÍSTICOS")
 AGENTE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 TEMPO_LIMITE = 60
 RE_DATA = re.compile(r"(\d{2})-(\d{2})-(\d{4})")

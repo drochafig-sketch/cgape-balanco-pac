@@ -39,7 +39,17 @@ except Exception as _e:
 NOME_APP = "Sistema Prisional - Gráficos semanais"
 NOME_PLANILHA = "BASE - SISTEMA PRISIONAL.xlsx"
 
-PASTA_PADRAO = r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\GRÁFICOS - SISTEMA PRISIONAL"
+def _na_rede(caminho):
+    r"""Caminho no X: (= \\tuba\Coapi). Em outra máquina o drive pode ter
+    outra letra ou nem estar mapeado: se o X: não existir, usa o caminho de
+    rede direto (\\tuba\Coapi\...) — 02/12/2026."""
+    if caminho[:2].upper() != "X:" or os.path.exists(caminho):
+        return caminho
+    unc = "\\\\tuba\\Coapi" + caminho[2:]
+    return unc if os.path.exists(unc) else caminho
+
+
+PASTA_PADRAO = _na_rede(r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\GRÁFICOS - SISTEMA PRISIONAL")
 CAMINHO_PLANILHA = os.environ.get("CGAPE_PRISIONAL_PLANILHA") or os.path.join(PASTA_PADRAO, NOME_PLANILHA)
 PASTA_BASE = os.path.dirname(CAMINHO_PLANILHA)
 
