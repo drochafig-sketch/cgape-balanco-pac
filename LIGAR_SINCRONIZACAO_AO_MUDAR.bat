@@ -14,7 +14,12 @@ wmic process where "name='powershell.exe' and CommandLine like '%%VIGIAR_GITHUB.
 schtasks /Delete /TN "Sync Panorama Backups" /F >nul 2>&1
 
 echo Ligando o inicio automatico (a cada login do Windows)...
-reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Sincronizar PANORAMA - venv" /t REG_SZ /d "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0lancar_vigia_oculto.ps1\"" /f >nul
+REM 02/12/2026: a chave Run aponta para uma copia LOCAL (iniciar_vigia_local.ps1
+REM em %LOCALAPPDATA%\CGAPE) que espera o X: (unidade de rede) conectar --
+REM apontar direto para X: falhava no login e o vigia nao subia.
+if not exist "%LOCALAPPDATA%\CGAPE" mkdir "%LOCALAPPDATA%\CGAPE"
+copy /Y "%~dp0iniciar_vigia_local.ps1" "%LOCALAPPDATA%\CGAPE\iniciar_vigia_local.ps1" >nul
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Sincronizar PANORAMA - venv" /t REG_SZ /d "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%LOCALAPPDATA%\CGAPE\iniciar_vigia_local.ps1\" -Pasta \"%~dp0.\"" /f >nul
 
 echo Iniciando agora mesmo...
 powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0lancar_vigia_oculto.ps1"
