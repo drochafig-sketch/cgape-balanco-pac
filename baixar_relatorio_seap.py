@@ -98,5 +98,24 @@ def main() -> int:
     return 0
 
 
+def main_com_lancamentos() -> int:
+    """Baixa o relatório e, em seguida (02/12/2026), lança no GRÁFICO DE
+    FLUXO os relatórios ainda não lançados (preencher_fluxo_seap.py) — roda
+    mesmo se o download falhar, pra pegar PDFs já na pasta. Código: 3 se
+    baixou ou lançou algo; 1 se algum dos dois deu erro; 0 se nada novo."""
+    cod_download = main()
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import preencher_fluxo_seap
+        cod_fluxo, msg = preencher_fluxo_seap.processar()
+    except Exception as exc:
+        cod_fluxo, msg = 1, f"Gráfico de Fluxo — erro: {exc}"
+    if cod_fluxo != 0:
+        print(msg)
+    if 3 in (cod_download, cod_fluxo):
+        return 3
+    return 1 if 1 in (cod_download, cod_fluxo) else 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main_com_lancamentos())
