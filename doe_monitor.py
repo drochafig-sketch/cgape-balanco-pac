@@ -551,6 +551,8 @@ HTML_JANELA = r"""
   .doe-tabela td { padding:11px 10px; border-bottom:1px solid var(--cor-card-elevado); vertical-align:top; }
   .doe-tabela td.num { text-align:right; white-space:nowrap; }
   .doe-tabela td.nowrap { white-space:nowrap; }
+  .doe-tabela td.sei { min-width:13em; max-width:20em; }
+  .doe-tabela .doe-sei { white-space:nowrap; }
   .doe-tabela tr.grupo td { background:var(--cor-fundo); font-weight:800; color:var(--cor-acento-teal-texto); font-size:13px; padding-top:14px; }
   .doe-tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
   .doe-tag.nom { background:rgba(46,125,50,.15); color:#2E7D32; }
@@ -752,7 +754,10 @@ HTML_JANELA = r"""
         if (c[0] === "_data") return '<td class="nowrap">' + esc(a._dia) + "</td>";
         if (c[0] === "tipo" && E.aba === "atos") return '<td><span class="doe-tag ' + (v === "Nomeação" ? "nom" : "exo") + '">' + esc(v) + "</span></td>";
         if (c[0] === "valor") return '<td class="num">' + esc(v) + "</td>";
-        if (c[0] === "data" || c[0] === "sei" || c[0] === "simbolo" || c[0] === "numero") return '<td class="nowrap">' + esc(v) + "</td>";
+        // vários processos: quebra a linha ENTRE os números, nunca no meio de um
+        if (c[0] === "sei") return '<td class="sei">' + String(v == null ? "" : v).split(/,\s*/).map(function (s) {
+          return '<span class="doe-sei">' + esc(s) + "</span>"; }).join(", ") + "</td>";
+        if (c[0] === "data" || c[0] === "simbolo" || c[0] === "numero") return '<td class="nowrap">' + esc(v) + "</td>";
         return "<td>" + esc(v) + "</td>";
       }).join("") + "</tr>";
     }).join("") + "</tbody></table>";
