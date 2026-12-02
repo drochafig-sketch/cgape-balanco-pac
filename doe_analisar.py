@@ -47,8 +47,14 @@ EMENTA = re.compile(
 INICIO_LIC = re.compile(
     r"(?i)^(aviso|resultado|extrato|resumo|termo|\d+º termo|primeiro|segundo|terceiro|dispensa|inexigib|ata |homolog|"
     r"adjudic|ratific|apostila|chamamento|credenciamento|contrato|conv[êe]nio|preg[ãa]o|concorr[êe]ncia|errata|"
-    r"retifica|autoriza[çc][ãa]o de fornecimento|afm|revoga[çc][ãa]o|anula[çc][ãa]o|suspens[ãa]o|adiamento)"
+    r"retifica|autoriza[çc][ãa]o de fornecimento|afm|revoga[çc][ãa]o|anula[çc][ãa]o|suspens[ãa]o|adiamento|"
+    r"comunicado|reabertura|remarca[çc][ãa]o)"
 )
+# "COMUNICADO" (de suspensão, remarcação, recurso, reabertura...) também
+# aparece fora de licitação — só entra se o texto falar de licitação (02/12/2026).
+SO_COM_CONTEXTO = re.compile(r"(?i)^(comunicado|reabertura|remarca[çc][ãa]o)")
+CONTEXTO_LIC = re.compile(r"(?i)licita|concorr[êe]ncia|preg[ãa]o|certame|edital|dispensa|inexigib|chamamento|"
+                          r"credenciamento|contrata[çc][ãa]o|sess[ãa]o (?:p[úu]blica|de abertura)")
 SSP_TXT = re.compile(
     r"(SSP|PMBA|PM/BA|PCBA|PC/BA|DPT|CBMBA|CBM/BA|Seguran[çc]a P[úu]blica|SEGURAN[ÇC]A P[ÚU]BLICA|Pol[íi]cia Militar|"
     r"POL[ÍI]CIA MILITAR|Pol[íi]cia Civil|POL[ÍI]CIA CIVIL|Bombeiros|BOMBEIROS|Pol[íi]cia T[ée]cnica|POL[ÍI]CIA T[ée]CNICA)"
@@ -872,15 +878,25 @@ def licitacoes(d):
             continue
         if not INICIO_LIC.match(txt):
             continue
+        if SO_COM_CONTEXTO.match(txt) and len(txt) < 40 and k + 1 < len(bl):
+            # título "COMUNICADO" solto antes de outro ato (resumo, aviso...):
+            # o ato seguinte entra sozinho, com o próprio nome
+            nt = junta(bl[k + 1][3]) if d.corrido else limpa(" ".join(x.strip() for x in bl[k + 1][3]))
+            if INICIO_LIC.match(nt) and not SO_COM_CONTEXTO.match(nt):
+                continue
         full = txt
         j = k + 1
         while j < len(bl) and ((len(full) < 260 and j <= k + 3) or (sem_conteudo(full) and j <= k + 6)):
             nt = junta(bl[j][3]) if d.corrido else limpa(" ".join(x.strip() for x in bl[j][3]))
-            if INICIO_LIC.match(nt) and len(full) > 80:
+            # um COMUNICADO seguinte não corta o ato (igual a antes de 02/12/2026);
+            # ele também entra sozinho, como item próprio
+            if INICIO_LIC.match(nt) and not SO_COM_CONTEXTO.match(nt) and len(full) > 80:
                 break
             full += " " + nt
             j += 1
         if re.match(r"(?i)ata d[ae] (reuni|assembl)", full):
+            continue
+        if SO_COM_CONTEXTO.match(full) and not CONTEXTO_LIC.search(full):
             continue
         r = extrai_ssp(full, ini + 1)
         r["secretaria"] = secretaria or secretaria_do_orgao(orgao_texto(full)) or SEM_SECRETARIA
@@ -889,8 +905,11 @@ def licitacoes(d):
     for r in res:
         if r["sei"] == "—" and r["valor"] == "—" and not r["tem_objeto"] and r["empresa"] == "—":
             continue  # cabeçalho solto, sem conteúdo do extrato
-        chave = (r["sei"], r["valor"]) if r["sei"] != "—" else (r["tipo"][:60], r["valor"])
-        chave_obj = ("obj", r["objeto"][:90], r["empresa"])
+        # comunicado (suspensão, remarcação...) não toma o lugar de outro ato
+        # do mesmo processo publicado no mesmo diário
+        com = bool(SO_COM_CONTEXTO.match(r["tipo"]))
+        chave = ((r["sei"], r["valor"]) if r["sei"] != "—" else (r["tipo"][:60], r["valor"])) + (com,)
+        chave_obj = ("obj", r["objeto"][:90], r["empresa"], com)
         if chave not in vistos and chave_obj not in vistos:
             vistos.update([chave, chave_obj])
             uniq.append(r)
