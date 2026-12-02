@@ -5712,7 +5712,9 @@ JS_CARDS_OBJETO = r"""
   function card(a) {
     var local = a[C.lk] ? '<a href="' + esc(a[C.lk]) + '" target="_blank" rel="noopener" class="entrega-icone-local" '
       + 'title="Ver localização" onclick="event.stopPropagation()">' + ICONE + '</a>' : '';
+    // data-oi/od/oa: investimento, conclusão e avanço pra ordenar (JS_CARDS_BUSCA, 02/12/2026)
     return '<div class="entrega-card" role="button" tabindex="0" data-oc-ficha="' + a[C.fi] + '" '
+      + 'data-oi="' + (a[C.v] == null ? '' : a[C.v]) + '" data-od="' + esc(a[C.dt] || '') + '" data-oa="' + (a[C.av] == null ? '' : a[C.av]) + '" '
       + 'title="Clique para ver todas as informações da ação">'
       + '<div class="entrega-topo"><div class="entrega-identificacao">'
       + '<div class="entrega-objeto">' + esc(a[C.o]) + '</div>'

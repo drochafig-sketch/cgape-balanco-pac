@@ -1393,8 +1393,10 @@ def _dados_cards_acoes(parte):
     # "fi": linha da ação na base (_ra_base) — abre a Ficha Cadastral ao
     # clicar no card (pedido do usuário em 22/11/2026, ver api_ficha /
     # _fichas_mon_tabela)
+    # "vn" (02/12/2026): investimento em número, pra ordenar os cards
+    # (JS_CARDS_BUSCA) — "val" já vem formatado ("R$ 1,2 BI")
     campos = ["mu", "st", "ob", "nome", "mun", "ex", "ds", "av", "pz", "val", "orc",
-              "fs", "ei", "fx", "fi"]
+              "fs", "ei", "fx", "fi", "vn"]
     if parte.empty:
         return {"campos": campos, "acoes": []}
     objeto = (parte["_f_objeto"] if "_f_objeto" in parte.columns
@@ -1435,6 +1437,7 @@ def _dados_cards_acoes(parte):
             bool(parte.loc[i, "_orc"]),
             str(parte.loc[i, "_f_status"]), str(parte.loc[i, "_eixo"]), str(f_sec.loc[i]),
             int(i),
+            round(float(parte.loc[i, "_valor"]), 2),
         ])
     return {"campos": campos, "acoes": acoes}
 
@@ -2716,7 +2719,8 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
   }}
   function card(a){{
     // data-fi: abre a Ficha Cadastral (RA_JS_FICHA) — pedido de 22/11/2026
-    return '<div class="ra-oc-card" data-fi="'+(a[C.fi]==null?'':a[C.fi])+'" role="button" tabindex="0" title="Clique para ver a ficha cadastral da ação"><div class="ra-oc-card-topo"><div class="ra-oc-card-id">'
+    // data-oi/od/oa: investimento, conclusão e avanço pra ordenar (JS_CARDS_BUSCA, 02/12/2026)
+    return '<div class="ra-oc-card" data-fi="'+(a[C.fi]==null?'':a[C.fi])+'" data-oi="'+(a[C.vn]==null?'':a[C.vn])+'" data-od="'+esc(a[C.pz]||'')+'" data-oa="'+(a[C.av]==null?'':a[C.av])+'" role="button" tabindex="0" title="Clique para ver a ficha cadastral da ação"><div class="ra-oc-card-topo"><div class="ra-oc-card-id">'
       +'<div class="ra-oc-card-objeto">'+esc(a[C.nome])+'</div>'
       +'<div class="ra-oc-card-mun">'+esc(a[C.mun]||'Município não informado')+'</div>'
       +(a[C.ex]?'<div class="ra-oc-card-ex">'+esc(a[C.ex])+'</div>':'')
@@ -2903,9 +2907,32 @@ JS_CARDS_BUSCA = r"""
     ".cards-busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:.6;pointer-events:none}" +
     ".cards-busca-n{font-size:12px;opacity:.75;white-space:nowrap}" +
     ".cards-busca-vazio{grid-column:1/-1;padding:20px 4px;font-size:13px;opacity:.7}" +
+    ".cards-ordem{font:inherit;font-size:13px;color:inherit;background-color:rgba(128,128,128,.10);border:1px solid rgba(128,128,128,.45);" +
+    "border-radius:8px;padding:6px 8px;outline:none;cursor:pointer;max-width:30vw;box-sizing:border-box}" +
+    ".cards-ordem:focus-visible{border-color:#2B8FD6;box-shadow:0 0 0 2px rgba(43,143,214,.25)}" +
+    ".cards-ordem option{background-color:#fff;color:#0B1F3F}" +
     "@media print{.cards-busca{display:none!important}}";
   function norm(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function ehVazio(n) { return n.classList && n.classList.contains("cards-busca-vazio"); }
+  // ORDENAR os cards (02/12/2026, pedido do usuário): por investimento,
+  // conclusão prevista ou avanço físico, em todas as janelas de cards. Cada
+  // card traz data-oi (investimento, número), data-od (dd/mm/aaaa ou "A
+  // definir") e data-oa (avanço em %). Sem o dado, o card vai pro fim. A
+  // escolha fica salva no navegador e vale pra todas as janelas.
+  var ORDENS = [["", "Ordem padrão"], ["inv-desc", "Maior investimento"], ["inv-asc", "Menor investimento"],
+    ["dt-asc", "Conclusão mais próxima"], ["dt-desc", "Conclusão mais distante"],
+    ["av-desc", "Maior avanço físico"], ["av-asc", "Menor avanço físico"]];
+  var CHAVE_ORDEM = "cgapeOrdemCards";
+  function lerOrdem() { try { return localStorage.getItem(CHAVE_ORDEM) || ""; } catch (e) { return ""; } }
+  function gravarOrdem(v) { try { localStorage.setItem(CHAVE_ORDEM, v); } catch (e) {} }
+  function numero(s) { if (s == null || s === "") return null; var x = parseFloat(s); return isNaN(x) ? null : x; }
+  function dataNum(s) { var m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ""); return m ? +(m[3] + m[2] + m[1]) : null; }
+  function valorOrdem(c, campo) {
+    if (campo === "inv") return numero(c.getAttribute("data-oi"));
+    if (campo === "dt") return dataNum(c.getAttribute("data-od"));
+    return numero(c.getAttribute("data-oa"));
+  }
+  var seqOrdem = 0;
   // fundo: a janela; o.fechar / o.corpo / o.card: seletores do botão de
   // fechar (o campo entra antes dele), da área dos cards e de cada card.
   window.cardsBusca = function (fundo, o) {
@@ -2920,7 +2947,10 @@ JS_CARDS_BUSCA = r"""
     }
     var w = document.createElement("div");
     w.className = "cards-busca";
-    w.innerHTML = '<span class="cards-busca-n"></span><label class="cards-busca-campo">' +
+    w.innerHTML = '<span class="cards-busca-n"></span>' +
+      '<select class="cards-ordem" aria-label="Ordenar os cards" title="Ordenar os cards">' +
+      ORDENS.map(function (op) { return '<option value="' + op[0] + '">' + op[1] + '</option>'; }).join("") +
+      '</select><label class="cards-busca-campo">' +
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">' +
       '<circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>' +
       '<input type="search" placeholder="Buscar nos cards (ação, município, executor…)" autocomplete="off" aria-label="Buscar nos cards"></label>';
@@ -2970,14 +3000,47 @@ JS_CARDS_BUSCA = r"""
       if (ev.key === "Escape" && inp.value) { ev.preventDefault(); inp.value = ""; aplicar(); }
       if (ev.key !== "Escape") ev.stopPropagation();
     });
-    // cards novos na janela (outro clique) -> busca zerada
-    new MutationObserver(function (ms) {
+    var sel = w.querySelector(".cards-ordem"), obs = null;
+    sel.value = lerOrdem();
+    if (sel.selectedIndex < 0) sel.value = "";
+    function ordenar() {
+      var cards = Array.prototype.slice.call(corpo.querySelectorAll(o.card));
+      cards.forEach(function (c) { if (c._cbOrd == null) c._cbOrd = seqOrdem++; });
+      var v = sel.value, campo = v.split("-")[0], desc = /-desc$/.test(v);
+      var pais = [];
+      cards.forEach(function (c) { if (pais.indexOf(c.parentNode) < 0) pais.push(c.parentNode); });
+      pais.forEach(function (p) {
+        var lista = cards.filter(function (c) { return c.parentNode === p; });
+        var marca = document.createComment("");
+        p.insertBefore(marca, lista[0]);
+        lista.sort(function (a, b) {
+          if (v) {
+            var x = valorOrdem(a, campo), y = valorOrdem(b, campo);
+            if (x == null && y != null) return 1;
+            if (y == null && x != null) return -1;
+            if (x != null && y != null && x !== y) return desc ? y - x : x - y;
+          }
+          return a._cbOrd - b._cbOrd;   // empate / padrão: ordem original
+        });
+        lista.forEach(function (c) { p.insertBefore(c, marca); });
+        p.removeChild(marca);
+      });
+      // a reordenação não conta como "cards novos" (não zera a busca)
+      if (obs) obs.takeRecords();
+    }
+    sel.addEventListener("change", function () { gravarOrdem(sel.value); ordenar(); });
+    // setas no seletor não acionam atalhos do dash por trás; Esc segue e fecha
+    sel.addEventListener("keydown", function (ev) { if (ev.key !== "Escape") ev.stopPropagation(); });
+    // cards novos na janela (outro clique) -> busca zerada, ordem escolhida mantida
+    obs = new MutationObserver(function (ms) {
       var novo = ms.some(function (m) {
         return Array.prototype.some.call(m.addedNodes, function (x) { return !ehVazio(x); }) ||
                Array.prototype.some.call(m.removedNodes, function (x) { return !ehVazio(x); });
       });
-      if (novo) { inp.value = ""; aplicar(); }
-    }).observe(corpo, {childList: true});
+      if (novo) { inp.value = ""; aplicar(); ordenar(); }
+    });
+    obs.observe(corpo, {childList: true});
+    ordenar();
   };
 })();
 """
@@ -4964,7 +5027,9 @@ HTML_JANELA = r"""
   function raCardAcao(a, C) {
     // data-fi: abre a Ficha Cadastral (window.abrirFichaMon, no painel) —
     // pedido do usuário em 22/11/2026
-    return '<div class="ra-oc-card" data-fi="' + (a[C.fi] == null ? "" : a[C.fi]) + '" role="button" tabindex="0" title="Clique para ver a ficha cadastral da ação">' +
+    // data-oi/od/oa: investimento, conclusão e avanço pra ordenar (JS_CARDS_BUSCA, 02/12/2026)
+    return '<div class="ra-oc-card" data-fi="' + (a[C.fi] == null ? "" : a[C.fi]) + '"' +
+      ' data-oi="' + (a[C.vn] == null ? "" : a[C.vn]) + '" data-od="' + esc(a[C.pz] || "") + '" data-oa="' + (a[C.av] == null ? "" : a[C.av]) + '" role="button" tabindex="0" title="Clique para ver a ficha cadastral da ação">' +
       '<div class="ra-oc-topo-card"><div class="ra-oc-id">' +
       '<div class="ra-oc-objeto">' + esc(a[C.nome]) + '</div>' +
       '<div class="ra-oc-mun">' + esc(a[C.mun] || "Município não informado") + '</div>' +

@@ -16767,7 +16767,10 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
   function _cardAcao(a, i) {
     var local = a.lk ? '<a href="' + _escCards(a.lk) + '" target="_blank" rel="noopener" class="cards-icone-local" title="Ver localização">' + _ICONE_LOCAL + '</a>' : '';
-    return '<div class="cards-acao" role="button" tabindex="0" data-i="' + i + '" title="Clique para ver a ficha cadastral da ação">'
+    // data-oi/od/oa: investimento, conclusão e avanço pra ordenar (JS_CARDS_BUSCA, 02/12/2026)
+    return '<div class="cards-acao" role="button" tabindex="0" data-i="' + i + '"'
+      + ' data-oi="' + (a.v == null ? '' : a.v) + '" data-od="' + _escCards(a.dt || '') + '" data-oa="' + (a.av == null ? '' : a.av) + '"'
+      + ' title="Clique para ver a ficha cadastral da ação">'
       + '<div class="cards-topo"><div class="cards-identificacao">'
       + '<div class="cards-objeto">' + _escCards(a.o) + '</div>'
       + '<div class="cards-municipio-linha"><span class="cards-municipio">' + _escCards(a.mu || "Município não informado") + '</span>' + local + '</div>'
