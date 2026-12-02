@@ -543,15 +543,15 @@ HTML_JANELA = r"""
   .doe-conteudo { flex:1; overflow:auto; padding:12px 20px 20px; }
   .doe-aviso { font-size:12px; color:var(--cor-texto-secundario); margin-bottom:8px; }
   .doe-vazio { padding:30px 4px; color:var(--cor-texto-secundario); font-size:14px; }
-  .doe-tabela { width:100%; border-collapse:collapse; font-size:12.5px; background:var(--cor-card); border-radius:8px; }
+  .doe-tabela { width:100%; border-collapse:collapse; font-size:14px; line-height:1.55; background:var(--cor-card); border-radius:8px; }
   .doe-tabela, .doe-status, #doeMeta { user-select:text; }
   .doe-tabela th { position:sticky; top:0; z-index:1; text-align:left; background:var(--cor-card-elevado); color:var(--cor-texto-secundario);
-    font-size:11px; text-transform:uppercase; letter-spacing:.3px; padding:8px; cursor:pointer; white-space:nowrap; }
+    font-size:12px; text-transform:uppercase; letter-spacing:.3px; padding:9px 10px; cursor:pointer; white-space:nowrap; }
   .doe-tabela th.ordenado { color:var(--cor-acento-teal-texto); }
-  .doe-tabela td { padding:7px 8px; border-bottom:1px solid var(--cor-card-elevado); vertical-align:top; }
+  .doe-tabela td { padding:11px 10px; border-bottom:1px solid var(--cor-card-elevado); vertical-align:top; }
   .doe-tabela td.num { text-align:right; white-space:nowrap; }
   .doe-tabela td.nowrap { white-space:nowrap; }
-  .doe-tabela tr.grupo td { background:var(--cor-fundo); font-weight:800; color:var(--cor-acento-teal-texto); font-size:12px; padding-top:12px; }
+  .doe-tabela tr.grupo td { background:var(--cor-fundo); font-weight:800; color:var(--cor-acento-teal-texto); font-size:13px; padding-top:14px; }
   .doe-tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
   .doe-tag.nom { background:rgba(46,125,50,.15); color:#2E7D32; }
   .doe-tag.exo { background:rgba(214,69,69,.15); color:#D64545; }
