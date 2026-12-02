@@ -80,9 +80,9 @@ $NomeCronograma = "A" + [char]0x00E7 + [char]0x00F5 + "es do Cronograma.xlsx"
 $IntervaloCronograma = 3600
 $EsperaFalhaCronograma = 600
 # Relatorio Diario da SEAP (dados estatisticos) -> pasta do Sistema Prisional,
-# a cada hora -- pedido do usuario em 01/12/2026 (baixar_relatorio_seap.py;
+# a cada 15 min -- pedido do usuario em 01/12/2026 (baixar_relatorio_seap.py;
 # a pasta de destino fica no proprio .py, por causa dos acentos).
-$IntervaloSeap = 3600
+$IntervaloSeap = 900    # 15 min (02/12/2026: com 1 h o relatorio publicado as 17:25 so seria baixado perto das 18h)
 $EsperaFalhaSeap = 600
 
 $Git = "git"
