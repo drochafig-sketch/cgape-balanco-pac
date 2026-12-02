@@ -689,6 +689,9 @@ def sem_conteudo(t):
     return not (SEI.search(t.replace(" ", "")) or re.search(r"(?i)contratad|objeto|R\$", t))
 
 
+# limite só de segurança contra blocos gigantes (tabelas coladas)
+OBJETO_MAX = 3000
+
 NUM_RS = r"R\$\s?(?:R\$\s?)?([\d.]+,\d{2})"
 
 
@@ -739,7 +742,7 @@ def extrai_ssp(t, linha):
                     r"(?i:contratante)|Abertura:|\sTermo Aditivo n", t)[0][:160].strip(" .-|;")
     sei = ", ".join(dict.fromkeys(SEI.findall(t.replace(" ", "")))) or "—"
     mo = re.search(r"(?i)objeto\s*:?\s*(.+?)(?:\.\s(?:N[º°]|Fam[íi]lia|Reg[êe]ncia|Valor|Vig[êe]ncia|Prazo|Unidade|Data|Dota|Salvador|Fundamento|O Edital)|;\s|$)", t)
-    objeto = (mo.group(1) if mo else "")[:260].strip()
+    objeto = (mo.group(1) if mo else "")[:OBJETO_MAX].strip()  # texto completo (02/12/2026; antes 260)
     mc = re.search(r"(?i)(?:contratad[oa]s?|empresas? (?:vencedora|adjudicat[áa]ria)s?[^:]{0,40}|fornecedor(?:a)?|credenciad[oa]|adjudicat[áa]ria|empresa)\s*:\s*(.{3,220}?)(?=,?\s*(?:CNPJ|inscrita|Objeto|OBJETO|Valor|VALOR|Crit[ée]rio|Prazo|PRAZO|Vig[êe]ncia|$)|\.\s)", t)
     empresa = mc.group(1).strip(" ,;-")[:200] if mc else "—"
     mv = re.findall(r"R\$\s?[\d.]+,\d{2}", t)
@@ -750,7 +753,7 @@ def extrai_ssp(t, linha):
     md = re.findall(rf"\b{DATA}\b", t)
     mda = re.search(rf"(?i)(?:data da assinatura|assinatura)\s*:?\s*({DATA})", t)
     data = mda.group(1) if mda else (md[-1] if md else "—")
-    return dict(tipo=tipo, sei=sei, objeto=objeto or t[:200], tem_objeto=bool(objeto), empresa=empresa,
+    return dict(tipo=tipo, sei=sei, objeto=objeto or t[:OBJETO_MAX], tem_objeto=bool(objeto), empresa=empresa,
                 valor=valor, data=data, linha=linha)
 
 
