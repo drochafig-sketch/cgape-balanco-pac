@@ -84,6 +84,9 @@ $EsperaFalhaCronograma = 600
 # a pasta de destino fica no proprio .py, por causa dos acentos).
 $IntervaloSeap = 900    # 15 min (02/12/2026: com 1 h o relatorio publicado as 17:25 so seria baixado perto das 18h)
 $EsperaFalhaSeap = 600
+$SeapJanelaInicio = 16       # das 16h ...
+$SeapJanelaFim = 19          # ... ate 19h (o site costuma publicar entre 16h e 18h)
+$IntervaloSeapJanela = 120   # 2 min nessa janela, ate o relatorio do dia chegar
 
 $Git = "git"
 foreach ($g in @((Join-Path $env:LOCALAPPDATA "Programs\PortableGit\cmd\git.exe"),
@@ -249,17 +252,46 @@ function Importar-Cronograma {
     else { Registrar "Acoes do Cronograma commitada, mas o envio ao GitHub falhou (tenta de novo no proximo ciclo): $msg" }
 }
 
-# ---- 1c) Relatorio Diario da SEAP -> pasta do Sistema Prisional (a cada hora) --
+# ---- 1c) Relatorio Diario da SEAP -> pasta do Sistema Prisional (15 min; 2 min das 16h as 19h) --
 # Nao passa pelo Git: o PDF vai direto para X:\COAPI 2\...\RELATORIOS ESTATISTICOS.
 $script:ProximoSeap = [datetime]::MinValue
+$script:SeapChegouEm = [datetime]::MinValue   # dia em que o relatorio novo ja foi baixado
+function Intervalo-Seap {
+    # 02/12/2026 (pedido do usuario): o site publica entre 16h e 18h. Nessa
+    # janela consulta a cada 2 min ate o relatorio do dia chegar; fora dela
+    # (ou depois que chegou) a cada 15 min.
+    $h = (Get-Date).Hour
+    if ($h -ge $SeapJanelaInicio -and $h -lt $SeapJanelaFim -and $script:SeapChegouEm -ne (Get-Date).Date) {
+        if (Seap-ChegouHoje) { $script:SeapChegouEm = (Get-Date).Date; return $IntervaloSeap }
+        return $IntervaloSeapJanela
+    }
+    return $IntervaloSeap
+}
+function Seap-ChegouHoje {
+    # ja ha PDF baixado HOJE na pasta dos relatorios? (ex.: vigia reiniciado
+    # depois do download -- sem isto ficaria consultando a cada 2 min a toa)
+    $base = "X:\COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP"
+    if (-not (Test-Path -LiteralPath $base)) { $base = "\\tuba\Coapi\COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP" }
+    $pasta = Get-ChildItem -LiteralPath $base -Directory -Filter "REL*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $pasta) { return $false }
+    $hoje = (Get-Date).Date
+    return [bool](Get-ChildItem -LiteralPath $pasta.FullName -Filter "*.pdf" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $hoje } | Select-Object -First 1)
+}
 function Baixar-RelatorioSeap {
     if ((Get-Date) -lt $script:ProximoSeap) { return }
-    $script:ProximoSeap = (Get-Date).AddSeconds($IntervaloSeap)
+    $script:ProximoSeap = (Get-Date).AddSeconds((Intervalo-Seap))
     $script_ = Join-Path $Repo "baixar_relatorio_seap.py"
     if (-not (Test-Path $Python) -or -not (Test-Path $script_)) { return }
     $saida = (& $Python $script_ 2>$null) -join " "
     $codigo = $LASTEXITCODE
-    if ($codigo -eq 3) { Registrar "SEAP: $saida"; return }
+    if ($codigo -eq 3) {
+        Registrar "SEAP: $saida"
+        if ($saida -like "*Baixado*") {
+            $script:SeapChegouEm = (Get-Date).Date
+            $script:ProximoSeap = (Get-Date).AddSeconds($IntervaloSeap)   # chegou: volta para 15 min
+        }
+        return
+    }
     if ($codigo -ne 0) {
         # sem rede, site fora do ar ou pasta X: inacessivel: tenta de novo em 10 min
         $script:ProximoSeap = (Get-Date).AddSeconds($EsperaFalhaSeap)
