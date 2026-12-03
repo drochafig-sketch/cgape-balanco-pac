@@ -697,8 +697,8 @@ HTML_JANELA = r"""
   var COLS = {
     atos: [["_data", "Diário"], ["secretaria", "Secretaria"], ["nome", "Nome"], ["tipo", "Ato"], ["cargo", "Cargo"],
            ["simbolo", "Símbolo"], ["lotacao", "Lotação"], ["orgao", "Órgão (no ato)"]],
-    licitacoes: [["_data", "Diário"], ["secretaria", "Secretaria"], ["tipo", "Tipo"], ["objeto", "Objeto / resumo"],
-                 ["empresa", "Empresa"], ["valor", "Valor"], ["sei", "Processo SEI"], ["data", "Data"]],
+    licitacoes: [["_data", "Diário"], ["secretaria", "Secretaria"], ["tipo", "Tipo"], ["empresa", "Empresa"],
+                 ["objeto", "Objeto / resumo"], ["valor", "Valor"], ["sei", "Processo SEI"], ["data", "Data"]],
     decretos: [["_data", "Diário"], ["tipo", "Tipo"], ["numero", "Número"], ["data", "Data"], ["ementa", "Resumo (ementa)"]],
     casa_civil: [["_data", "Diário"], ["numero", "Número / data"], ["texto", "Resumo"]],
     colegiados: [["_data", "Diário"], ["orgao", "Órgão"], ["colegiado", "Colegiado / encargo"], ["membros", "Nomeados"]]
