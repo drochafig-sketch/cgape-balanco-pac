@@ -481,7 +481,15 @@ HTML_JANELA = r"""
     </div>
     <div class="doe-status" id="doeStatus" hidden></div>
     <div class="doe-controles">
-      <label class="doe-ctl"><span>Diário</span><select id="doeDia"></select></label>
+      <div class="doe-ctl doe-sec">
+        <span>Diário</span>
+        <button type="button" id="doeDiaBtn" aria-haspopup="true" aria-expanded="false">Todos os diários</button>
+        <div class="doe-sec-menu doe-dia-menu" id="doeDiaMenu" hidden>
+          <input type="search" id="doeDiaBusca" placeholder="Procurar data… (ex.: 11/2026)" autocomplete="off">
+          <div class="doe-sec-acoes"><button type="button" id="doeDiaTodos">Marcar todos</button><button type="button" id="doeDiaLimpar">Limpar (todos)</button></div>
+          <div class="doe-sec-lista" id="doeDiaLista"></div>
+        </div>
+      </div>
       <div class="doe-ctl doe-sec">
         <span>Secretarias</span>
         <button type="button" id="doeSecBtn" aria-haspopup="true" aria-expanded="false">Todas as secretarias</button>
@@ -524,11 +532,14 @@ HTML_JANELA = r"""
   .doe-controles { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; padding:12px 20px 4px; }
   .doe-ctl { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; text-transform:uppercase;
     letter-spacing:.4px; color:var(--cor-texto-secundario); position:relative; }
-  .doe-ctl select, .doe-ctl input[type=search], #doeSecBtn { font:inherit; font-size:13px; font-weight:400; text-transform:none; letter-spacing:0;
+  .doe-ctl select, .doe-ctl input[type=search], #doeSecBtn, #doeDiaBtn { font:inherit; font-size:13px; font-weight:400; text-transform:none; letter-spacing:0;
     color:var(--cor-texto-primario); background:var(--cor-card); border:1px solid var(--cor-card-elevado); border-radius:8px;
     padding:7px 10px; min-width:220px; box-sizing:border-box; }
   .doe-ctl-busca { flex:1; min-width:260px; }
   .doe-ctl-busca input[type=search] { width:100%; }
+  #doeDiaBtn { cursor:pointer; text-align:left; min-width:220px; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #doeDiaBtn.ativo { border-color:var(--cor-acento-teal); }
+  .doe-dia-menu { width:300px; }
   #doeSecBtn { cursor:pointer; text-align:left; min-width:320px; max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #doeSecBtn.ativo, .doe-ctl select:focus, .doe-ctl input[type=search]:focus { border-color:var(--cor-acento-teal); outline:none; }
   .doe-sec-menu { position:absolute; top:100%; left:0; margin-top:4px; z-index:5; width:460px; max-width:90vw;
@@ -604,7 +615,7 @@ HTML_JANELA = r"""
   document.body.appendChild(overlay);
   var DOE = null, carregando = null, deHome = false;
   var LS_SEC = "cgapeDoeSecretariasV1";
-  var E = {dia: "", busca: "", aba: "atos", ordem: {}, sec: lerSec()};
+  var E = {dias: [], busca: "", aba: "atos", ordem: {}, sec: lerSec()};
   var LIMITE = 1500;
 
   function lerSec() { try { var v = JSON.parse(localStorage.getItem(LS_SEC) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -656,11 +667,8 @@ HTML_JANELA = r"""
   // ---- controles
   function montarControles() {
     var ordem = DOE.diarios.slice().sort(function (a, b) { return chaveDia(b) < chaveDia(a) ? -1 : 1; });
-    var sel = document.getElementById("doeDia");
-    sel.innerHTML = '<option value="">Todos os diários (' + DOE.diarios.length + ")</option>" +
-      ordem.map(function (d) { return '<option value="' + chaveDia(d) + '">' + rotDia(d) + "</option>"; }).join("");
-    if (E.dia && !DOE.diarios.some(function (d) { return chaveDia(d) === E.dia; })) E.dia = "";
-    sel.value = E.dia;
+    E.dias = E.dias.filter(function (k) { return DOE.diarios.some(function (d) { return chaveDia(d) === k; }); });
+    montarListaDia();
     E.sec = E.sec.filter(function (s) { return DOE.secretarias.indexOf(s) !== -1; });
     document.getElementById("doeMeta").textContent = "Publicações de todas as secretarias · " +
       (DOE.periodo.length ? br(DOE.periodo[0]) + " a " + br(DOE.periodo[1]) + " · " : "") +
@@ -674,6 +682,25 @@ HTML_JANELA = r"""
       d.licitacoes.forEach(function (a) { c[a.secretaria] = (c[a.secretaria] || 0) + 1; });
     });
     return c;
+  }
+  // ---- diários: seleção múltipla (03/12/2026) — nenhum marcado = todos
+  function diariosOrdenados() {
+    return DOE.diarios.slice().sort(function (a, b) { return chaveDia(b) < chaveDia(a) ? -1 : 1; });
+  }
+  function montarListaDia() {
+    var termo = norm(document.getElementById("doeDiaBusca").value);
+    document.getElementById("doeDiaLista").innerHTML = diariosOrdenados()
+      .filter(function (d) { return !termo || norm(rotDia(d)).indexOf(termo) !== -1; })
+      .map(function (d) {
+        var k = chaveDia(d);
+        return '<label><input type="checkbox" value="' + esc(k) + '"' + (E.dias.indexOf(k) !== -1 ? " checked" : "") + "><span>" +
+          esc(rotDia(d)) + "</span><small></small></label>";
+      }).join("") || '<div class="doe-vazio">Nenhum diário com essa data.</div>';
+    var b = document.getElementById("doeDiaBtn"), rots = diariosOrdenados()
+      .filter(function (d) { return E.dias.indexOf(chaveDia(d)) !== -1; }).map(rotDia);
+    b.textContent = !E.dias.length ? "Todos os diários (" + DOE.diarios.length + ")" : rots.length === 1 ? rots[0] : rots.length + " diários selecionados";
+    b.title = rots.length ? rots.join("\n") : "Todos os diários";
+    b.classList.toggle("ativo", !!E.dias.length);
   }
   function montarListaSec() {
     var termo = norm(document.getElementById("doeSecBusca").value), c = contagemPorSec();
@@ -690,7 +717,7 @@ HTML_JANELA = r"""
 
   // ---- filtros
   function diasFiltrados() {
-    return DOE.diarios.filter(function (d) { return !E.dia || chaveDia(d) === E.dia; });
+    return DOE.diarios.filter(function (d) { return !E.dias.length || E.dias.indexOf(chaveDia(d)) !== -1; });
   }
   function passaSec(x) { return !E.sec.length || E.sec.indexOf(x.secretaria) !== -1; }
   function passaBusca(campos) {
@@ -767,7 +794,7 @@ HTML_JANELA = r"""
         "<li>Dias de terça a sábado sem diário na pasta: " + esc(DOE.sem_arquivo.join(", ") || "nenhum") + ".</li></ul>";
       return;
     }
-    var lista = cont[E.aba], cols = COLS[E.aba].filter(function (c) { return !(E.dia && c[0] === "_data"); });
+    var lista = cont[E.aba], cols = COLS[E.aba].filter(function (c) { return !(E.dias.length === 1 && c[0] === "_data"); });
     var o = E.ordem[E.aba];
     if (o) {
       lista = lista.slice().sort(function (a, b) {
@@ -775,7 +802,7 @@ HTML_JANELA = r"""
         if (o.col === "valor") { x = valorNum(x); y = valorNum(y); x = x == null ? -Infinity : x; y = y == null ? -Infinity : y; return (x - y) * o.dir; }
         return norm(x).localeCompare(norm(y), "pt-BR", {numeric: true}) * o.dir;
       });
-    } else if (!E.dia) {
+    } else if (E.dias.length !== 1) {
       lista = lista.slice().sort(function (a, b) { return a._data < b._data ? 1 : a._data > b._data ? -1 : 0; });
     }
     var aviso = "";
@@ -821,15 +848,41 @@ HTML_JANELA = r"""
     el.hidden = false;
     el.innerHTML = tot
       ? "⚠ <b>Alerta de nomes:</b> " + n(tot) + (tot === 1 ? " citação" : " citações") + " de " + n(Object.keys(nomes).length) +
-        (Object.keys(nomes).length === 1 ? " nome monitorado" : " nomes monitorados") + (E.dia ? " neste diário" : " no período") +
-        (ult && !E.dia ? " · " + (noUlt ? "<b>" + n(noUlt) + " no diário mais recente (" + esc(rotDia(ult)) + ")</b>" : "nenhuma no diário mais recente (" + esc(rotDia(ult)) + ")") : "") +
+        (Object.keys(nomes).length === 1 ? " nome monitorado" : " nomes monitorados") + ondeDia("") +
+        (ult && !E.dias.length ? " · " + (noUlt ? "<b>" + n(noUlt) + " no diário mais recente (" + esc(rotDia(ult)) + ")</b>" : "nenhuma no diário mais recente (" + esc(rotDia(ult)) + ")") : "") +
         " — clique para ver."
-      : "⚠ Alerta de nomes: nenhuma citação dos " + n((DOE.alerta_nomes || []).length) + " nomes monitorados" + (E.dia ? " neste diário." : " no período.");
+      : "⚠ Alerta de nomes: nenhuma citação dos " + n((DOE.alerta_nomes || []).length) + " nomes monitorados" + ondeDia(".");
+  }
+  function ondeDia(fim) {
+    return (E.dias.length === 1 ? " neste diário" : E.dias.length ? " nos " + E.dias.length + " diários selecionados" : " no período") + fim;
   }
   document.getElementById("doeAlerta").onclick = function () { E.aba = "alertas"; render(); };
 
   // ---- eventos
-  document.getElementById("doeDia").onchange = function () { E.dia = this.value; montarListaSec(); render(); };
+  var menuDia = document.getElementById("doeDiaMenu"), diaBtn = document.getElementById("doeDiaBtn");
+  function menuDiaAberto(sim) { menuDia.hidden = !sim; diaBtn.setAttribute("aria-expanded", sim ? "true" : "false");
+    if (sim) { document.getElementById("doeDiaBusca").value = ""; montarListaDia(); document.getElementById("doeDiaBusca").focus(); } }
+  diaBtn.onclick = function () { menuDiaAberto(menuDia.hidden); };
+  document.addEventListener("mousedown", function (ev) {
+    if (!menuDia.hidden && !menuDia.contains(ev.target) && ev.target !== diaBtn) menuDiaAberto(false);
+  });
+  document.getElementById("doeDiaBusca").oninput = montarListaDia;
+  function diaMudou() { montarListaDia(); montarListaSec(); render(); }
+  document.getElementById("doeDiaLista").onchange = function (ev) {
+    var cb = ev.target; if (!cb || cb.type !== "checkbox") return;
+    var i = E.dias.indexOf(cb.value);
+    if (cb.checked && i === -1) E.dias.push(cb.value);
+    if (!cb.checked && i !== -1) E.dias.splice(i, 1);
+    diaMudou();
+  };
+  document.getElementById("doeDiaTodos").onclick = function () {
+    var termo = norm(document.getElementById("doeDiaBusca").value);
+    DOE.diarios.forEach(function (d) { var k = chaveDia(d);
+      if ((!termo || norm(rotDia(d)).indexOf(termo) !== -1) && E.dias.indexOf(k) === -1) E.dias.push(k); });
+    if (E.dias.length === DOE.diarios.length) E.dias = [];   // todos = sem filtro
+    diaMudou();
+  };
+  document.getElementById("doeDiaLimpar").onclick = function () { E.dias = []; diaMudou(); };
   var tBusca = null;
   document.getElementById("doeBusca").oninput = function () {
     var v = this.value; clearTimeout(tBusca); tBusca = setTimeout(function () { E.busca = v; render(); }, 180);
