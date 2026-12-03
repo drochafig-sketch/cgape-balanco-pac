@@ -96,6 +96,7 @@ def preparar(itens, hoje=None):
             "eixo": str(r.get("eixo") or "").strip(), "status": str(r.get("status") or "").strip(),
             "responsavel": str(r.get("responsavel") or "").strip() or "Não informado",
             "observacoes": str(r.get("observacoes") or "").strip(),
+            "fonte": str(r.get("fonte") or "").strip(),
             "data": d, "data_txt": d.strftime("%d/%m/%Y") if d else "a definir",
             "prazo_informado": inf, "dias": dias, "alerta": alerta, "situacao": situacao,
             "investimento": inv,
@@ -179,6 +180,8 @@ def _texto_whats(x, info):
         itens.append(f'*Investimento:* {moeda(x["investimento"])}')
     if x["observacoes"]:
         itens.append(f'*Observações:* {x["observacoes"]}')
+    if x.get("fonte"):
+        itens.append(f'*Fonte:* {x["fonte"]}')
     cabeca = f'*CONTROLE DE PRAZOS · CGAPE*\n{EMOJI_ALERTA[a]} *{a.upper()}* — {x["situacao"]}'
     rodape = f'_Relatório gerado em {info["gerado"]} · ação #{x["id"]}_'
     return "\n\n".join([cabeca, *itens, rodape])

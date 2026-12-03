@@ -627,14 +627,15 @@ HTML_JANELA = r"""
             <div class="prz-radar-cards" id="przRadar"></div>
           </div>
           <div class="prz-abas" role="tablist">
-            <button type="button" class="prz-aba ativa" role="tab" aria-selected="true" data-visao="tempo">Linha do tempo</button>
-            <button type="button" class="prz-aba" role="tab" aria-selected="false" data-visao="quadro">Quadro de alertas</button>
+            <!-- ordem e aba inicial (03/12/2026): Quadro de alertas, Linha do tempo, Mapa mental -->
+            <button type="button" class="prz-aba ativa" role="tab" aria-selected="true" data-visao="quadro">Quadro de alertas</button>
+            <button type="button" class="prz-aba" role="tab" aria-selected="false" data-visao="tempo">Linha do tempo</button>
             <button type="button" class="prz-aba" role="tab" aria-selected="false" data-visao="mapa">Mapa mental</button>
             <span class="prz-abas-dica" id="przAbasDica"></span>
             <button type="button" class="prz-abas-btn" id="przMapaTudo" hidden>Expandir / recolher tudo</button>
           </div>
-          <div class="prz-visao ativa" id="przVisTempo"></div>
-          <div class="prz-visao" id="przVisQuadro"></div>
+          <div class="prz-visao ativa" id="przVisQuadro"></div>
+          <div class="prz-visao" id="przVisTempo"></div>
           <div class="prz-visao prz-viewport" id="przVisMapa">
             <svg class="prz-mapa-linhas" id="przMapaSvg"></svg>
             <div class="prz-mapa-canvas" id="przMapaCanvas"></div>
@@ -875,25 +876,26 @@ HTML_JANELA = r"""
   .prz-qd { display:grid; grid-template-columns:repeat(6, minmax(200px, 1fr)); gap:12px; align-items:start; min-width:1250px; }
   /* filtrado (30/11/2026): só as colunas com ações, dividindo a largura toda */
   .prz-qd.filtrado { grid-template-columns:repeat(var(--cols), minmax(0, 1fr)); min-width:0; }
-  .prz-qd.cols-1 .prz-qd-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); }
+  .prz-qd.cols-1 .prz-qd-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); }
   .prz-qd.cols-2 .prz-qd-cards, .prz-qd.cols-3 .prz-qd-cards { display:grid;
-    grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); }
+    grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); }
   .prz-qd.filtrado .prz-qd-cards { align-items:start; }
   .prz-qd-col { background:var(--cor-fundo); border:1px solid var(--cor-card-elevado); border-top:4px solid var(--c); border-radius:10px; }
   .prz-qd-cab { padding:10px 12px 8px; }
-  .prz-qd-cab .t { display:flex; align-items:center; justify-content:space-between; font-weight:800; font-size:13.5px; }
+  .prz-qd-cab .t { display:flex; align-items:center; justify-content:space-between; font-weight:800; font-size:15px; }
   .prz-qd-cab .n { background:var(--c); color:#fff; border-radius:999px; padding:1px 9px; font-size:12px; font-variant-numeric:tabular-nums; }
-  .prz-qd-cab .d { font-size:11px; color:var(--cor-texto-secundario); margin-top:2px; }
+  .prz-qd-cab .d { font-size:12px; color:var(--cor-texto-secundario); margin-top:2px; }
   .prz-qd-cards { padding:2px 10px 10px; display:flex; flex-direction:column; gap:8px; }
-  .prz-qd-card { background:var(--cor-card); border:1px solid var(--cor-card-elevado); border-radius:8px; padding:9px 11px;
+  .prz-qd-card { background:var(--cor-card); border:1px solid var(--cor-card-elevado); border-radius:8px; padding:11px 13px;
     cursor:pointer; transition:transform .12s, box-shadow .12s, border-color .12s; }
   .prz-qd-card:hover, .prz-qd-card:focus-visible { transform:translateY(-2px); box-shadow:var(--sombra-card);
     border-color:var(--c); outline:none; }
   .prz-qd-num { display:flex; align-items:baseline; gap:6px; color:var(--c); font-variant-numeric:tabular-nums; }
-  .prz-qd-num b { font-size:22px; line-height:1.1; }
-  .prz-qd-num span { font-size:11px; font-weight:600; }
-  .prz-qd-desc { font-size:12.5px; font-weight:600; line-height:1.3; margin:4px 0 3px; color:var(--cor-texto-primario); }
-  .prz-qd-meta { font-size:11px; color:var(--cor-texto-secundario); line-height:1.4; }
+  /* fontes dos cards maiores (pedido do usuário em 03/12/2026) */
+  .prz-qd-num b { font-size:26px; line-height:1.1; }
+  .prz-qd-num span { font-size:12.5px; font-weight:600; }
+  .prz-qd-desc { font-size:14.5px; font-weight:600; line-height:1.35; margin:5px 0 4px; color:var(--cor-texto-primario); }
+  .prz-qd-meta { font-size:12.5px; color:var(--cor-texto-secundario); line-height:1.45; }
   .prz-qd-medidor { height:5px; border-radius:3px; background:var(--cor-card-elevado); margin-top:8px; overflow:hidden; }
   .prz-qd-medidor i { display:block; height:100%; background:var(--c); border-radius:3px; }
   .prz-qd-vazio { font-size:12px; color:var(--cor-texto-secundario); padding:4px 2px 6px; font-style:italic; }
@@ -939,7 +941,11 @@ HTML_JANELA = r"""
   .prz-contagem { font-variant-numeric:tabular-nums; font-weight:800; font-size:11.5px; margin-top:3px; color:var(--c); }
 
   /* ---- painel de detalhes ---- */
-  .prz-painel { position:absolute; top:0; right:0; width:380px; max-width:92vw; height:100%; background:var(--cor-card);
+  /* largura 380 -> 520px e texto selecionável (pedido do usuário em 03/12/2026):
+     a janela do programa (pywebview) desliga a seleção na página toda */
+  #przPainel, #przPainel * { -webkit-user-select:text !important; user-select:text !important; }
+  #przPainel button, #przPainel button * { -webkit-user-select:none !important; user-select:none !important; }
+  .prz-painel { position:absolute; top:0; right:0; width:520px; max-width:92vw; height:100%; background:var(--cor-card);
     border-left:3px solid var(--cor-acento-prazos); box-shadow:-8px 0 24px rgba(0,0,0,.25); padding:22px 20px;
     overflow-y:auto; z-index:6; transform:translateX(105%); transition:transform .25s; visibility:hidden; }
   .prz-painel.aberto { transform:none; visibility:visible; }
@@ -995,7 +1001,7 @@ HTML_JANELA = r"""
   .prz-moeda > span { position:absolute; left:11px; top:50%; transform:translateY(-50%); font-size:13.5px; font-weight:700;
     letter-spacing:0; text-transform:none; color:var(--cor-texto-secundario); pointer-events:none; }
   .prz-form-corpo .prz-moeda input { flex:1; min-width:0; padding-left:36px; font-variant-numeric:tabular-nums; font-weight:600; }
-  .prz-qd-invest { margin-top:4px; font-size:12px; font-weight:800; color:var(--cor-acento-prazos-texto); }
+  .prz-qd-invest { margin-top:5px; font-size:13.5px; font-weight:800; color:var(--cor-acento-prazos-texto); }
   .prz-form-corpo label em { color:var(--cor-acento-prazos-texto); font-style:normal; }
   .prz-form-corpo input, .prz-form-corpo select, .prz-form-corpo textarea { font:inherit; font-size:13.5px; font-weight:400;
     text-transform:none; letter-spacing:0; color:var(--cor-texto-primario); background:var(--cor-fundo);
@@ -1134,7 +1140,7 @@ HTML_JANELA = r"""
   ];
   var CHAVE_STORAGE = "przFiltrosV1";
   var PRZ = {itens: [], carregado: false, carregando: false, assinatura: null, sel: {}, busca: "",
-             visao: "tempo", atualizado: "", aviso: "",
+             visao: "quadro", atualizado: "", aviso: "",
              // cadastro no sistema (25/11/2026): revisão do arquivo de dados,
              // se este usuário edita e as listas de valores do formulário
              revisao: null, podeEditar: false, opcoes: {}};
@@ -1157,7 +1163,7 @@ HTML_JANELA = r"""
       if (!o) return;
       BLOCOS.forEach(function (b) { (o[b.chave] || []).forEach(function (v) { PRZ.sel[b.chave].add(v); }); });
       PRZ.busca = o.busca || "";
-      if (o.visao) PRZ.visao = o.visao;
+      // a aba salva não é restaurada: sempre abre no Quadro de alertas (03/12/2026)
     } catch (e) {}
   })();
 
@@ -1854,6 +1860,7 @@ HTML_JANELA = r"""
     itens.push("*Prazo:* " + prazo, "*Status:* " + (d.status || "—"), "*Responsável:* " + (d.responsavel || "Não informado"));
     if (d.investimento != null && d.investimento !== "") itens.push("*Investimento:* " + moedaCheia(d.investimento));
     if (String(d.observacoes || "").trim()) itens.push("*Observações:* " + String(d.observacoes).trim());
+    if (String(d.fonte || "").trim()) itens.push("*Fonte:* " + String(d.fonte).trim());   // 03/12/2026
     var NL = String.fromCharCode(10);
     var cab = "*CONTROLE DE PRAZOS · CGAPE*" + NL + String.fromCodePoint.apply(null, EMOJI_ALERTA[a]) + " *" + a.toUpperCase() + "* — " + contagemTxt(d);
     var rod = "_Enviado em " + agora.toLocaleDateString("pt-BR") + " às " + String(agora.getHours()).padStart(2, "0") + "h" +
@@ -2164,6 +2171,7 @@ HTML_JANELA = r"""
   // ---------------- ganchos usados por trocarBase() e cia. ("CGAPE - BALANÇO PAC.py") ----------------
   window.przGarantirCarga = function () { if (!PRZ.carregado && !PRZ.carregando) carregar(false); };
   window.przAbrirDash = function () {
+    PRZ.visao = "quadro";   // ao abrir, sempre o Quadro de alertas (pedido do usuário em 03/12/2026)
     overlay.classList.add("aberto");
     overlay.setAttribute("aria-hidden", "false");
     if (!PRZ.carregado) carregar(false);
