@@ -960,6 +960,11 @@ def _ra_colunas_tabela(base):
     cols += [(rot, "txt", c, base["_f_" + c].where(
                  base["_f_" + c] != RA_SEM_INFO, ""))
              for c, _, rot in RA_FILTROS if "_f_" + c in base.columns]
+    # Número do contrato logo depois do Executor (pedido do usuário em 03/12/2026)
+    if "Número do Contrato" in base.columns:
+        pos = next((i + 1 for i, c in enumerate(cols) if c[0] == "Executor"), len(cols))
+        cols.insert(pos, ("Nº do contrato", "txt", "", base["Número do Contrato"].map(
+            lambda v: " ".join(str(v).split()) if pd.notna(v) else "")))
     cols.append(("Valor (R$)", "valor", "", base["_valor"]))
     cols += [(rot, "data", "d_" + c, base["_d_" + c])
              for c, _, rot in RA_DATAS if "_d_" + c in base.columns]
