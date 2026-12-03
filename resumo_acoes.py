@@ -388,6 +388,70 @@ def _ra_pct_tabela(v):
     return f"{float(v):.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
 
 
+RA_COL_AVANCO = "Avanço"
+
+
+def _ra_num_avanco(v):
+    """Número de uma célula de avanço: número como está; texto "54,87%",
+    "54.87" ou "1.234,5" convertido (sem multiplicar). None sem dado."""
+    if v is None or (not isinstance(v, str) and pd.isna(v)):
+        return None
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v
+    t = str(v).strip().replace("%", "").replace(" ", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def _ra_avanco_pelo_formato(caminho, df):
+    """Avanço (%) avaliado pelo TIPO/FORMATO de cada célula (pedido do
+    usuário em 03/12/2026, mesma regra do PAC de 02/12/2026): célula com
+    formato porcentagem ("0%", "0,00%") guarda a FRAÇÃO -> x100; formato
+    número/geral já é o percentual (0,12 = 0,12%, sem a regra "<1 -> x100");
+    texto ("54,87%") é convertido sem multiplicar. Se a leitura célula a
+    célula (openpyxl) não casar com a do pandas, não multiplica nada e avisa."""
+    numeros = [_ra_num_avanco(v) for v in df[RA_COL_AVANCO]]
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
+        try:
+            ws = wb.worksheets[0]
+            linhas = ws.iter_rows()
+            cab = [str(c.value).strip() if c.value is not None else "" for c in next(linhas)]
+            idx = cab.index(RA_COL_AVANCO)
+            celulas = []
+            for r in linhas:
+                c = r[idx] if idx < len(r) else None
+                v = getattr(c, "value", None)
+                celulas.append((v, isinstance(v, (int, float)) and not isinstance(v, bool)
+                                and "%" in str(getattr(c, "number_format", "") or "")))
+        finally:
+            wb.close()
+        while len(celulas) > len(df) and all(v is None for v in [celulas[-1][0]]):
+            celulas.pop()   # linhas vazias no fim da aba
+        if len(celulas) != len(df):
+            raise ValueError(f"{len(celulas)} linhas no openpyxl x {len(df)} no pandas")
+        novos = []
+        for (v_xl, eh_pct), n_pd in zip(celulas, numeros):
+            n_xl = _ra_num_avanco(v_xl)
+            if (n_xl is None) != (n_pd is None) or (n_pd is not None and abs(float(n_pd) - float(n_xl)) > 1e-9):
+                raise ValueError("valores do openpyxl e do pandas não casam")
+            novos.append(round(float(n_pd) * 100, 10) if (n_pd is not None and eh_pct) else n_pd)
+        return novos
+    except Exception as exc:
+        print(f"[Ações em Monitoramento] formato das células de {RA_COL_AVANCO} não lido ({exc}); "
+              "usando os valores como estão (sem x100).")
+        return numeros
+
+
 def _ra_base(caminho):
     """Planilha já preparada; só é lida de novo se o arquivo tiver mudado."""
     global _ra_cache
@@ -395,6 +459,8 @@ def _ra_base(caminho):
     if _ra_cache and _ra_cache[:2] == (caminho, data_arquivo):
         return _ra_cache[2]
     df = pd.read_excel(caminho, dtype=object)
+    if RA_COL_AVANCO in df.columns:   # percentual pelo formato da célula, uma vez só
+        df[RA_COL_AVANCO] = pd.Series(_ra_avanco_pelo_formato(caminho, df), index=df.index, dtype=object)
     faltando = [c for c in (RA_COL_EIXO, RA_COL_STATUS, RA_COL_VALOR,
                             RA_COL_ORCAMENTO) if c not in df.columns]
     if faltando:
