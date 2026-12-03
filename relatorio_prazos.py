@@ -155,8 +155,10 @@ def montar(itens, formato, recorte="", atualizado_em=""):
 # texto da ação já montado (wa.me abre a escolha do contato).
 # só símbolos do plano básico Unicode (3 bytes): no compartilhamento pelo .exe
 # os emojis de 4 bytes (círculos coloridos) chegavam como "?" (30/11/2026)
-# ⛔ vencido · ⏰ crítico · ⚠️ atenção · ✅ ok · ❔ sem data · ✔️ concluído
-EMOJI_ALERTA = {"Vencido": "\u26D4", "Crítico": "\u23F0", "Atenção": "\u26A0\uFE0F", "OK": "\u2705", "Sem data": "\u2754", "Concluído": "\u2714\uFE0F"}
+# 03/12/2026: símbolos de TEXTO, não emoji — o relógio (emoji) chegava como
+# "?" no WhatsApp, enquanto "—" e "·" chegavam certos.
+# ■ vencido · ▲ crítico · ◆ atenção · ○ sem data · ✓ ok / concluído (igual a controle_prazos)
+EMOJI_ALERTA = {"Vencido": "\u25A0", "Crítico": "\u25B2", "Atenção": "\u25C6", "OK": "\u2713", "Sem data": "\u25CB", "Concluído": "\u2713"}
 
 _ICONE_WHATS = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 '
                 '2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 '

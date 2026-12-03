@@ -1848,8 +1848,10 @@ HTML_JANELA = r"""
   // ---------------- compartilhar no WhatsApp (30/11/2026) ----------------
   // Mesmo texto do botão do relatório HTML (relatorio_prazos._texto_whats):
   // um item por bloco, separados por linha em branco.
-  // só símbolos de 3 bytes (⛔ ⏰ ⚠️ ✅ ❔ ✔️): os emojis de 4 bytes chegavam como "?" no WhatsApp
-  var EMOJI_ALERTA = {"Vencido": [0x26D4], "Crítico": [0x23F0], "Atenção": [0x26A0, 0xFE0F], "OK": [0x2705], "Sem data": [0x2754], "Concluído": [0x2714, 0xFE0F]};
+  // Símbolos de TEXTO, não emoji (03/12/2026): o ⏰ chegava como "�" no WhatsApp
+  // enquanto "—" e "·" chegavam certos. ■ vencido · ▲ crítico · ◆ atenção ·
+  // ○ sem data · ✓ OK / concluído (relatorio_prazos.EMOJI_ALERTA igual)
+  var EMOJI_ALERTA = {"Vencido": [0x25A0], "Crítico": [0x25B2], "Atenção": [0x25C6], "OK": [0x2713], "Sem data": [0x25CB], "Concluído": [0x2713]};
   function textoWhats(d) {
     var a = alertaDe(d), inf = prazoInformadoUtil(d), agora = new Date();
     var prazo = (d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "a definir") + (inf ? " (" + inf + ")" : "");
