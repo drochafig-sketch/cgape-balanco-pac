@@ -71,6 +71,16 @@ def pode_sistema_prisional(sessao) -> bool:
     return "PRZ" in (s.get("secoes") or []) and str(s.get("usuario") or "").lower() in ACESSO_SISTEMA_PRISIONAL
 
 
+# Alerta de nomes no painel do DOE (doe_monitor.py) — pedido do usuário em
+# 03/12/2026: só o administrador (Diego) e o Henrique veem.
+ACESSO_ALERTA_DOE = ("diego.figueiredo", "henrique.santana")
+
+
+def pode_alerta_doe(sessao) -> bool:
+    s = sessao or {}
+    return "DOE" in (s.get("secoes") or []) and str(s.get("usuario") or "").lower() in ACESSO_ALERTA_DOE
+
+
 def eh_admin(sessao) -> bool:
     return (sessao or {}).get("perfil") == "admin" and bool((sessao or {}).get("secoes"))
 

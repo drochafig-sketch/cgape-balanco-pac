@@ -25,6 +25,7 @@ import threading
 PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\DOE"
 ARQUIVO_DADOS = "doe_dados.json"
 ARQUIVO_MANUAL = "manual.json"
+ARQUIVO_NOMES = "alerta_nomes.json"   # alerta de nomes (03/12/2026), fora do Git
 DIAS_ATUALIZAR = 7
 DOE_SITE = "https://dool.egba.ba.gov.br"
 
@@ -53,7 +54,8 @@ def analisar():
     """Refaz o doe_dados.json a partir dos .md da pasta."""
     import doe_analisar
     pasta = pasta_doe()
-    return doe_analisar.executar(pasta, caminho_dados(), os.path.join(pasta, ARQUIVO_MANUAL))
+    return doe_analisar.executar(pasta, caminho_dados(), os.path.join(pasta, ARQUIVO_MANUAL),
+                                 os.path.join(pasta, ARQUIVO_NOMES))
 
 
 def carregar():
@@ -66,6 +68,12 @@ def carregar():
             analisar()
             return carregar()
         return None
+    try:  # lista de nomes do alerta alterada depois da última análise -> refaz
+        if os.path.getmtime(os.path.join(pasta_doe(), ARQUIVO_NOMES)) > mtime:
+            analisar()
+            mtime = os.path.getmtime(caminho)
+    except OSError:
+        pass
     if _CACHE["mtime"] != mtime:
         with open(caminho, encoding="utf-8") as f:
             _CACHE["dados"] = json.load(f)
@@ -73,7 +81,19 @@ def carregar():
     return _CACHE["dados"]
 
 
-def api_dados():
+def _para_usuario(dados, ver_alertas):
+    """Alerta de nomes (03/12/2026): só sai do servidor para quem pode ver
+    (acesso.pode_alerta_doe); para os demais, os alertas são retirados."""
+    if not dados:
+        return dados
+    if ver_alertas:
+        return dict(dados, ver_alertas=True)
+    out = {k: v for k, v in dados.items() if k != "alerta_nomes"}
+    out["diarios"] = [{k: v for k, v in d.items() if k != "alertas"} for d in dados.get("diarios", [])]
+    return out
+
+
+def api_dados(ver_alertas=False):
     try:
         if not os.path.isdir(pasta_doe()):
             return {"ok": False, "mensagem": f"Pasta do DOE não encontrada: {pasta_doe()} (rede desconectada?)."}
@@ -81,7 +101,7 @@ def api_dados():
         if not dados:
             return {"ok": False, "mensagem": "Ainda não há diários na pasta do DOE. Use ATUALIZAR DOE para baixar os "
                                              f"últimos {DIAS_ATUALIZAR} dias do site oficial."}
-        return {"ok": True, "doe": dados, "pasta": pasta_doe()}
+        return {"ok": True, "doe": _para_usuario(dados, ver_alertas), "pasta": pasta_doe()}
     except Exception as exc:
         return {"ok": False, "mensagem": f"Erro ao ler os dados do DOE: {exc}"}
 
@@ -101,7 +121,7 @@ def _sem_secoes(caminho):
         return False
 
 
-def api_atualizar(dias=None):
+def api_atualizar(dias=None, ver_alertas=False):
     """Baixa do site oficial as edições dos últimos `dias` dias que ainda não
     estão na pasta e, havendo novidade, refaz a análise. Devolve
     {"ok", "mensagem", "doe"}."""
@@ -156,7 +176,7 @@ def api_atualizar(dias=None):
             partes.append(f"Sem edição no site: {', '.join(sem)}.")
         if erros:
             partes.append("Problemas: " + "; ".join(erros))
-        return {"ok": not erros, "mensagem": "\n".join(partes), "doe": carregar()}
+        return {"ok": not erros, "mensagem": "\n".join(partes), "doe": _para_usuario(carregar(), ver_alertas)}
     finally:
         _TRAVA.release()
 
@@ -474,6 +494,7 @@ HTML_JANELA = r"""
       <label class="doe-ctl doe-ctl-busca"><span>Buscar</span><input type="search" id="doeBusca" autocomplete="off"
         placeholder="Nome, cargo, objeto, empresa, processo, ementa…"></label>
     </div>
+    <div class="doe-alerta" id="doeAlerta" hidden></div>
     <div class="doe-kpis" id="doeKpis"></div>
     <div class="doe-abas" id="doeAbas" role="tablist"></div>
     <div class="doe-conteudo" id="doeConteudo"><div class="doe-vazio">Carregando o Diário Oficial…</div></div>
@@ -559,6 +580,17 @@ HTML_JANELA = r"""
   .doe-tag.exo { background:rgba(214,69,69,.15); color:#D64545; }
   html[data-tema="escuro"] .doe-tag.nom { color:#81C784; }
   html[data-tema="escuro"] .doe-tag.exo { color:#FF8A80; }
+  /* alerta de nomes (03/12/2026): só chega para quem pode ver (servidor) */
+  .doe-alerta { margin:10px 20px 0; padding:10px 14px; border-radius:8px; font-size:13.5px; cursor:pointer;
+    background:rgba(214,69,69,.12); border-left:5px solid #D64545; color:var(--cor-texto-primario); }
+  .doe-alerta b { color:#D64545; }
+  html[data-tema="escuro"] .doe-alerta b { color:#FF8A80; }
+  .doe-alerta:hover { background:rgba(214,69,69,.2); }
+  .doe-abas button.alerta { color:#D64545; }
+  .doe-abas button.alerta.ativa { border-bottom-color:#D64545; }
+  .doe-tag.cit { background:rgba(120,120,120,.15); color:var(--cor-texto-secundario); }
+  .doe-tabela td.trecho { min-width:28em; }
+  .doe-tabela mark { background:#FFE082; color:#000; font-weight:700; padding:0 2px; border-radius:3px; }
   .doe-lista { margin:0; padding-left:18px; font-size:13px; line-height:1.6; }
   .doe-btn-cab { font-weight:800; }
   /* cartão DOE na barra de botões dos dashes: mesma classe do vizinho */
@@ -683,6 +715,9 @@ HTML_JANELA = r"""
       if (aba === "casa_civil") d.casa_civil.forEach(function (a) {
         if (passaBusca([a.numero, a.texto])) out.push(Object.assign({}, base, a));
       });
+      if (aba === "alertas") (d.alertas || []).forEach(function (a) {
+        if (passaBusca([a.nome, a.tipo, a.cargo, a.secretaria, a.secao, a.antes, a.trecho, a.depois])) out.push(Object.assign({}, base, a));
+      });
       if (aba === "colegiados") (d.colegiados || []).forEach(function (a) {
         if (passaBusca([a.orgao, a.colegiado, a.membros])) out.push(Object.assign({}, base, a));
       });
@@ -694,7 +729,11 @@ HTML_JANELA = r"""
     ["atos", "Nomeações e exonerações"], ["licitacoes", "Licitações e contratos"], ["decretos", "Decretos"],
     ["casa_civil", "Portarias da Casa Civil"], ["colegiados", "Conselhos e comissões"], ["sobre", "Sobre os dados"]
   ];
+  var ABA_ALERTA = ["alertas", "⚠ Alerta de nomes"];
+  function abas() { return DOE && DOE.ver_alertas ? [ABA_ALERTA].concat(ABAS) : ABAS; }
   var COLS = {
+    alertas: [["_data", "Diário"], ["nome", "Nome"], ["tipo", "Citação"], ["cargo", "Cargo"], ["secretaria", "Secretaria"],
+              ["trecho", "Trecho do diário"]],
     atos: [["_data", "Diário"], ["secretaria", "Secretaria"], ["nome", "Nome"], ["tipo", "Ato"], ["cargo", "Cargo"],
            ["simbolo", "Símbolo"], ["lotacao", "Lotação"], ["orgao", "Órgão (no ato)"]],
     licitacoes: [["_data", "Diário"], ["secretaria", "Secretaria"], ["tipo", "Tipo"], ["empresa", "Empresa"],
@@ -707,7 +746,9 @@ HTML_JANELA = r"""
   function render() {
     if (!DOE) return;
     var cont = {};
-    ABAS.forEach(function (a) { if (a[0] !== "sobre") cont[a[0]] = linhas(a[0]); });
+    if (E.aba === "alertas" && !DOE.ver_alertas) E.aba = "atos";
+    abas().forEach(function (a) { if (a[0] !== "sobre") cont[a[0]] = linhas(a[0]); });
+    alerta();
     var nom = cont.atos.filter(function (a) { return a.tipo === "Nomeação"; }).length;
     var soma = cont.licitacoes.reduce(function (s, a) { var v = valorNum(a.valor); return s + (v || 0); }, 0);
     var kpi = function (rot, val, tit) { return '<div class="doe-kpi"' + (tit ? ' title="' + esc(tit) + '"' : "") + "><b>" + val + "</b><span>" + rot + "</span></div>"; };
@@ -715,8 +756,9 @@ HTML_JANELA = r"""
       kpi("Diários", n(diasFiltrados().length)) + kpi("Nomeações", n(nom)) + kpi("Exonerações", n(cont.atos.length - nom)) +
       kpi("Licitações e contratos", n(cont.licitacoes.length), "Soma dos valores encontrados: R$ " + soma.toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2})) +
       kpi("Decretos", n(cont.decretos.length)) + kpi("Portarias da Casa Civil", n(cont.casa_civil.length));
-    document.getElementById("doeAbas").innerHTML = ABAS.map(function (a) {
-      return '<button type="button" role="tab" data-aba="' + a[0] + '"' + (E.aba === a[0] ? ' class="ativa"' : "") + ">" + a[1] +
+    document.getElementById("doeAbas").innerHTML = abas().map(function (a) {
+      var cl = (E.aba === a[0] ? "ativa " : "") + (a[0] === "alertas" ? "alerta" : "");
+      return '<button type="button" role="tab" data-aba="' + a[0] + '"' + (cl.trim() ? ' class="' + cl.trim() + '"' : "") + ">" + a[1] +
         (cont[a[0]] ? " <small>(" + n(cont[a[0]].length) + ")</small>" : "") + "</button>";
     }).join("");
     var alvo = document.getElementById("doeConteudo");
@@ -737,7 +779,7 @@ HTML_JANELA = r"""
       lista = lista.slice().sort(function (a, b) { return a._data < b._data ? 1 : a._data > b._data ? -1 : 0; });
     }
     var aviso = "";
-    if ((E.aba === "decretos" || E.aba === "casa_civil" || E.aba === "colegiados") && E.sec.length) {
+    if ((E.aba === "decretos" || E.aba === "casa_civil" || E.aba === "colegiados" || E.aba === "alertas") && E.sec.length) {
       aviso = '<div class="doe-aviso">O filtro de secretarias não se aplica a esta aba.</div>';
     }
     if (!lista.length) { alvo.innerHTML = aviso + '<div class="doe-vazio">Nenhuma publicação encontrada com os filtros atuais.</div>'; return; }
@@ -754,6 +796,10 @@ HTML_JANELA = r"""
         if (c[0] === "_data") return '<td class="nowrap">' + esc(a._dia) + "</td>";
         if (c[0] === "tipo" && E.aba === "atos") return '<td><span class="doe-tag ' + (v === "Nomeação" ? "nom" : "exo") + '">' + esc(v) + "</span></td>";
         if (c[0] === "valor") return '<td class="num">' + esc(v) + "</td>";
+        if (E.aba === "alertas" && c[0] === "tipo") return '<td><span class="doe-tag ' + (v === "Nomeação" ? "nom" : v === "Exoneração" ? "exo" : "cit") + '">' + esc(v) + "</span></td>";
+        if (E.aba === "alertas" && c[0] === "nome") return '<td class="nowrap"><b>' + esc(v) + "</b></td>";
+        if (E.aba === "alertas" && c[0] === "secretaria") return "<td>" + esc(v) + (a.secao && norm(v).indexOf(norm(a.secao)) !== 0 ? '<br><small>' + esc(a.secao) + "</small>" : "") + "</td>";
+        if (E.aba === "alertas" && c[0] === "trecho") return '<td class="trecho">' + esc(a.antes) + "<mark>" + esc(a.trecho) + "</mark>" + esc(a.depois) + "</td>";
         // vários processos: quebra a linha ENTRE os números, nunca no meio de um
         if (c[0] === "sei") return '<td class="sei">' + String(v == null ? "" : v).split(/,\s*/).map(function (s) {
           return '<span class="doe-sei">' + esc(s) + "</span>"; }).join(", ") + "</td>";
@@ -763,6 +809,24 @@ HTML_JANELA = r"""
     }).join("") + "</tbody></table>";
     alvo.innerHTML = html;
   }
+
+  // aviso no topo (alerta de nomes): total no período escolhido e no diário mais recente
+  function alerta() {
+    var el = document.getElementById("doeAlerta");
+    if (!DOE.ver_alertas) { el.hidden = true; return; }
+    var tot = 0, nomes = {};
+    diasFiltrados().forEach(function (d) { (d.alertas || []).forEach(function (a) { tot++; nomes[a.nome] = 1; }); });
+    var ult = DOE.diarios.slice().sort(function (a, b) { return chaveDia(b) < chaveDia(a) ? -1 : 1; })[0];
+    var noUlt = ult ? (ult.alertas || []).length : 0;
+    el.hidden = false;
+    el.innerHTML = tot
+      ? "⚠ <b>Alerta de nomes:</b> " + n(tot) + (tot === 1 ? " citação" : " citações") + " de " + n(Object.keys(nomes).length) +
+        (Object.keys(nomes).length === 1 ? " nome monitorado" : " nomes monitorados") + (E.dia ? " neste diário" : " no período") +
+        (ult && !E.dia ? " · " + (noUlt ? "<b>" + n(noUlt) + " no diário mais recente (" + esc(rotDia(ult)) + ")</b>" : "nenhuma no diário mais recente (" + esc(rotDia(ult)) + ")") : "") +
+        " — clique para ver."
+      : "⚠ Alerta de nomes: nenhuma citação dos " + n((DOE.alerta_nomes || []).length) + " nomes monitorados" + (E.dia ? " neste diário." : " no período.");
+  }
+  document.getElementById("doeAlerta").onclick = function () { E.aba = "alertas"; render(); };
 
   // ---- eventos
   document.getElementById("doeDia").onchange = function () { E.dia = this.value; montarListaSec(); render(); };

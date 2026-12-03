@@ -919,6 +919,109 @@ def licitacoes(d):
     return uniq
 
 
+# ---------------------------------------------------------------- alerta de nomes
+# Pedido do usuário em 03/12/2026: alerta de exoneração, nomeação ou qualquer
+# outra citação de uma lista de nomes. A lista fica FORA do repositório (que
+# é público): arquivo ARQUIVO_NOMES na pasta do DOE, {"nomes": [...]}. Quem vê
+# o alerta é decidido no servidor (acesso.ACESSO_ALERTA_DOE / doe_monitor).
+
+ARQUIVO_NOMES = "alerta_nomes.json"
+TIPO_CITACAO = [  # (radical no texto sem acento e em maiúsculas, rótulo)
+    (r"EXONER", "Exoneração"), (r"NOME(?:AR|A|ADO|ADA|ACAO|ACOES)\b", "Nomeação"), (r"DESIGN", "Designação"),
+    (r"DISPENS", "Dispensa"), (r"APOSENT", "Aposentadoria"), (r"SUBSTITU", "Substituição"),
+    (r"\bCESS(?:AO|AR)\b|A DISPOSICAO", "Cessão / disposição"), (r"\bREMO(?:CAO|VER)\b", "Remoção"),
+    (r"PROMO(?:CAO|VER)", "Promoção"), (r"\bLICENCA\b", "Licença"), (r"\bFERIAS\b", "Férias"),
+    (r"\bDIARIAS?\b", "Diárias"), (r"\bCOMISS(?:AO|OES)\b|\bGRUPO DE TRABALHO\b|\bCONSELHO\b", "Comissão / colegiado"),
+]
+TIPO_CITACAO = [(re.compile(p), r) for p, r in TIPO_CITACAO]
+
+
+def ler_nomes(arquivo):
+    try:
+        dados = json.loads(Path(arquivo).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    nomes = dados.get("nomes", []) if isinstance(dados, dict) else dados
+    return [str(n).strip() for n in nomes if str(n).strip()]
+
+
+def _norm_mesmo_tamanho(s):
+    """Maiúsculas, sem acento e só letras/números — um caractere por
+    caractere, para a posição achada valer também no texto original."""
+    tab = _NORM_CAR
+    out = []
+    for c in s:
+        b = tab.get(c)
+        if b is None:
+            b = sem_acento(c).upper()
+            b = b if len(b) == 1 else c.upper()[:1] or " "
+            b = tab[c] = b if b.isalnum() else " "
+        out.append(b)
+    return "".join(out)
+
+
+_NORM_CAR = {}
+
+
+def _regex_nomes(nomes):
+    partes = []
+    for n in nomes:
+        palavras = _norm_mesmo_tamanho(n).split()
+        if palavras:
+            partes.append(r" +".join(re.escape(p) for p in palavras))
+    if not partes:
+        return None
+    return re.compile(r"(?<![A-Z0-9])(?:" + "|".join(sorted(partes, key=len, reverse=True)) + r")(?![A-Z0-9])")
+
+
+def _tipo_citacao(norm, ini, fim):
+    """Ato mais próximo do nome: primeiro o que vem antes (até 300
+    caracteres, ex.: "EXONERAR ... FULANO"), depois o que vem logo após."""
+    antes, melhor = norm[max(0, ini - 300):ini], None
+    for rx, rot in TIPO_CITACAO:
+        for m in rx.finditer(antes):
+            if melhor is None or m.start() > melhor[0]:
+                melhor = (m.start(), rot)
+    if melhor:
+        return melhor[1]
+    depois = norm[fim:fim + 200]
+    achados = [(m.start(), rot) for rx, rot in TIPO_CITACAO for m in [rx.search(depois)] if m]
+    return min(achados)[1] if achados else "Citação"
+
+
+def citacoes(d, nomes, rx=None):
+    """Cada bloco do diário em que aparece um dos `nomes` (texto completo,
+    inclusive tabelas e licitações)."""
+    rx = rx or _regex_nomes(nomes)
+    if not rx:
+        return []
+    canon = {" ".join(_norm_mesmo_tamanho(n).split()): n.strip() for n in nomes}
+    res = []
+    for ini, fim, sec, ls in d.blocos:
+        txt = junta(ls) if d.corrido else limpa(" ".join(l.strip() for l in ls))
+        txt = txt.replace("|", " ")
+        norm = _norm_mesmo_tamanho(txt)
+        vistos = set()
+        for m in rx.finditer(norm):
+            nome = canon.get(" ".join(m.group(0).split()), m.group(0))
+            if nome in vistos:
+                continue
+            vistos.add(nome)
+            a, b = max(0, m.start() - 280), min(len(txt), m.end() + 280)
+            while a > 0 and txt[a - 1] != " ":
+                a -= 1
+            while b < len(txt) and txt[b] != " ":
+                b += 1
+            res.append(dict(
+                nome=nome, tipo=_tipo_citacao(norm, m.start(), m.end()), linha=ini + 1, _fim=fim + 1,
+                secretaria=(secretaria_da_secao(sec) or secretaria_do_orgao(orgao_texto(txt)) or SEM_SECRETARIA),
+                secao=_titulo(sec) if sec and sec == sec.upper() else (sec or ""),
+                antes=("… " if a > 0 else "") + txt[a:m.start()].lstrip(),
+                trecho=txt[m.start():m.end()],
+                depois=txt[m.end():b].rstrip() + (" …" if b < len(txt) else "")))
+    return res
+
+
 # ---------------------------------------------------------------- execução
 
 
@@ -936,10 +1039,12 @@ LIMITACOES = [
 ]
 
 
-def executar(entrada, arquivo_json, arquivo_manual=None):
+def executar(entrada, arquivo_json, arquivo_manual=None, arquivo_nomes=None):
     """Lê os doe_*.md de `entrada` e grava `arquivo_json` (painel do DOE).
     Devolve o dicionário gravado."""
     entrada, arquivo_json = Path(entrada), Path(arquivo_json)
+    nomes_alerta = ler_nomes(arquivo_nomes or entrada / ARQUIVO_NOMES)
+    rx_alerta = _regex_nomes(nomes_alerta)
     manual = {}
     if arquivo_manual and Path(arquivo_manual).exists():
         manual = json.loads(Path(arquivo_manual).read_text(encoding="utf-8"))
@@ -980,8 +1085,16 @@ def executar(entrada, arquivo_json, arquivo_manual=None):
         for r in lic:
             secretarias.add(r["secretaria"])
             lic_json.append({k: r[k] for k in ("secretaria", "tipo", "sei", "objeto", "empresa", "valor", "data")})
+        alertas = citacoes(d, nomes_alerta, rx_alerta) if rx_alerta else []
+        for c in alertas:  # o ato lido da tabela/portaria (no mesmo bloco) vale mais que a palavra próxima
+            chave = " ".join(_norm_mesmo_tamanho(c["nome"]).split())
+            ato = next((a for a in atos if " ".join(_norm_mesmo_tamanho(a["nome"]).split()) == chave
+                        and c["linha"] - 2 <= (a.get("linha") or 0) <= c["_fim"]), None)
+            if ato:
+                c["tipo"], c["cargo"] = ato["tipo"], ato.get("cargo") or ""
+            del c["_fim"]
         diarios.append(dict(
-            data=data_iso, suplemento=sup, arquivo=arq.name,
+            data=data_iso, alertas=alertas, suplemento=sup, arquivo=arq.name,
             decretos=[dict(numero=r["numero"], data=r["data"], tipo=r["tipo"], ementa=r["ementa"]) for r in decs],
             casa_civil=[dict(numero=p["numero"], texto=p["texto"][:450]) for p in port_cc],
             atos=atos_json, colegiados=man.get("colegiados", []), licitacoes=lic_json,
@@ -1001,6 +1114,7 @@ def executar(entrada, arquivo_json, arquivo_manual=None):
         sem_arquivo=sem_arquivo,
         secretarias=sorted(secretarias, key=lambda s: (s == SEM_SECRETARIA, sem_acento(s).upper())),
         limitacoes=LIMITACOES,
+        alerta_nomes=nomes_alerta,
         diarios=diarios)
     arquivo_json.parent.mkdir(parents=True, exist_ok=True)
     tmp = arquivo_json.with_suffix(".tmp")

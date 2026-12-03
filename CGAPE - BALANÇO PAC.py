@@ -21092,13 +21092,13 @@ _SEM_ACESSO_DOE = {"ok": False, "mensagem": "Acesso restrito: o Diário Oficial 
 def _api_doe_dados():
     if not _secao_liberada("DOE"):
         return dict(_SEM_ACESSO_DOE)
-    return _modulo_doe().api_dados()
+    return _modulo_doe().api_dados(ver_alertas=acesso.pode_alerta_doe(_sessao_atual()))
 
 
 def _api_doe_atualizar(dias=None):
     if not _secao_liberada("DOE"):
         return dict(_SEM_ACESSO_DOE)
-    return _modulo_doe().api_atualizar(dias)
+    return _modulo_doe().api_atualizar(dias, ver_alertas=acesso.pode_alerta_doe(_sessao_atual()))
 
 
 # Cadastro do Controle de Prazos no próprio sistema (pedido do usuário em
