@@ -966,6 +966,7 @@ HTML_JANELA = r"""
   .prz-painel .campo b { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
     color:var(--cor-texto-secundario); margin-bottom:3px; }
   .prz-painel .campo span { font-size:13.5px; color:var(--cor-texto-primario); white-space:pre-wrap; }
+  .prz-painel a.prz-link { color:var(--cor-acento-prazos-texto); text-decoration:underline; word-break:break-all; cursor:pointer; }
   .prz-painel .contagem-grande { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--c); }
 
   /* ---- cadastro no sistema (25/11/2026) ---- */
@@ -1815,6 +1816,28 @@ HTML_JANELA = r"""
   };
 
   // ---------------- painel de detalhes ----------------
+  // links clicáveis em Observações e Fonte (03/12/2026): escapa o texto e
+  // transforma http(s)://… e www.… em <a>; pontuação final fica de fora
+  function escLinks(txt) {
+    return esc(txt).replace(/\b(https?:\/\/|www\.)[^\s<>"']+/gi, function (m) {
+      var fim = (m.match(/[.,;:!?)\]]+$/) || [""])[0];
+      var url = fim ? m.slice(0, -fim.length) : m;
+      var href = /^www\./i.test(url) ? "http://" + url : url;
+      return '<a class="prz-link" href="' + href + '" target="_blank" rel="noopener">' + url + "</a>" + fim;
+    });
+  }
+  // no .exe abre no navegador padrão (abrir_link_externo); no site, aba nova
+  document.getElementById("przPainelConteudo").addEventListener("click", function (ev) {
+    var a = ev.target.closest ? ev.target.closest("a.prz-link") : null;
+    if (!a) return;
+    ev.preventDefault();
+    var url = a.href;
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.abrir_link_externo) {
+      window.pywebview.api.abrir_link_externo(url);
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  });
   var painel = document.getElementById("przPainel");
   function abrirPainel(d) {
     var a = alertaDe(d), cor = ALERTA_COR[a];
@@ -1828,8 +1851,8 @@ HTML_JANELA = r"""
       campo("Data de referência", d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "não definida") +
       campo("Responsável", esc(d.responsavel || "não atribuído")) +
       campo("Investimento", d.investimento != null && d.investimento !== "" ? '<b class="prz-invest">' + esc(moedaCheia(d.investimento)) + "</b>" : "não informado") +
-      campo("Observações", esc(d.observacoes || "nenhuma")) +
-      (d.fonte ? campo("Fonte", esc(d.fonte)) : "") +
+      campo("Observações", d.observacoes ? escLinks(d.observacoes) : "nenhuma") +
+      (d.fonte ? campo("Fonte", escLinks(d.fonte)) : "") +
       (d.ultima_atualizacao ? campo("Última atualização", esc(d.ultima_atualizacao)) : "") +
       campo("ID", esc(d.id)) +
       (PRZ.podeEditar ? '<div class="prz-painel-acoes"><button type="button" class="editar">EDITAR</button>' +

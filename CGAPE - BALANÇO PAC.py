@@ -36,6 +36,9 @@ import threading
 import time
 import unicodedata
 import webbrowser
+
+# Fechamento automático após 20 min sem uso — desligado em 03/12/2026 a pedido do usuário
+FECHAR_POR_INATIVIDADE = False
 from datetime import date, datetime, timedelta, timezone
 from reportlab.lib.utils import simpleSplit
 import numpy as np
@@ -11114,6 +11117,8 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
   // fecha o programa depois de 20 min sem uso, igual à HOME e ao painel
   var temporizador = null;
   function reiniciarInatividade() {{
+    // 03/12/2026: fechamento automático DESLIGADO a pedido do usuário (apague o return para religar)
+    return;
     clearTimeout(temporizador);
     temporizador = setTimeout(function () {{ if (apiDesktop()) window.pywebview.api.fechar_por_inatividade(); }}, 20 * 60 * 1000);
   }}
@@ -11321,6 +11326,8 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
   // esquecido trava a atualização dele na pasta da rede.
   var temporizadorHome = null;
   function reiniciarInatividadeHome() {{
+    // 03/12/2026: fechamento automático DESLIGADO a pedido do usuário (apague o return para religar)
+    return;
     clearTimeout(temporizadorHome);
     temporizadorHome = setTimeout(function () {{
       if (pacApiDesktopDisponivel()) window.pywebview.api.fechar_por_inatividade();
@@ -19555,6 +19562,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   let temporizadorInatividade = null;
 
   function reiniciarTemporizadorInatividade() {
+    // 03/12/2026: fechamento automático DESLIGADO a pedido do usuário (apague o return para religar)
+    return;
     if (temporizadorInatividade) clearTimeout(temporizadorInatividade);
     temporizadorInatividade = setTimeout(() => {
       // Enquanto a Ficha Cadastral (ou a pré-visualização de impressão
@@ -21826,7 +21835,8 @@ def abrir_interface_filtros(df_base):
                 return {"ok": False, "erro": str(erro)}
 
         def fechar_por_inatividade(self):
-            if janela is not None:
+            # 03/12/2026: fechamento automático desligado a pedido do usuário
+            if FECHAR_POR_INATIVIDADE and janela is not None:
                 janela.destroy()
 
         def verificar_mudancas_git(self):

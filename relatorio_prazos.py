@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 import io
+import re
 import unicodedata
 
 ALERTAS = ["Vencido", "Crítico", "Atenção", "OK", "Sem data", "Concluído"]
@@ -168,6 +169,23 @@ _ICONE_WHATS = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="current
                 '-.28.29-.12.56.16.27.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.27.14.43.12.59-.07.16-.18.68-.8.86'
                 '-1.07.18-.27.36-.23.61-.14.25.09 1.58.75 1.85.88.27.14.45.2.52.32.07.11.07.66-.17 1.34Z"/></svg>')
 
+
+
+# links clicáveis no relatório (03/12/2026): escapa e transforma http(s)://… e
+# www.… em <a>; pontuação final fica fora do link
+_RX_LINK = re.compile(r"\b(?:https?://|www\.)[^\s<>\"']+", re.IGNORECASE)
+
+
+def _e_links(txt):
+    partes, pos = [], 0
+    for m in _RX_LINK.finditer(str(txt or "")):
+        url = m.group(0).rstrip(".,;:!?)]")
+        partes.append(html.escape(txt[pos:m.start()]))
+        href = url if not url.lower().startswith("www.") else "http://" + url
+        partes.append(f'<a href="{html.escape(href)}" target="_blank" rel="noopener">{html.escape(url)}</a>')
+        pos = m.start() + len(url)
+    partes.append(html.escape(txt[pos:]))
+    return "".join(partes)
 
 def _texto_whats(x, info):
     a = x["alerta"]
@@ -468,7 +486,7 @@ def _html(linhas, res, info):
         cor = ALERTA_COR[a]
         cards = []
         for x in lst:
-            obs = (f'<div class="obs"><b>Observações:</b> {e(x["observacoes"])}</div>' if x["observacoes"] else "")
+            obs = (f'<div class="obs"><b>Observações:</b> {_e_links(x["observacoes"])}</div>' if x["observacoes"] else "")
             inf = f' <i>({e(x["prazo_informado"])})</i>' if x["prazo_informado"] else ""
             inv = (f'<div class="inv-v">{e(moeda(x["investimento"]))}</div>' if x["investimento"] is not None else "")
             busca = _norm(" ".join([x["id"], x["descricao"], x["projeto"], x["ministerio"], x["eixo"], x["status"],
