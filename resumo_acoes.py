@@ -376,7 +376,16 @@ def _ra_texto_coluna(tipo, serie):
         return serie.map(lambda d: f"{d:%d/%m/%Y}" if pd.notna(d) else "")
     if tipo == "valor":
         return serie.map(lambda v: _ra_brl(v or 0))
+    if tipo == "pct":
+        return serie.map(lambda v: _ra_pct_tabela(v))
     return serie.map(_normalizar)
+
+
+def _ra_pct_tabela(v):
+    """Avanço (0 a 100) como a tabela mostra: "54,87%"; vazio sem dado."""
+    if pd.isna(v):
+        return ""
+    return f"{float(v):.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
 
 
 def _ra_base(caminho):
@@ -965,6 +974,10 @@ def _ra_colunas_tabela(base):
         pos = next((i + 1 for i, c in enumerate(cols) if c[0] == "Executor"), len(cols))
         cols.insert(pos, ("Nº do contrato", "txt", "", base["Número do Contrato"].map(
             lambda v: " ".join(str(v).split()) if pd.notna(v) else "")))
+    # Percentual de avanço logo depois do Status (pedido do usuário em 03/12/2026)
+    if "Avanço" in base.columns:
+        pos = next((i + 1 for i, c in enumerate(cols) if c[0] == "Status"), len(cols))
+        cols.insert(pos, ("Avanço (%)", "pct", "", pd.to_numeric(base["Avanço"], errors="coerce")))
     cols.append(("Valor (R$)", "valor", "", base["_valor"]))
     cols += [(rot, "data", "d_" + c, base["_d_" + c])
              for c, _, rot in RA_DATAS if "_d_" + c in base.columns]
@@ -981,6 +994,8 @@ def resumo_acoes_tabela(caminho):
             s = s.map(lambda d: f"{d:%Y-%m-%d}" if pd.notna(d) else "")
         elif tipo == "valor":
             s = s.astype(float).round(2)
+        elif tipo == "pct":
+            s = s.astype(float).round(2).astype(object).where(s.notna(), None)
         series.append(s.tolist())
     return {"colunas": [{"rotulo": r, "tipo": t, "filtro": c}
                         for r, t, c, _ in cols],
@@ -1009,13 +1024,13 @@ def gerar_xlsx_resumo_acoes(caminho_base, dados, caminho):
         for i, nome in enumerate(tabela.columns, start=1):
             letra = ws.cell(row=1, column=i).column_letter
             tipo = tipos.get(nome, "txt")
-            largura = {"data": 13, "valor": 18}.get(tipo)
+            largura = {"data": 13, "valor": 18, "pct": 12}.get(tipo)
             if largura is None:
                 maior = tabela[nome].astype(str).str.len().quantile(.9)
                 largura = max(len(nome) + 2, min(60, int(maior or 0) + 2))
             ws.column_dimensions[letra].width = largura
             formato = {"data": "DD/MM/YYYY",
-                       "valor": '"R$" #,##0.00'}.get(tipo)
+                       "valor": '"R$" #,##0.00', "pct": '0.00"%"'}.get(tipo)
             if formato:
                 for cel in ws[letra][1:]:
                     cel.number_format = formato
@@ -4502,6 +4517,10 @@ HTML_JANELA = r"""
     });
   }
   function raTabCelula(c, v, id) {
+    if (c.tipo === "pct") {
+      return '<td class="dir">' + (v === null || v === "" || v === undefined ? "–" :
+        Number(v).toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%") + "</td>";
+    }
     if (c.tipo === "valor") {
       return '<td class="dir">' + raBRL.format(v || 0) + (raBase.orc[id] ? "*" : "") + "</td>";
     }
@@ -4532,12 +4551,12 @@ HTML_JANELA = r"""
         var x = L[a][i], y = L[b][i];
         var vx = x === "" || x === null, vy = y === "" || y === null;
         if (vx || vy) return vx === vy ? 0 : (vx ? 1 : -1);
-        if (tipo === "valor") return dir * (x - y);
+        if (tipo === "valor" || tipo === "pct") return dir * (x - y);
         return dir * String(x).localeCompare(String(y), "pt-BR", {numeric: true});
       });
     }
     var cab = cols.map(function (c, i) {
-      var classe = (c.tipo === "valor" ? "dir" : (c.tipo === "data" ? "centro" : "")) +
+      var classe = (c.tipo === "valor" || c.tipo === "pct" ? "dir" : (c.tipo === "data" ? "centro" : "")) +
         ((c.filtro && raFiltros[c.filtro]) || (c.filtro === "municipio" && raFiltros.top30) ||
          bcol[c.rotulo] ? " ra-col-filtro" : "");
       // Campos "Buscar…" do cabeçalho removidos (pedido do usuário em
