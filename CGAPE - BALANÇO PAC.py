@@ -46,6 +46,7 @@ import pandas as pd
 import openpyxl
 
 import identidade_visual as iv
+import conversoes
 import relogio
 
 # Garante que print() nunca derrube o programa por causa de um caractere
@@ -889,17 +890,9 @@ def normalizar_item(item_bruto):
 
 
 def converter_valor(valor):
-    if pd.isna(valor):
-        return 0.0
-    if isinstance(valor, (int, float)):
-        return float(valor)
-    valor = str(valor).replace("R$", "").replace(" ", "")
-    if "," in valor:
-        valor = valor.replace(".", "").replace(",", ".")
-    try:
-        return float(valor)
-    except ValueError:
-        return 0.0
+    # Revisão de 04/12/2026: regra única em conversoes.numero_br (mesma do
+    # Monitoramento). Antes "1.234.567" virava 0 sem aviso.
+    return conversoes.numero_br(valor)
 
 
 def moeda_sem_quebra(valor):

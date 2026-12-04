@@ -21,6 +21,8 @@ from datetime import datetime
 
 import pandas as pd
 
+import conversoes
+
 import identidade_visual as iv
 
 pac = None
@@ -252,18 +254,10 @@ def _pe_fs(texto, largura, fs, estilo="n", minimo=11):
 
 
 def _ra_numero(v):
-    """Valor da base ("R$ 12.752.146,77", número ou vazio) em float."""
-    if v is None or (isinstance(v, float) and math.isnan(v)):
-        return 0.0
-    if isinstance(v, (int, float)):
-        return float(v)
-    t = re.sub(r"[^\d,.-]", "", str(v))
-    if "," in t:
-        t = t.replace(".", "").replace(",", ".")
-    try:
-        return float(t)
-    except ValueError:
-        return 0.0
+    """Valor da base ("R$ 12.752.146,77", número ou vazio) em float.
+    Revisão de 04/12/2026: regra única em conversoes.numero_br (a mesma do
+    PAC); antes "1.234.567" virava 0 sem aviso."""
+    return conversoes.numero_br(v)
 
 
 def _ra_rs(v):
