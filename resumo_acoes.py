@@ -4423,6 +4423,8 @@ HTML_JANELA = r"""
     white-space:nowrap; }
   .ra-acoes td:nth-child(3) { white-space:normal; min-width:260px; }
   .ra-acoes .dir { text-align:right; }
+  .ra-acoes .ra-acao-ficha { cursor:pointer; }
+  .ra-acoes .ra-acao-ficha:hover, .ra-acoes .ra-acao-ficha:focus { color:var(--cor-acento-teal-texto); text-decoration:underline; outline:none; }
   .ra-acoes .centro { text-align:center; }
   .ra-acoes th.ra-col-filtro { color:var(--cor-acento-teal-texto);
     box-shadow:inset 0 -2px 0 var(--cor-acento-teal); }
@@ -4663,6 +4665,12 @@ HTML_JANELA = r"""
       return '<td class="centro">' + (p ? p[2] + "/" + p[1] + "/" + p[0] : "–") + "</td>";
     }
     if (c.filtro === "status") v = semNum(v);
+    // clicar na Ação abre a Ficha Cadastral (pedido do usuário em 04/12/2026);
+    // id = linha da ação na base, o mesmo "fi" dos cards
+    if (c.rotulo === "Ação" && v) {
+      return '<td><span class="ra-acao-ficha" data-fi="' + id + '" role="button" tabindex="0" ' +
+        'title="Clique para ver a ficha cadastral da ação">' + esc(v) + "</span></td>";
+    }
     return "<td>" + (v ? esc(v) : "–") + "</td>";
   }
   function raTabelaDesenhar() {
@@ -4737,6 +4745,10 @@ HTML_JANELA = r"""
         if (raTab.col === i) raTab.dir = -raTab.dir; else { raTab.col = i; raTab.dir = 1; }
         raTabelaDesenhar();
       };
+    });
+    alvo.querySelectorAll(".ra-acao-ficha").forEach(function (el) {
+      el.onclick = function () { raAbrirFicha(el.dataset.fi); };
+      el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); raAbrirFicha(el.dataset.fi); } };
     });
     var mais = alvo.querySelector(".ra-mais");
     if (mais) mais.onclick = function () { raTab.limite += RA_PASSO; raTabelaDesenhar(); };
