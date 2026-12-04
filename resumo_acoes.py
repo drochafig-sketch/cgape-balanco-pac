@@ -1059,16 +1059,24 @@ def _ra_colunas_tabela(base):
             serie = serie.where(serie.notna() & (serie != 0), None)
         else:
             serie = base[col].map(lambda v: " ".join(str(v).split()) if pd.notna(v) else "")
-        cols.append((rot, tipo, "", serie))
+        if col == "Valor do Contrato":
+            # entre o Prazo contratual e o Valor (R$) — pedido de 04/12/2026
+            pos = next((i for i, c in enumerate(cols) if c[0] == "Valor (R$)"), len(cols))
+            cols.insert(pos, (rot, tipo, "", serie))
+        else:
+            cols.append((rot, tipo, "", serie))
     return cols
 
 
 # (coluna da planilha, rótulo na tabela, tipo) — ver importar_cronograma.EXTRAS
+# Ordem (pedido de 04/12/2026): Observações logo depois de Funcionalidade
+# (última data), Endereço logo antes da Câmera; o Valor do contrato vai
+# para antes do Valor (R$) (ver _ra_colunas_tabela)
 RA_COLS_EXTRAS = [
-    ("Endereço", "Endereço", "txt"),
-    ("Processo SEI", "Processo SEI", "txt"),
     ("Valor do Contrato", "Valor do contrato (R$)", "moeda"),
     ("Observações", "Observações", "longo"),
+    ("Processo SEI", "Processo SEI", "txt"),
+    ("Endereço", "Endereço", "txt"),
     ("Link da Câmera", "Câmera", "link"),
     ("Link de Localização", "Localização", "link"),
     ("Link Monitora Bahia", "Monitora Bahia", "link"),
