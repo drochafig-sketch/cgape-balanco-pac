@@ -22,9 +22,10 @@ import os
 import re
 import threading
 
+import config
 import relogio
 
-PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\DOE"
+PASTA_PADRAO = config.na_rede(config.PASTA_DOE)   # caminhos em config.py (04/12/2026)
 ARQUIVO_DADOS = "doe_dados.json"
 ARQUIVO_MANUAL = "manual.json"
 ARQUIVO_NOMES = "alerta_nomes.json"   # alerta de nomes (03/12/2026), fora do Git

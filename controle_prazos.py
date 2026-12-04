@@ -38,12 +38,13 @@ import unicodedata
 
 import openpyxl
 
+import config
 import relogio
 
 ABA_DADOS = "Controle de Prazos"
 NOME_PLANILHA = "Controle de Prazos - Pauta Governador (Portos e Transporte).xlsx"
-CAMINHO_ORIGEM_PADRAO = os.path.join(
-    r"X:\COAPI 2\2026\19. APRESENTAÇÃO GABINETE - PAUTAS REUNIÕES", NOME_PLANILHA)
+CAMINHO_ORIGEM_PADRAO = os.path.join(   # caminhos em config.py (04/12/2026)
+    config.na_rede(config.PASTA_PAUTAS_GABINETE), NOME_PLANILHA)
 TENTATIVAS_LEITURA = 3
 
 # colunas preenchidas à mão; uma linha só conta como ação se tiver alguma

@@ -31,9 +31,9 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from baixar_relatorio_seap import _na_rede  # X: ou \\tuba\Coapi (outra máquina)
+import config  # noqa: E402  (X: ou \\tuba\Coapi: config.na_rede, 04/12/2026)
 
-PASTA_PDF_PADRAO = _na_rede(r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP\RELATÓRIOS  ESTATÍSTICOS")
+PASTA_PDF_PADRAO = config.na_rede(config.PASTA_SEAP_RELATORIOS)
 USUARIO = "automático (relatório SEAP)"
 
 UNIDADES_MATA_ESCURA = ("PLB", "CAE", "CLC", "CPLF", "CPMS", "CPSA", "CPSF", "PS")

@@ -35,6 +35,7 @@ import shutil
 import tempfile
 import time
 
+import config
 import relogio
 
 ITERACOES = 310_000
@@ -42,7 +43,7 @@ SECOES_TODAS = ("PAC", "MON", "PRZ", "DOE")
 SECOES_LIVRE = ("PAC", "MON")
 PERFIS = ("admin", "usuario")
 
-PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\SISTEMA CGAPE"
+PASTA_PADRAO = config.na_rede(config.PASTA_SISTEMA_CGAPE)   # caminhos em config.py (04/12/2026)
 NOME_ARQUIVO = "usuarios.json"
 NOME_BACKUPS = "backups usuarios"
 MAX_BACKUPS = 100
