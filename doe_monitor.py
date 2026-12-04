@@ -24,6 +24,7 @@ import threading
 
 import config
 import relogio
+from registro import log
 
 PASTA_PADRAO = config.na_rede(config.PASTA_DOE)   # caminhos em config.py (04/12/2026)
 ARQUIVO_DADOS = "doe_dados.json"
@@ -402,8 +403,8 @@ def _doe_html_para_md(texto_html):
     try:
         p.feed(texto_html)
         p._fecha_par()
-    except Exception:
-        pass   # HTML malformado: fica com o que já foi lido
+    except Exception as exc:
+        log.warning("Trecho do DOE não convertido de HTML (texto pode sair incompleto): %s", exc)   # HTML malformado: fica com o que já foi lido
     return p.saida
 
 

@@ -48,6 +48,7 @@ import openpyxl
 import identidade_visual as iv
 import conversoes
 import relogio
+from registro import log, avisar_uma_vez
 
 # Garante que print() nunca derrube o programa por causa de um caractere
 # fora da tabela de código do console (acentos, "→" etc.). Testado e
@@ -2788,8 +2789,8 @@ def gerar_pdf_ficha_acao(dados, caminho):
                 width=largura_pac, height=altura_pac, mask="auto",
                 preserveAspectRatio=True, anchor="c",
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
         pos_y_linha = altura_pagina_marca - 46
         meia_largura = largura_pagina_marca / 2
@@ -3347,8 +3348,8 @@ def desenhar_background_capa(canvas, doc):
             height=altura_img,
             mask="auto",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     canvas.setFillAlpha(1.0)
     canvas.setStrokeAlpha(1.0)
@@ -3368,8 +3369,8 @@ def desenhar_background_capa(canvas, doc):
             preserveAspectRatio=True,
             anchor="c",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     # Texto do CGAPE do lado ESQUERDO da folha, centralizado verticalmente
     # na mesma faixa de altura do emblema do estado (GOVERNO.PNG, desenhado
@@ -3431,8 +3432,8 @@ def desenhar_cabecalho(canvas, doc):
             preserveAspectRatio=True,
             anchor="c",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     pos_y_linha = altura - 46
     meia_largura = largura / 2
@@ -6852,7 +6853,9 @@ def _preencher_hiperlinks_embutidos(arquivo, linha_do_cabecalho, coluna_alvo):
         for posicao, endereco in enderecos.items():
             if posicao < len(df):
                 df.iat[posicao, df.columns.get_loc(coluna_alvo)] = endereco
-    except Exception:
+    except Exception as exc:
+        log.warning("Hiperlinks embutidos da coluna %s não lidos (a ficha mostra o texto da célula): %s",
+                    coluna_alvo, exc)
         return
 
 
@@ -10790,8 +10793,8 @@ def _sessao_atual():
             from flask import has_request_context, session
             if has_request_context():
                 return dict(session.get("cgape_sessao") or {})
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("Sessão web não lida: %s", exc)
         return {}
     return _SESSAO_DESKTOP
 
@@ -10805,8 +10808,8 @@ def _gravar_sessao(dados):
             else:
                 session.pop("cgape_sessao", None)
             return
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("Sessão web não gravada: %s", exc)
     _SESSAO_DESKTOP.clear()
     if dados:
         _SESSAO_DESKTOP.update(dados)

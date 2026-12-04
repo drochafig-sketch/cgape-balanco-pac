@@ -185,8 +185,9 @@ def _data_uri_imagem(caminho):
         imagem.convert("RGB").save(buffer, format="JPEG", quality=82, optimize=True)
         dados = buffer.getvalue()
         mime = "image/jpeg"
-    except Exception:
-        pass
+    except Exception as exc:
+        from registro import avisar_uma_vez
+        avisar_uma_vez("pptx-imagem", "Imagem da apresentação não reduzida (vai no tamanho original): %s", exc)
     return f"data:{mime};base64,{base64.b64encode(dados).decode('ascii')}"
 CINZA_TEXTO = iv.CINZA_TEXTO
 CINZA_CLARO = iv.CINZA_CLARO

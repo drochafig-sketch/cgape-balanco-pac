@@ -40,6 +40,7 @@ import openpyxl
 
 import config
 import relogio
+from registro import log
 
 ABA_DADOS = "Controle de Prazos"
 NOME_PLANILHA = "Controle de Prazos - Pauta Governador (Portos e Transporte).xlsx"
@@ -255,7 +256,8 @@ def _importar_planilha():
     for planilha in _planilhas_para_importar():
         try:
             regs = ler_registros(planilha, padroes=False)
-        except Exception:
+        except Exception as exc:
+            log.warning("Planilha do Controle de Prazos não importada (%s): %s", planilha, exc)
             continue
         usados = {int(r["id"]) for r in regs if str(r["id"]).isdigit()}
         prox = max(usados or {0}) + 1
@@ -272,8 +274,8 @@ def _espelhar_reserva(dados):
     try:
         os.makedirs(os.path.dirname(caminho_reserva_dados()), exist_ok=True)
         _gravar_json_atomico(caminho_reserva_dados(), dados)
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Cópia local de reserva do Controle de Prazos não gravada: %s", exc)
 
 
 def _carregar():
@@ -395,8 +397,8 @@ def _registrar_historico(acao, usuario, id_reg, antes, depois):
     try:
         with open(os.path.join(_pasta_dados(), NOME_HISTORICO), "a", encoding="utf-8") as f:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Histórico do Controle de Prazos não gravado (%s, id %s): %s", acao, id_reg, exc)
 
 
 def _backup():
@@ -410,8 +412,8 @@ def _backup():
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("dados_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Backup do Controle de Prazos não gravado: %s", exc)
 
 
 def _valor_monetario(v):

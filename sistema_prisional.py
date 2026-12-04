@@ -30,6 +30,7 @@ from datetime import datetime, date
 import openpyxl
 
 import config
+from registro import log
 
 ERRO_IMPORT_WEBVIEW = ""
 try:
@@ -362,8 +363,8 @@ def _backup():
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("dados_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Backup do Sistema Prisional não gravado: %s", exc)
 
 
 def _registrar_historico(acao, usuario, chave, antes, depois):
@@ -372,8 +373,8 @@ def _registrar_historico(acao, usuario, chave, antes, depois):
     try:
         with open(os.path.join(_pasta_dados(), NOME_HISTORICO), "a", encoding="utf-8") as f:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Histórico do Sistema Prisional não gravado: %s", exc)
 
 
 def importar_da_planilha():

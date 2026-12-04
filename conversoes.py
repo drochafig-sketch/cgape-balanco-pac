@@ -8,10 +8,9 @@ tinham cada um a sua cópia, com o mesmo defeito:
 """
 from __future__ import annotations
 
-import logging
 import re
 
-log = logging.getLogger("cgape")
+from registro import log
 
 # ponto como separador de milhar: 1.234 / 12.345.678 (grupos de 3 dígitos)
 _RX_MILHAR = re.compile(r"^-?\d{1,3}(?:\.\d{3})+$")
