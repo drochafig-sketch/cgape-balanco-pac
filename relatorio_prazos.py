@@ -236,6 +236,13 @@ _CSS_HTML = r"""
 html { scroll-behavior:smooth; -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--fundo); color:var(--txt); font-family:'Roboto','Segoe UI',Arial,sans-serif; font-size:14px;
   overflow-x:hidden; }
+html { zoom:var(--zoom, 1.1); }
+.cab-bot { flex:none; display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.fonte { display:flex; align-items:center; border:1px solid rgba(255,255,255,.3); border-radius:999px; overflow:hidden; }
+.fonte button { font:inherit; font-size:12px; font-weight:800; color:#fff; background:rgba(255,255,255,.1); border:0;
+  padding:7px 12px; cursor:pointer; min-height:36px; }
+.fonte button:hover { background:rgba(255,255,255,.22); }
+.fonte span { font-size:11.5px; color:#C9D6EA; padding:0 6px; min-width:42px; text-align:center; font-variant-numeric:tabular-nums; }
 
 /* cabeçalho */
 header { background:#0B1F3F; color:#fff; border-bottom:5px solid #C62828;
@@ -358,7 +365,8 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   header { padding-top:16px; padding-bottom:12px; }
   header h1 { font-size:21px; }
   header .sub { font-size:12px; }
-  .cab { align-items:flex-start; }
+  .cab { align-items:flex-start; flex-wrap:wrap; }
+  .cab-bot { width:100%; justify-content:flex-start; }
   main { padding-top:14px; }
   .kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:18px; }
   .kpi { padding:9px 10px; border-left-width:4px; }
@@ -400,7 +408,7 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   .lista { grid-template-columns:repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
 }
 @media print {
-  body { background:#fff; } #tema, #topo, .filtros, #busca, .whats { display:none !important; }
+  html { zoom:1 !important; } body { background:#fff; } #tema, #topo, .fonte, .filtros, #busca, .whats { display:none !important; }
   .ferramentas { position:static; background:none; }
   .acao, .kpi, .tabela, .org-c { box-shadow:none; border:1px solid #D8DCE3; }
   .lista { display:block; } .acao { margin-bottom:8px; }
@@ -475,6 +483,19 @@ _JS_HTML = r"""
   });
   var calc = document.getElementById("calc");
   if (calc) calc.textContent = " · prazos contados até hoje, " + dd(agora.getDate()) + "/" + dd(agora.getMonth() + 1) + "/" + agora.getFullYear();
+})();
+(function () {
+  var raiz = document.documentElement, z = 1.1;
+  try { var zs = parseFloat(localStorage.getItem("prz-rel-zoom")); if (zs >= 0.8 && zs <= 1.8) z = zs; } catch (e) {}
+  function zoom(nz) {
+    z = Math.round(Math.min(1.8, Math.max(0.8, nz)) * 10) / 10;
+    raiz.style.setProperty("--zoom", z);
+    document.getElementById("fTam").textContent = Math.round(z * 100) + "%";
+    try { localStorage.setItem("prz-rel-zoom", z); } catch (e) {}
+  }
+  zoom(z);
+  document.getElementById("fMenos").addEventListener("click", function () { zoom(z - 0.1); });
+  document.getElementById("fMais").addEventListener("click", function () { zoom(z + 0.1); });
 })();
 (function () {
   var raiz = document.documentElement, botTema = document.getElementById("tema");
@@ -613,7 +634,14 @@ def _html(linhas, res, info):
     <h1>{TITULO}</h1>
     <div class="sub">{e(SUBTITULO)} · relatório gerado em {e(info["gerado"])}{atual}<span id="calc"></span></div>
   </div>
-  <button type="button" id="tema">Tema</button>
+  <div class="cab-bot">
+    <div class="fonte" role="group" aria-label="Tamanho do texto">
+      <button type="button" id="fMenos" title="Diminuir o texto" aria-label="Diminuir o texto">A−</button>
+      <span id="fTam">110%</span>
+      <button type="button" id="fMais" title="Aumentar o texto" aria-label="Aumentar o texto">A+</button>
+    </div>
+    <button type="button" id="tema">Tema</button>
+  </div>
 </div></header>
 <main>
   <div class="kpis" style="--na:{len(res["ativos"])}">{"".join(kpis)}</div>
