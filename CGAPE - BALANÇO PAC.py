@@ -7039,6 +7039,37 @@ df = df[~df["STATUS_TEXTO"].isin(status_excluir)]
 # cópia intacta pós-ETL, usada para reaplicar os filtros a cada geração
 df_original = df.copy()
 
+# Colunas que dependem do DIA (revisão de 04/12/2026): PRAZO_TRIMESTRE,
+# PRAZO_SEMESTRE e OBRA_NAO_INICIADA eram calculadas só na carga; com o .exe
+# aberto de um dia para o outro (ou o servidor web rodando dias), ficavam com
+# a classificação do dia da abertura, e na virada do ano os rótulos do
+# semestre deixavam de bater com os do gráfico. Agora são refeitas em
+# df_original na primeira consulta de um dia novo.
+_dia_colunas_do_dia = agora_bahia().date()
+_trava_colunas_do_dia = threading.Lock()
+
+
+def _garantir_colunas_do_dia():
+    global _dia_colunas_do_dia, _cache_texto_busca_pac
+    agora = agora_bahia()
+    if agora.date() == _dia_colunas_do_dia:
+        return
+    with _trava_colunas_do_dia:
+        if agora.date() == _dia_colunas_do_dia:
+            return
+        df_original["PRAZO_TRIMESTRE"] = df_original[col_prazo].apply(
+            lambda d: calcular_trimestre(d, agora))
+        df_original["PRAZO_SEMESTRE"] = df_original[col_prazo].apply(
+            lambda d: calcular_semestre_prazo(d, agora))
+        if col_emissao_os in df_original.columns and col_avanco in df_original.columns:
+            df_original["OBRA_NAO_INICIADA"] = [
+                "SIM" if _obra_nao_iniciada(status, emissao_os, avanco, agora.date()) else "NÃO"
+                for status, emissao_os, avanco in zip(
+                    df_original["STATUS_TEXTO"], df_original[col_emissao_os], df_original[col_avanco])
+            ]
+        _cache_texto_busca_pac = (None, None)   # o texto da busca inclui essas colunas
+        _dia_colunas_do_dia = agora.date()
+
 # =====================================================
 # 6B. INTERFACE GRÁFICA DE FILTROS (TKINTER)
 # =====================================================
@@ -7160,6 +7191,7 @@ def _filtrar_dataframe(filtros_selecionados):
     # dados originais (df_original) — permite chamar isso várias vezes
     # seguidas, com filtros diferentes, sem reabrir a planilha. Pode
     # devolver um DataFrame vazio; quem chama decide como avisar o usuário.
+    _garantir_colunas_do_dia()
     df = df_original.copy()
 
     if filtros_selecionados["GESTAO"]:
@@ -11406,6 +11438,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     # (abrir_interface_filtros, logo abaixo, que pega esse HTML e abre numa
     # janela pywebview) quanto pelo servidor web (servidor_web.py, que serve
     # esse mesmo HTML direto num navegador comum, em vez de janela nativa).
+    if df_base is df_original:
+        _garantir_colunas_do_dia()   # opções de filtro com a data de hoje
     opcoes_gestao = sorted(
         df_base["GESTAO"].dropna().astype(str).unique().tolist())
 
@@ -21361,6 +21395,7 @@ def _df_analise_financeira(filtros):
     # PDF (pedido do usuário em 03/11/2026; antes era sempre a base inteira).
     # Sem filtros (chamada antiga, sem argumento) = base inteira.
     if not filtros:
+        _garantir_colunas_do_dia()
         return df_original
     df = _filtrar_dataframe(filtros)
     if df.empty:
