@@ -34,12 +34,11 @@ import shutil
 import subprocess
 import threading
 import time
-import unicodedata
 import webbrowser
 
 # Fechamento automático após 20 min sem uso — desligado em 03/12/2026 a pedido do usuário
 FECHAR_POR_INATIVIDADE = False
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from reportlab.lib.utils import simpleSplit
 import numpy as np
 import pandas as pd
@@ -322,9 +321,10 @@ from dominio import (  # noqa: E402,F401
     col_complementar_ajustado, ORDEM_FASES,
 )
 
-# Só remove registros com STATUS em branco. Todos os demais status
-# (INAUGURADA, COMPLEMENTADA E ENVIADA, etc.) aparecem normalmente no
-# relatório — nenhum é excluído automaticamente pelo nome.
+# Nenhum status é excluído pelo nome (INAUGURADA, COMPLEMENTADA E ENVIADA,
+# etc. aparecem normalmente). Status em branco também não some mais: desde
+# a revisão de 04/12/2026 ele vira "NÃO INFORMADO" (limpar_texto_status),
+# então este filtro hoje não tira nenhuma linha.
 status_excluir = [""]
 
 # Tenta registrar a fonte Calibri (fonte padrão do relatório). Procura os
@@ -6433,76 +6433,6 @@ def _investimento_ajustado(df):
     # garante que o card "INVESTIMENTO" do relatório impresso sempre bate
     # com o do dashboard, para o mesmo filtro.
     return float(_serie_investimento_ajustado(df).sum())
-
-
-# =====================================================
-# ÍNDICE DE DESEMPENHO POR SECRETARIA (gráfico de medidor)
-# =====================================================
-# Metodologia: cada AÇÃO recebe uma nota de 0 a 1 em cada um dos 5
-# critérios abaixo; essas 5 notas são combinadas numa nota única da ação
-# (média ponderada, com STATUS e FASE pesando mais); depois, a nota de
-# CADA SECRETARIA é a média das notas de suas ações, ponderada pelo
-# INVESTIMENTO AJUSTADO de cada uma (ações maiores pesam mais) — por fim,
-# essa nota de 0 a 1 vira uma categoria (Insatisfatório/Regular/Bom/Ótimo).
-#
-# Pesos dos 5 critérios na nota da ação — Status e Fase valem mais, por
-# serem o retrato mais direto do andamento da ação:
-PESO_INDICE_STATUS = 0.30
-PESO_INDICE_FASE = 0.30
-PESO_INDICE_CLAUSULA = 0.15
-PESO_INDICE_FINANCIAMENTO = 0.15
-PESO_INDICE_TEMPORAL = 0.10
-
-# Ordem de STATUS do melhor pro pior (índice 0 = melhor) — usada só pra
-# calcular a nota, não altera a ordem de exibição do status em nenhum
-# outro lugar do relatório.
-ORDEM_STATUS_INDICE = [
-    "INAUGURADA",
-    "CONCLUÍDA",
-    "ANDAMENTO",
-    "AGUARDANDO ORDEM DE SERVIÇO",
-    "LICITAÇÃO /CONTRATAÇÃO",
-    "À LICITAR",
-    "SELECIONADA",
-    "AGUARDANDO AUTORIZO",
-    "HABILITADA",
-    "AGUARDANDO PUBLICAÇÃO",
-    "COMPLEMENTADA E ENVIADA",
-    "EM COMPLEMENTAÇÃO",
-    "ENVIADA PARA ANÁLISE",
-    "ELABORAÇÃO DE PROJETO",
-    "CADASTRADA",
-    "ESTUDO",
-    "NÃO HABILITADA",
-    "PARALISADA",
-]
-_MAPA_ORDEM_STATUS_INDICE = {s: i for i, s in enumerate(ORDEM_STATUS_INDICE)}
-
-
-def _dias_entre(data_inicio, data_fim):
-    if not isinstance(data_inicio, (pd.Timestamp, datetime)) or pd.isna(data_inicio):
-        return None
-    if not isinstance(data_fim, (pd.Timestamp, datetime)) or pd.isna(data_fim):
-        return None
-    dias = (data_fim - data_inicio).days
-    return dias if dias >= 0 else None
-
-
-# Faixas da nota (0 a 1) pra cada categoria — ajustável se as faixas
-# precisarem ficar mais/menos rígidas no futuro.
-FAIXAS_CATEGORIA_INDICE = [
-    (0.80, "ÓTIMO"),
-    (0.60, "BOM"),
-    (0.35, "REGULAR"),
-    (0.0, "INSATISFATÓRIO"),
-]
-
-
-def _categoria_indice(nota):
-    for limite, nome in FAIXAS_CATEGORIA_INDICE:
-        if nota >= limite:
-            return nome
-    return FAIXAS_CATEGORIA_INDICE[-1][1]
 
 
 def _filtrar_dataframe(filtros_selecionados):

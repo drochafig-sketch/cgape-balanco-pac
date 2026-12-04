@@ -15,7 +15,6 @@ e leitura da planilha são as do app original; aqui mudam só:
 A planilha (dados) nunca vai para o GitHub: só este código.
 """
 import os
-import sys
 import io
 import json
 import time
@@ -24,7 +23,6 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
-import webbrowser
 from datetime import datetime, date
 
 import openpyxl
