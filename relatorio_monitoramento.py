@@ -33,6 +33,7 @@ from reportlab.platypus import (Flowable, PageBreak, Paragraph, Spacer, Table,
                                 TableStyle)
 
 import identidade_visual as iv
+import relogio
 
 pac = None  # módulo principal, injetado por configurar()
 
@@ -459,7 +460,7 @@ def base():
 
 
 def texto_atualizacao():
-    data = _DATA_BASE or datetime.now()
+    data = _DATA_BASE or relogio.agora_bahia()
     return data.strftime("Fonte: Ações do Cronograma - Atualizado em: "
                          "%d/%m/%Y às %Hhs%Mmin")
 
@@ -539,7 +540,7 @@ def dados_painel():
         # filtros ("... atualizada em 19/11/2026 às 17h34min") — usado quando a
         # chave PAC | MONITORAMENTO passa pro MONITORAMENTO — pedido do usuário
         # em 20/11/2026.
-        "atualizado_em": (_DATA_BASE or datetime.now()).strftime("%d/%m/%Y às %Hh%Mmin"),
+        "atualizado_em": (_DATA_BASE or relogio.agora_bahia()).strftime("%d/%m/%Y às %Hh%Mmin"),
         "total": int(len(df)),
     }
 

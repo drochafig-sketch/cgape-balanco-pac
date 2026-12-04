@@ -7123,7 +7123,7 @@ def _api_tabela_dash_xlsx(filtros):
         # Descrição fixa na rolagem, como na tela (Item, Tipo e Descrição)
         ws.freeze_panes = "D2"
         ws.auto_filter.ref = ws.dimensions
-        nome = f"Detalhamento das Ações PAC - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+        nome = f"Detalhamento das Ações PAC - {agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
         pasta = os.path.join(os.path.expanduser("~"), "Downloads")
         os.makedirs(pasta, exist_ok=True)
         destino = os.path.join(pasta, nome)
@@ -20455,7 +20455,7 @@ def _api_prazos_exportar_excel():
         return dict(_SEM_ACESSO_PRAZOS)
     try:
         conteudo = _modulo_controle_prazos().planilha_exportacao_bytes()
-        nome = f"Controle de Prazos - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+        nome = f"Controle de Prazos - {agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
         if MODO_WEB:
             return {"ok": True, "nome_arquivo": nome, "conteudo": conteudo}
         pasta = os.path.join(os.path.expanduser("~"), "Downloads")
@@ -21049,7 +21049,7 @@ def abrir_interface_filtros(df_base):
                 raiz_nome, ext_nome = os.path.splitext(NOME_ARQUIVO_HTML_APRESENTACAO)
                 caminho_html = os.path.join(
                     pasta_destino,
-                    f"{raiz_nome} {datetime.now():%d-%m-%Y %Hh%Mmin%Ss}{ext_nome}")
+                    f"{raiz_nome} {agora_bahia():%d-%m-%Y %Hh%Mmin%Ss}{ext_nome}")
                 with open(caminho_html, "wb") as f:
                     f.write(conteudo)
                 if os.name == "nt":

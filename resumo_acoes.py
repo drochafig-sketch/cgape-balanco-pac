@@ -25,6 +25,7 @@ import conversoes
 from registro import log
 
 import identidade_visual as iv
+import relogio
 
 pac = None
 
@@ -2659,7 +2660,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
 @media print{{#ra-oc-fundo{{display:none!important}}.ra-obj-clic{{color:inherit;text-decoration:none}}}}
 """
 
-    agora = datetime.now()
+    agora = relogio.agora_bahia()
     titulo = "AÇÕES EM MONITORAMENTO"
     js_bruto = f"""(function(){{
   // Tudo que liga eventos fica em ligar(raiz): a página autônoma troca o
@@ -3860,7 +3861,7 @@ def _caminho_livre(caminho):
                 pass
         except OSError:
             raiz, ext = os.path.splitext(caminho)
-            caminho = f"{raiz}_{datetime.now():%Hh%Mmin}{ext}"
+            caminho = f"{raiz}_{relogio.agora_bahia():%Hh%Mmin}{ext}"
     return caminho
 
 
@@ -3884,7 +3885,7 @@ def api_pptx(filtros=None):
                                 "apresentação não gerada.", "dados": dados}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
         nome = ("Acoes_em_Monitoramento_"
-                f"{datetime.now():%d-%m-%Y}{sufixo}.pptx")
+                f"{relogio.agora_bahia():%d-%m-%Y}{sufixo}.pptx")
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         gerar_pptx_resumo_acoes(dados, caminho)
         _abrir(caminho)
@@ -3905,7 +3906,7 @@ def api_xlsx(filtros=None):
             return {"mensagem": "Nenhuma ação com os filtros escolhidos: "
                                 "planilha não gerada."}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
-        nome = (f"Acoes_em_Monitoramento_{datetime.now():%d-%m-%Y_%Hh%Mmin}"
+        nome = (f"Acoes_em_Monitoramento_{relogio.agora_bahia():%d-%m-%Y_%Hh%Mmin}"
                 f"{sufixo}.xlsx")
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         gerar_xlsx_resumo_acoes(caminho_base, dados, caminho)
@@ -3934,7 +3935,7 @@ def api_html(filtros=None, devolver_conteudo=False):
                     "mensagem": "HTML aberto em uma nova aba."}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
         nome = ("Acoes_em_Monitoramento_"
-                f"{datetime.now():%d-%m-%Y_%Hh%Mmin%Ss}{sufixo}.html")  # segundos: 2 no mesmo minuto não se sobrescrevem
+                f"{relogio.agora_bahia():%d-%m-%Y_%Hh%Mmin%Ss}{sufixo}.html")  # segundos: 2 no mesmo minuto não se sobrescrevem
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         with open(caminho, "w", encoding="utf-8") as f:
             f.write(html)

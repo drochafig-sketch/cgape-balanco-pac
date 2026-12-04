@@ -44,10 +44,23 @@ class HojeNaBahia(unittest.TestCase):
             self.assertEqual(acesso._agora(), fixo)
 
     def test_nenhum_modulo_usa_relogio_da_maquina_para_hoje(self):
-        # controle_prazos (Excel exportado) e doe_monitor (dias a baixar)
-        for nome in ("controle_prazos.py", "doe_monitor.py", "relatorio_prazos.py"):
-            texto = open(os.path.join(RAIZ, nome), encoding="utf-8").read()
-            self.assertFalse("date.today()" in texto, f"{nome} ainda usa date.today()")
+        # Todos os módulos do programa (no modo web o servidor roda em UTC).
+        # Fora: relogio.py (é onde a conta mora) e os scripts de linha de
+        # comando rodados à mão/pelo vigia, que só registram a hora local.
+        fora = {"relogio.py", "importar_cronograma.py", "doe_analisar.py"}
+        # reserva dentro de except, caso o próprio relogio falhe
+        permitido = {("CGAPE - BALANÇO PAC.py", "return date.today()")}
+        achados = []
+        for caminho in sorted(glob.glob(os.path.join(RAIZ, "*.py"))):
+            nome = os.path.basename(caminho)
+            if nome in fora:
+                continue
+            for n, linha in enumerate(open(caminho, encoding="utf-8"), 1):
+                codigo = linha.split("#", 1)[0].strip()
+                if ("datetime.now()" in codigo or "date.today()" in codigo) \
+                        and (nome, codigo) not in permitido:
+                    achados.append(f"{nome}:{n}")
+        self.assertFalse(achados, "relógio da máquina em vez de relogio.py: " + ", ".join(achados))
 
 
 if __name__ == "__main__":

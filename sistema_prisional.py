@@ -28,6 +28,7 @@ from datetime import datetime, date
 import openpyxl
 
 import config
+import relogio
 from registro import log
 
 ERRO_IMPORT_WEBVIEW = ""
@@ -357,7 +358,7 @@ def _backup():
     pasta = os.path.join(_pasta_dados(), NOME_BACKUPS)
     try:
         os.makedirs(pasta, exist_ok=True)
-        shutil.copy2(CAMINHO_DADOS, os.path.join(pasta, f"dados_{datetime.now():%Y%m%d_%H%M%S_%f}.json"))
+        shutil.copy2(CAMINHO_DADOS, os.path.join(pasta, f"dados_{relogio.agora_bahia():%Y%m%d_%H%M%S_%f}.json"))
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("dados_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
@@ -366,7 +367,7 @@ def _backup():
 
 
 def _registrar_historico(acao, usuario, chave, antes, depois):
-    linha = {"quando": datetime.now().isoformat(timespec="seconds"), "usuario": usuario,
+    linha = {"quando": relogio.agora_bahia().isoformat(timespec="seconds"), "usuario": usuario,
              "acao": acao, "chave": chave, "antes": antes, "depois": depois}
     try:
         with open(os.path.join(_pasta_dados(), NOME_HISTORICO), "a", encoding="utf-8") as f:
@@ -397,7 +398,7 @@ def importar_da_planilha():
         ssa.append({"data": d, "valores": {n: vals[i] for n, vals in b["ssa"]["series"].items()},
                     "fonte": b["ssa"]["fontes"][i], "obs": b["ssa"]["obs"][i]})
     interior = [{k: r.get(k) for k in ("data",) + CAMPOS_INTERIOR + ("fonte", "obs")} for r in b["interior"]]
-    dados = {"revisao": 1, "alterado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    dados = {"revisao": 1, "alterado_em": relogio.agora_bahia().strftime("%d/%m/%Y %H:%M"),
              "alterado_por": "importação da planilha", "importado_de": CAMINHO_PLANILHA,
              "unidades": unidades, "ssa": ssa, "interior": interior}
     _gravar_json_atomico(CAMINHO_DADOS, dados)
@@ -512,7 +513,7 @@ def _alterar(revisao_tela, usuario, funcao):
             acao, chave, antes, depois = funcao(dados)
             _backup()
             dados["revisao"] = int(dados.get("revisao") or 0) + 1
-            dados["alterado_em"] = datetime.now().strftime("%d/%m/%Y %H:%M")
+            dados["alterado_em"] = relogio.agora_bahia().strftime("%d/%m/%Y %H:%M")
             dados["alterado_por"] = usuario
             _gravar_json_atomico(CAMINHO_DADOS, dados)
             _registrar_historico(acao, usuario, chave, antes, depois)
@@ -848,7 +849,7 @@ class API:
 
     def exportar_excel(self):
         try:
-            nome = f"Sistema Prisional - base - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+            nome = f"Sistema Prisional - base - {relogio.agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
             pasta = PASTA_DOWNLOADS if os.path.isdir(PASTA_DOWNLOADS) else tempfile.gettempdir()
             caminho = os.path.join(pasta, nome)
             with open(caminho, "wb") as f:
