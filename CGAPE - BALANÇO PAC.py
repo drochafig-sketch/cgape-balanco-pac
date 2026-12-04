@@ -11290,7 +11290,7 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
         <path d="M12 2v3"></path>
       </svg>
       <span class="home-cartao-rotulo">Controle de Prazos</span>
-      <span class="home-cartao-sub">Pauta do Governador · Portos e Transporte</span>
+      <span class="home-cartao-sub">Pautas do Gabinete</span>
       <span class="home-cartao-data">{atualizacao_prazos}</span>
     </button>
     <!-- Quarto cartão: DIÁRIO OFICIAL (doe_monitor.py) — 26/11/2026, só com login -->

@@ -579,7 +579,7 @@ HTML_JANELA = r"""
   <div id="prz-janela" role="dialog" aria-label="Controle de prazos">
     <div class="ra-cabecalho prz-cabecalho">
       <h2>CONTROLE DE PRAZOS
-        <small>Pauta do Governador · Portos e Transporte<span id="przAtualizado"></span><span id="przAviso" class="prz-aviso-base"></span></small></h2>
+        <small>Pautas do Gabinete<span id="przAtualizado"></span><span id="przAviso" class="prz-aviso-base"></span></small></h2>
       <div class="ra-botoes">
         <div class="seletor-secao troca-base chave-prz" data-tela="dash" role="tablist" title="Seção ativa (PAC, MONITORAMENTO ou PRAZOS). Atalho: Alt+1 / Alt+2 / Alt+3.">
           <button type="button" class="btn-casa" id="przInicio" title="Início (voltar à tela inicial)" aria-label="Início — voltar à tela inicial"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"></path></svg></button>
@@ -2214,7 +2214,7 @@ HTML_JANELA = r"""
   window.przDefinirBusca = function (t) { caixaBusca.value = String(t || ""); definirBusca(t); };
   window.przCabecalho = function () {
     return {titulo: "CONTROLE DE PRAZOS",
-      data: PRZ.atualizado ? "Controle de Prazos (Pauta do Governador) atualizado em " + PRZ.atualizado
+      data: PRZ.atualizado ? "Controle de Prazos (Pautas do Gabinete) atualizado em " + PRZ.atualizado
         : "Controle de Prazos" + (PRZ.carregando ? " — carregando…" : "")};
   };
 })();

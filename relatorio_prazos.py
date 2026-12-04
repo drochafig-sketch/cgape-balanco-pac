@@ -31,7 +31,7 @@ VERMELHO = "C62828"
 NAVY = "0B1F3F"
 CINZA = "5B6576"
 TITULO = "CONTROLE DE PRAZOS"
-SUBTITULO = "Pauta do Governador · Portos e Transporte"
+SUBTITULO = "Pautas do Gabinete"
 
 MIMES = {
     "html": "text/html; charset=utf-8",
