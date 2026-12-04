@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -58,7 +59,8 @@ def _texto_br(texto: str) -> float:
 
 
 # ---- limpeza de textos da planilha PAC (tirado do arquivo principal) ----
-def limpar_executor(txt):
+def limpar_executor(txt: Any) -> str:
+    """Tira o prefixo "01 - GOV BA - " do órgão executor; vazio vira ""."""
     if pd.isna(txt):
         return ""
     texto = str(txt)
@@ -66,7 +68,8 @@ def limpar_executor(txt):
     return texto.strip()
 
 
-def remover_acentos(txt):
+def remover_acentos(txt: Any) -> str:
+    """Texto sem acentos (NFD sem as marcas); vazio vira ""."""
     if pd.isna(txt):
         return ""
     return "".join(
@@ -76,7 +79,8 @@ def remover_acentos(txt):
     )
 
 
-def normalizar_item(item_bruto):
+def normalizar_item(item_bruto: Any) -> str:
+    """ITEM da planilha como texto comparável ("12.0" -> "12")."""
     # Mesma normalização já usada no controle de qualidade: o ITEM pode vir
     # como número (int/float do Excel) ou texto — sempre devolve texto
     # comparável, sem ".0" sobrando em números inteiros.
@@ -85,7 +89,8 @@ def normalizar_item(item_bruto):
     return str(item_bruto).strip() if item_bruto is not None else ""
 
 
-def classificar_termo_compromisso(valor):
+def classificar_termo_compromisso(valor: Any) -> str:
+    """"SIM" se o Nº do TC está preenchido; "NÃO" se vazio, "-", "0" ou "nan"."""
     if pd.isna(valor):
         return "NÃO"
     txt = str(valor).strip()
@@ -94,12 +99,14 @@ def classificar_termo_compromisso(valor):
     return "SIM"
 
 
-def extrair_ordem_clausula_suspensiva(valor):
+def extrair_ordem_clausula_suspensiva(valor: Any) -> int:
+    """Número do início do texto (para ordenar); 999 se não houver."""
     m = re.match(r"^\s*(\d+)", str(valor))
     return int(m.group(1)) if m else 999
 
 
-def tratar_clausula_suspensiva(valor):
+def tratar_clausula_suspensiva(valor: Any) -> str:
+    """Texto da cláusula sem o número do início; vazio vira "NÃO DEFINIDA"."""
     # Usa o texto que já vem preenchido na própria coluna CLÁUSULA SUSPENSIVA
     # da planilha (ex: "01 - Retirada Total"), removendo o número do início
     # — igual ao tratamento já usado em STATUS e FASE — pois esse número
@@ -113,7 +120,8 @@ def tratar_clausula_suspensiva(valor):
     return texto_limpo if texto_limpo else txt
 
 
-def extrair_ordem_status(status):
+def extrair_ordem_status(status: Any) -> int:
+    """Número do início do status (para ordenar); 999 se não houver."""
     m = re.match(r"^\s*(\d+)", str(status))
     return int(m.group(1)) if m else 999
 
@@ -124,27 +132,32 @@ def extrair_ordem_status(status):
 TEXTO_NAO_INFORMADO = "NÃO INFORMADO"
 
 
-def _celula_vazia(valor):
+def _celula_vazia(valor: Any) -> bool:
+    """None, NaN ou texto só com espaços."""
     return valor is None or (isinstance(valor, float) and pd.isna(valor)) or not str(valor).strip()
 
 
-def sem_prefixo_numerico(texto):
+def sem_prefixo_numerico(texto: Any) -> str:
     """ "03 - ANDAMENTO" -> "ANDAMENTO" (vazio continua vazio)."""
     return re.sub(r"^\s*\d+\s*-\s*", "", str(texto)).strip()
 
 
-def limpar_texto_status(status):
+def limpar_texto_status(status: Any) -> str:
+    """Status sem o número do início; em branco vira "NÃO INFORMADO"."""
     if _celula_vazia(status):
         return TEXTO_NAO_INFORMADO
     return sem_prefixo_numerico(status) or TEXTO_NAO_INFORMADO
 
 
-def extrair_ordem_fase(fase):
+def extrair_ordem_fase(fase: Any) -> int:
+    """Número da fase ("F2 - ..." -> 2); 999 se não houver."""
     m = re.match(r"F\s*(\d+)", str(fase), re.IGNORECASE)
     return int(m.group(1)) if m else 999
 
 
-def limpar_texto_fase(fase):
+def limpar_texto_fase(fase: Any) -> str:
+    """Fase sem o "F2 - "; "Captação de Recurso" vira "SELECIONADA"; em branco
+    vira "NÃO INFORMADO"."""
     if _celula_vazia(fase):
         return TEXTO_NAO_INFORMADO
     texto = re.sub(r"F\s*\d+\s*-\s*", "", str(fase), flags=re.IGNORECASE).strip()

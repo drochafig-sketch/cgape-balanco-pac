@@ -7,6 +7,12 @@ link (col_link_monitora, col_link_localizacao, col_link_polo) são
 RECALCULADAS na carga do arquivo principal pelo nome real do cabeçalho; os
 valores aqui são só o ponto de partida.
 """
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 col_eixo = "EIXO"
 col_tipo = "TIPO"
@@ -64,7 +70,8 @@ col_complementar_contratado = "COMPLEMENTAR CONTRATADO"
 col_financiamento_contratado = "FINANCIAMENTO CONTRATADO"
 
 
-def tem_detalhamento_contratado(df):
+def tem_detalhamento_contratado(df: pd.DataFrame) -> bool:
+    """True se a planilha tem as 4 colunas de detalhamento do contratado por fonte."""
     # True quando a planilha tem as 4 colunas de detalhamento do contratado
     # por fonte (Apoiado/Contrapartida/Complementar/Financiamento
     # Contratados) — usado em todo lugar que precisa decidir entre mostrar

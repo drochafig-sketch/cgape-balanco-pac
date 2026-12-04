@@ -3,6 +3,10 @@ Revisão de 04/12/2026: tirado do arquivo principal, sem mudar o cálculo
 (travado por tests/test_caracterizacao.py). A metodologia está comentada
 logo abaixo e na página de Metodologia do relatório.
 """
+from __future__ import annotations
+
+from typing import Any
+
 import pandas as pd
 
 from dominio import (ORDEM_FASES, col_aviso_licitacao, col_emissao_os, col_prazo_atual,
@@ -95,7 +99,8 @@ _MAPA_SCORE_STATUS_DESEMPENHO["CONCLUÍDA"] = 85.0
 _MAPA_SCORE_STATUS_DESEMPENHO["INAUGURADA"] = 100.0
 
 
-def _score_status_desempenho(status_texto):
+def _score_status_desempenho(status_texto: Any) -> float:
+    """Nota 0-100 do status (_MAPA_SCORE_STATUS_DESEMPENHO); desconhecido = 50."""
     return _MAPA_SCORE_STATUS_DESEMPENHO.get(str(status_texto).strip().upper(), 50.0)
 
 
@@ -109,11 +114,13 @@ _MULTIPLICADOR_PESO_INVESTIMENTO_STATUS = {
 }
 
 
-def _multiplicador_peso_investimento_status(status_texto):
+def _multiplicador_peso_investimento_status(status_texto: Any) -> float:
+    """Quanto o investimento da ação pesa a mais pelo status (Concluída 1,5; Inaugurada 3)."""
     return _MULTIPLICADOR_PESO_INVESTIMENTO_STATUS.get(str(status_texto).strip().upper(), 1.0)
 
 
-def _score_fase_desempenho(fase_texto):
+def _score_fase_desempenho(fase_texto: Any) -> float:
+    """Nota 0-100 pela posição em ORDEM_FASES; fase desconhecida = 50."""
     # Usa o texto já limpo da fase (não o número extraído do texto bruto,
     # que usa 999 como valor "não reconhecido" e explodiria o cálculo) —
     # ORDEM_FASES vai do pior (Selecionada) pro melhor (Concluída).
@@ -124,7 +131,8 @@ def _score_fase_desempenho(fase_texto):
         return 50.0
 
 
-def _score_clausula_desempenho(situacao_clausula_texto):
+def _score_clausula_desempenho(situacao_clausula_texto: Any) -> float:
+    """100 sem cláusula ou retirada total, 50 retirada parcial, 0 vigente."""
     # Usa o texto já tratado (SITUACAO_CLAUSULA_SUSPENSIVA), que já
     # distingue "NÃO DEFINIDA" (sem cláusula nenhuma) de uma cláusula
     # ainda vigente — o número bruto (CLAUSULA_SUSPENSIVA_ORDEM) usa o
@@ -141,7 +149,8 @@ def _score_clausula_desempenho(situacao_clausula_texto):
     return 0.0
 
 
-def _dias_ciclo_desempenho(aviso, emissao_os, prazo_atual):
+def _dias_ciclo_desempenho(aviso: Any, emissao_os: Any, prazo_atual: Any) -> int | None:
+    """Dias aviso->O.S. + O.S.->previsão (trechos com datas); None se nenhum."""
     # Soma os dois trechos do ciclo (aviso→O.S. e O.S.→previsão de
     # conclusão atual) quando as datas envolvidas existem — usado depois
     # como base pra um ranking relativo entre as ações (não como valor
@@ -167,7 +176,8 @@ def _dias_ciclo_desempenho(aviso, emissao_os, prazo_atual):
     return dias if tem_dado else None
 
 
-def _categoria_indice_desempenho(indice):
+def _categoria_indice_desempenho(indice: float) -> str:
+    """Insatisfatório (<25), Regular (<50), Bom (<75) ou Ótimo."""
     if indice < 25:
         return "Insatisfatório"
     if indice < 50:
@@ -177,7 +187,8 @@ def _categoria_indice_desempenho(indice):
     return "Ótimo"
 
 
-def _score_quantidade_desempenho(qtd_secretaria, qtd_minima, qtd_maxima):
+def _score_quantidade_desempenho(qtd_secretaria: float, qtd_minima: float, qtd_maxima: float) -> float:
+    """0 (menos ações na gestão) a 100 (mais ações); 50 se todas iguais."""
     # Quanto mais ações a secretaria tem pra administrar, maior a
     # dificuldade de atingir as metas — por isso mais ações rende nota
     # MAIOR nesse critério (não é "quantidade ruim", é "grau de
@@ -188,7 +199,9 @@ def _score_quantidade_desempenho(qtd_secretaria, qtd_minima, qtd_maxima):
     return ((qtd_secretaria - qtd_minima) / (qtd_maxima - qtd_minima)) * 100.0
 
 
-def _score_proporcao_contratado_desempenho(proporcao_secretaria, proporcao_minima, proporcao_maxima):
+def _score_proporcao_contratado_desempenho(proporcao_secretaria: float, proporcao_minima: float,
+                                           proporcao_maxima: float) -> float:
+    """0 (menor proporção contratada na gestão) a 100 (maior); 50 se todas iguais."""
     # Proporção = VALOR CONTRATADO da secretaria/executor dividido pelo
     # investimento total da GESTÃO (Estadual ou Federal, nunca as duas
     # juntas). Quanto maior essa proporção, melhor a nota — escala
@@ -199,7 +212,10 @@ def _score_proporcao_contratado_desempenho(proporcao_secretaria, proporcao_minim
     return ((proporcao_secretaria - proporcao_minima) / (proporcao_maxima - proporcao_minima)) * 100.0
 
 
-def calcular_indice_desempenho_secretarias(df_base, combos_ativos=None):
+def calcular_indice_desempenho_secretarias(df_base: pd.DataFrame,
+                                           combos_ativos: set[tuple[str, str]] | None = None,
+                                           ) -> list[dict[str, Any]]:
+    """Índice por gestão: [{"gestao": ..., "itens": [...]}], itens do melhor ao pior."""
     # Recebe o DataFrame já filtrado (precisa ter FASE_TEXTO, STATUS_TEXTO,
     # SITUACAO_CLAUSULA_SUSPENSIVA, SECRETARIA_LIMPA, EXECUTOR, GESTAO e a
     # coluna _INVESTIMENTO_AJUSTADO já calculadas) e devolve uma lista de
@@ -414,7 +430,9 @@ def calcular_indice_desempenho_secretarias(df_base, combos_ativos=None):
     return grupos_resultado
 
 
-def _indice_desempenho_por_secretaria(grupos):
+def _indice_desempenho_por_secretaria(grupos: list[dict[str, Any]],
+                                      ) -> dict[tuple[str, str], tuple[float, str]]:
+    """(gestão, secretaria) -> (índice, categoria); na Federal, média ponderada dos executores."""
     # Achata os grupos do Índice de Desempenho num mapa
     # (gestão, secretaria) -> (índice, categoria), para o cabeçalho de cada
     # secretaria no Detalhamento Analítico.

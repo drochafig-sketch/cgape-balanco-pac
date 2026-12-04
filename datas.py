@@ -2,21 +2,25 @@
 prazo vencido e formatação (revisão de 04/12/2026; antes ficavam no
 arquivo principal). "Hoje" vem sempre de relogio.py (horário da Bahia).
 """
+from __future__ import annotations
+
 import re
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 
 import pandas as pd
 
 import relogio
 
 
-def agora_bahia():
+def agora_bahia() -> datetime:
     """Agora no horário da Bahia — consultado na hora da chamada, para os
     testes poderem trocar relogio.agora_bahia."""
     return relogio.agora_bahia()
 
 
-def formatar_prazo(valor):
+def formatar_prazo(valor: Any) -> str:
+    """Data em dd/mm/aa; vazio/NaT vira ""; texto que não é data volta como está."""
     # Datas do corpo do relatório (prazos, emissão de O.S.) em dd/mm/aa —
     # ano com dois dígitos, para ocupar menos largura nas colunas. A data da
     # CAPA e o carimbo de "base atualizada em" continuam com o ano cheio, de
@@ -31,13 +35,16 @@ def formatar_prazo(valor):
     return texto
 
 
-def _extrair_data_alerta(valor):
+def _extrair_data_alerta(valor: Any) -> date | None:
+    """A data (sem hora) de um Timestamp/datetime válido; o resto vira None."""
     if isinstance(valor, (pd.Timestamp, datetime)) and not pd.isna(valor):
         return valor.date()
     return None
 
 
-def calcular_trimestre(data, hoje=None):
+def calcular_trimestre(data: Any, hoje: date | None = None) -> str:
+    """"1ºTri/26" no ano vigente e no seguinte, só o ano ("2028") nos demais,
+    "A definir" sem data."""
     if pd.isna(data) or not isinstance(data, (pd.Timestamp, datetime)):
         return "A definir"
     if hoje is None:
@@ -53,7 +60,8 @@ def calcular_trimestre(data, hoje=None):
     return str(data.year)
 
 
-def rotulos_prazo_semestre(hoje=None):
+def rotulos_prazo_semestre(hoje: date | None = None) -> tuple[str, str, str]:
+    """Os 3 rótulos da visão semestral, relativos ao ano de "hoje"."""
     # Visão semestral da Previsão de Conclusão da Fase (chave no card do
     # dash — pedido do usuário em 18/11/2026): até dezembro do ano vigente,
     # 1º semestre do ano seguinte e depois disso junto com "A definir".
@@ -63,7 +71,8 @@ def rotulos_prazo_semestre(hoje=None):
     return (f"Até dez/{ano}", f"1º sem/{ano + 1}", f"Após jun/{ano + 1} e a definir")
 
 
-def calcular_semestre_prazo(data, hoje=None):
+def calcular_semestre_prazo(data: Any, hoje: date | None = None) -> str:
+    """Em qual dos 3 rótulos de rotulos_prazo_semestre a data cai."""
     ate_dez, primeiro_sem, depois = rotulos_prazo_semestre(hoje)
     if pd.isna(data) or not isinstance(data, (pd.Timestamp, datetime)):
         return depois
@@ -75,7 +84,8 @@ def calcular_semestre_prazo(data, hoje=None):
     return depois
 
 
-def ordenar_trimestre(rotulo):
+def ordenar_trimestre(rotulo: Any) -> tuple[int, int]:
+    """Chave de ordenação dos rótulos de calcular_trimestre ("A definir" por último)."""
     if rotulo == "A definir":
         return (9999, 9)
     texto = str(rotulo)
@@ -95,7 +105,8 @@ def ordenar_trimestre(rotulo):
 STATUS_FASE_ENTREGUE = {"CONCLUÍDA", "CONCLUIDA", "INAUGURADA"}
 
 
-def prazo_fase_vencido(texto_prazo, status_texto, hoje):
+def prazo_fase_vencido(texto_prazo: Any, status_texto: Any, hoje: date) -> bool:
+    """True se o texto dd/mm/aa(aa) é data anterior a hoje e a fase não foi entregue."""
     # Lê a data já formatada da própria célula, em vez de buscar a data
     # crua: a coluna PRAZO DE CONCLUSÃO DA FASE chega na tabela como texto,
     # e a planilha às vezes traz ali coisas que não são data ("A DEFINIR",
