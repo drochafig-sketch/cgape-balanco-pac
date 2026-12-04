@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 import io
+import json
 import re
 import unicodedata
 
@@ -187,8 +188,11 @@ def _e_links(txt):
     partes.append(html.escape(txt[pos:]))
     return "".join(partes)
 
-def _texto_whats(x, info):
-    a = x["alerta"]
+def _cabeca_whats(x):
+    return f'*CONTROLE DE PRAZOS · CGAPE*\n{EMOJI_ALERTA[x["alerta"]]} *{x["alerta"].upper()}* — {x["situacao"]}'
+
+
+def _corpo_whats(x, info):
     prazo = x["data_txt"] + (f' ({x["prazo_informado"]})' if x["prazo_informado"] else "")
     # cada item separado por uma linha em branco, para respirar na tela do WhatsApp
     itens = [f'*Ação:* {x["descricao"]}']
@@ -202,9 +206,12 @@ def _texto_whats(x, info):
         itens.append(f'*Observações:* {x["observacoes"]}')
     if x.get("fonte"):
         itens.append(f'*Fonte:* {x["fonte"]}')
-    cabeca = f'*CONTROLE DE PRAZOS · CGAPE*\n{EMOJI_ALERTA[a]} *{a.upper()}* — {x["situacao"]}'
     rodape = f'_Relatório gerado em {info["gerado"]} · ação #{x["id"]}_'
-    return "\n\n".join([cabeca, *itens, rodape])
+    return "\n\n".join([*itens, rodape])
+
+
+def _texto_whats(x, info):
+    return _cabeca_whats(x) + "\n\n" + _corpo_whats(x, info)
 
 
 def _link_whats(x, info):
@@ -225,6 +232,7 @@ _CSS_HTML = r"""
 :root[data-tema="escuro"] { --fundo:#0E1726; --card:#16233A; --borda:#26344D; --txt:#EAF0F8; --txt2:#AEB9CA;
   --txt3:#7D8AA0; --acento:#EF5350; --sombra:0 1px 3px rgba(0,0,0,.3); --sombra2:0 6px 18px rgba(0,0,0,.45); --barra:rgba(14,23,38,.92); }
 * { box-sizing:border-box; }
+[hidden] { display:none !important; }
 html { scroll-behavior:smooth; -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--fundo); color:var(--txt); font-family:'Roboto','Segoe UI',Arial,sans-serif; font-size:14px;
   overflow-x:hidden; }
@@ -400,6 +408,74 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
 """
 
 _JS_HTML = r"""
+// 04/12/2026: o alerta de cada ação é recalculado pela data de HOJE sempre que
+// o arquivo é aberto (o relatório pode ser aberto dias depois de exportado).
+(function () {
+  var C = window.PRZ_CFG; if (!C) return;
+  var agora = new Date(), hoje = Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  function dd(n) { return (n < 10 ? "0" : "") + n; }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  var cont = {}, porOrg = {};
+  C.alertas.forEach(function (a) { cont[a] = 0; });
+  var acoes = [].slice.call(document.querySelectorAll(".acao"));
+  acoes.forEach(function (el) {
+    var pz = el.dataset.prazo, dias = null, a, sit;
+    if (pz) { var q = pz.split("-"); dias = Math.round((Date.UTC(+q[0], +q[1] - 1, +q[2]) - hoje) / 864e5); }
+    if (el.dataset.concl === "1") { a = "Concluído"; sit = "concluído"; }
+    else if (dias === null) { a = "Sem data"; sit = "sem prazo definido"; }
+    else {
+      a = dias < 0 ? "Vencido" : dias <= 7 ? "Crítico" : dias <= 30 ? "Atenção" : "OK";
+      sit = dias < 0 ? (-dias) + (dias === -1 ? " dia" : " dias") + " de atraso"
+          : dias === 0 ? "vence hoje" : "faltam " + dias + (dias === 1 ? " dia" : " dias");
+    }
+    el.dataset.alerta = a;
+    el.style.setProperty("--c", "#" + C.cor[a]);
+    el.querySelector(".sit").textContent = sit;
+    el.dataset.busca = el.dataset.bbase + " " + norm(a);
+    var cab = "*CONTROLE DE PRAZOS · CGAPE*\n" + C.simbolo[a] + " *" + a.toUpperCase() + "* — " + sit;
+    var w = el.querySelector(".whats a");
+    if (w) w.href = "https://wa.me/?text=" + encodeURIComponent(cab + "\n\n" + el.dataset.wcorpo);
+    cont[a]++;
+    var o = porOrg[el.dataset.org] = porOrg[el.dataset.org] || {};
+    o[a] = (o[a] || 0) + 1;
+  });
+  // cada ação vai para o grupo do seu alerta, por prazo e depois descrição
+  acoes.sort(function (x, y) {
+    var kx = (x.dataset.prazo || "9999-99-99") + "|" + x.dataset.ord, ky = (y.dataset.prazo || "9999-99-99") + "|" + y.dataset.ord;
+    return kx < ky ? -1 : kx > ky ? 1 : 0;
+  });
+  acoes.forEach(function (el) {
+    var g = document.querySelector('.grupo[data-alerta="' + el.dataset.alerta + '"] .lista');
+    if (g) g.appendChild(el);
+  });
+  var ativos = C.alertas.filter(function (a) { return cont[a]; });
+  C.alertas.forEach(function (a) {
+    var n = cont[a], sel = '[data-alerta="' + a + '"]';
+    document.querySelectorAll(".grupo" + sel).forEach(function (g) {
+      g.hidden = !n; g.querySelector(".qtd").textContent = n + (n === 1 ? " ação" : " ações");
+    });
+    document.querySelectorAll(".kpi" + sel).forEach(function (k) { k.hidden = !n; k.querySelector("b").textContent = n; });
+    document.querySelectorAll(".filtros button" + sel).forEach(function (b) { b.hidden = !n; b.textContent = a + " · " + n; });
+    document.querySelectorAll("th" + sel).forEach(function (t) { t.hidden = !n; });
+  });
+  var kp = document.querySelector(".kpis"); if (kp) kp.style.setProperty("--na", ativos.length);
+  document.querySelectorAll("tr[data-org]").forEach(function (tr) {
+    var o = porOrg[tr.dataset.org] || {};
+    tr.querySelectorAll("td[data-alerta]").forEach(function (td) {
+      var a = td.dataset.alerta, n = o[a] || 0;
+      td.hidden = !cont[a]; td.textContent = n || "–"; td.classList.toggle("z", !n);
+    });
+  });
+  document.querySelectorAll(".org-c[data-org]").forEach(function (c) {
+    var o = porOrg[c.dataset.org] || {}, h = "";
+    C.alertas.forEach(function (a) {
+      if (o[a]) h += '<span class="chip" style="--c:#' + C.cor[a] + '">' + o[a] + " " + a.toLowerCase() + "</span>";
+    });
+    c.querySelector(".chips").innerHTML = h;
+  });
+  var calc = document.getElementById("calc");
+  if (calc) calc.textContent = " · prazos contados até hoje, " + dd(agora.getDate()) + "/" + dd(agora.getMonth() + 1) + "/" + agora.getFullYear();
+})();
 (function () {
   var raiz = document.documentElement, botTema = document.getElementById("tema");
   function temaAtual() {
@@ -458,41 +534,48 @@ def _html(linhas, res, info):
     e = html.escape
     kpis = [f'<div class="kpi total"><span>AÇÕES NO RECORTE</span><b>{res["total"]}</b>'
             f'<small>{e(info["recorte"])}</small></div>']
-    for a in res["ativos"]:
+    for a in ALERTAS:
         n = res["cont"][a]
-        kpis.append(f'<a class="kpi{" zero" if not n else ""}" href="#g-{_slug(a)}" '
+        kpis.append(f'<a class="kpi" href="#g-{_slug(a)}" data-alerta="{e(a)}"{"" if n else " hidden"} '
                     f'style="--c:#{ALERTA_COR[a]}"><span>{e(a.upper())}</span><b>{n}</b>'
                     f'<small>{e(ALERTA_DESC[a])}</small></a>')
     inv_txt = moeda(res["inv_total"], True) if res["n_inv"] else "não informado"
     kpis.append(f'<div class="kpi inv"><span>INVESTIMENTO</span><b{"" if res["n_inv"] else " class=ni"}>{e(inv_txt)}</b>'
                 f'<small>{res["n_inv"]} de {res["total"]} ações com valor informado</small></div>')
 
-    cab_org = "".join(f'<th style="--c:#{ALERTA_COR[a]}">{e(a)}</th>' for a in res["ativos"])
+    cab_org = "".join(f'<th style="--c:#{ALERTA_COR[a]}" data-alerta="{e(a)}"{"" if res["cont"][a] else " hidden"}>{e(a)}</th>'
+                      for a in ALERTAS)
     lin_org, cards_org = [], []
     for nome, o in res["orgaos"]:
-        cels = "".join(f'<td class="n{" z" if not o[a] else ""}" style="--c:#{ALERTA_COR[a]}">{o[a] or "–"}</td>'
-                       for a in res["ativos"])
+        cels = "".join(f'<td class="n{" z" if not o[a] else ""}" style="--c:#{ALERTA_COR[a]}" data-alerta="{e(a)}"'
+                       f'{"" if res["cont"][a] else " hidden"}>{o[a] or "–"}</td>' for a in ALERTAS)
         inv_o = moeda(o["inv"], True) if o["n_inv"] else ""
-        lin_org.append(f'<tr><td class="org">{e(nome)}</td>{cels}<td class="n tot">{o["total"]}</td>'
+        lin_org.append(f'<tr data-org="{e(nome)}"><td class="org">{e(nome)}</td>{cels}<td class="n tot">{o["total"]}</td>'
                        f'<td class="r">{e(inv_o) or "–"}</td></tr>')
         chips = "".join(f'<span class="chip" style="--c:#{ALERTA_COR[a]}">{o[a]} {e(a.lower())}</span>'
                         for a in ALERTAS if o[a])
-        cards_org.append(f'<div class="org-c"><div class="t"><span>{e(nome)}</span><b>{o["total"]}</b></div>'
+        cards_org.append(f'<div class="org-c" data-org="{e(nome)}"><div class="t"><span>{e(nome)}</span><b>{o["total"]}</b></div>'
                          f'<div class="chips">{chips}</div>'
                          + (f'<div class="inv">Investimento: <b>{e(inv_o)}</b></div>' if inv_o else "") + "</div>")
 
     secoes = []
-    for a, lst in grupos(linhas):
+    por_alerta = dict(grupos(linhas))
+    for a in ALERTAS:
+        lst = por_alerta.get(a, [])
         cor = ALERTA_COR[a]
         cards = []
         for x in lst:
             obs = (f'<div class="obs"><b>Observações:</b> {_e_links(x["observacoes"])}</div>' if x["observacoes"] else "")
             inf = f' <i>({e(x["prazo_informado"])})</i>' if x["prazo_informado"] else ""
             inv = (f'<div class="inv-v">{e(moeda(x["investimento"]))}</div>' if x["investimento"] is not None else "")
-            busca = _norm(" ".join([x["id"], x["descricao"], x["projeto"], x["ministerio"], x["eixo"], x["status"],
-                                    x["responsavel"], x["observacoes"], a]))
+            bbase = _norm(" ".join([x["id"], x["descricao"], x["projeto"], x["ministerio"], x["eixo"], x["status"],
+                                    x["responsavel"], x["observacoes"]]))
+            busca = bbase + " " + _norm(a)
+            dados = (f'data-prazo="{x["data"].isoformat() if x["data"] else ""}" '
+                     f'data-concl="{"1" if a == "Concluído" else "0"}" data-org="{e(x["ministerio"] or "Não informado")}" '
+                     f'data-ord="{e(_norm(x["descricao"]))}" data-bbase="{e(bbase)}" data-wcorpo="{e(_corpo_whats(x, info))}"')
             trilha = " · ".join(v for v in (x["ministerio"], x["eixo"], x["projeto"]) if v)
-            cards.append(f'''<article class="acao" data-busca="{e(busca)}"><div class="in">
+            cards.append(f'''<article class="acao" data-busca="{e(busca)}" {dados}><div class="in">
   <div class="esq">
     <div class="trilha">{e(trilha)}</div>
     <h3>{e(x["descricao"])}</h3>
@@ -506,13 +589,15 @@ def _html(linhas, res, info):
     <div class="whats"><a href="{e(_link_whats(x, info))}" target="_blank" rel="noopener" title="Compartilhar esta ação no WhatsApp" aria-label="Compartilhar esta ação no WhatsApp">{_ICONE_WHATS}</a></div>
   </div>
 </div></article>''')
-        secoes.append(f'''<section class="grupo" id="g-{_slug(a)}" data-alerta="{e(a)}" style="--c:#{cor}">
-  <h2><span class="chip">{e(a)}</span> {len(lst)} {"ação" if len(lst) == 1 else "ações"} <small>· {e(ALERTA_DESC[a])}</small></h2>
+        secoes.append(f'''<section class="grupo" id="g-{_slug(a)}" data-alerta="{e(a)}" style="--c:#{cor}"{"" if lst else " hidden"}>
+  <h2><span class="chip">{e(a)}</span> <span class="qtd">{len(lst)} {"ação" if len(lst) == 1 else "ações"}</span> <small>· {e(ALERTA_DESC[a])}</small></h2>
   <div class="lista">{"".join(cards)}</div>
 </section>''')
 
     filtros = "".join(f'<button type="button" class="chip" style="--c:#{ALERTA_COR[a]}" data-alerta="{e(a)}" '
-                      f'aria-pressed="true">{e(a)} · {len(lst)}</button>' for a, lst in grupos(linhas))
+                      f'aria-pressed="true"{"" if por_alerta.get(a) else " hidden"}>{e(a)} · {len(por_alerta.get(a, []))}</button>'
+                      for a in ALERTAS)
+    cfg = json.dumps({"alertas": ALERTAS, "cor": ALERTA_COR, "simbolo": EMOJI_ALERTA}, ensure_ascii=False)
     vazio = '<p class="vazio">Nenhuma ação no recorte.</p>' if not linhas else ""
     atual = f' · cadastro atualizado em {e(info["atualizado"])}' if info["atualizado"] else ""
     return f'''<!doctype html>
@@ -526,7 +611,7 @@ def _html(linhas, res, info):
   <div>
     <div class="gov">GOVERNO DO ESTADO DA BAHIA · CGAPE</div>
     <h1>{TITULO}</h1>
-    <div class="sub">{e(SUBTITULO)} · relatório gerado em {e(info["gerado"])}{atual}</div>
+    <div class="sub">{e(SUBTITULO)} · relatório gerado em {e(info["gerado"])}{atual}<span id="calc"></span></div>
   </div>
   <button type="button" id="tema">Tema</button>
 </div></header>
@@ -544,6 +629,7 @@ def _html(linhas, res, info):
 </main>
 <footer>CGAPE · Controle de Prazos — recorte: {e(info["recorte"])}</footer>
 <button type="button" id="topo" aria-label="Voltar ao topo">↑</button>
+<script>window.PRZ_CFG = {cfg};</script>
 <script>{_JS_HTML}</script>
 </body></html>'''.encode("utf-8")
 
