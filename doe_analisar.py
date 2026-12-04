@@ -974,9 +974,49 @@ def _regex_nomes(nomes):
     return re.compile(r"(?<![A-Z0-9])(?:" + "|".join(sorted(partes, key=len, reverse=True)) + r")(?![A-Z0-9])")
 
 
+# Assinatura de ato (04/12/2026): o nome logo depois de "GOVERNADOR" (só
+# outros nomes no meio) e um "SECRETÁRIO/A" logo adiante — é o bloco de
+# assinaturas dos decretos (ex.: "JERÔNIMO RODRIGUES Governador FULANA DE TAL
+# Secretária da Casa Civil"), não um ato sobre a pessoa.
+_RX_GOVERNADOR = re.compile(r"\bGOVERNADORA?\b")
+_RX_NAO_NOME = re.compile(r"\b(?:RESOLVE|DECRETA|ESTADO|USO|ATRIBUI\w*|CARGO|PARA|CONSIDERANDO|ART|LEI|"
+                          r"EXONER\w*|NOME\w*|DESIGN\w*|DISPENS\w*)\b")
+_RX_SECRETARIO = re.compile(r"\bSECRETARI[OA]S?\b")
+
+
+def _eh_assinatura(norm, ini, fim):
+    antes = norm[max(0, ini - 160):ini]
+    depois = norm[fim:fim + 160]
+    # despachos: "Salvador-BA, 09/09/2026. FULANA - Secretária",
+    # "Assinatura: FULANA", "FULANA . Salvador, 19/10/2026"
+    if re.search(r"(?:\d{1,2} +\d{1,2} +\d{4}|\bASSINATURA) *$", antes) or re.match(r" *SALVADOR\b", depois):
+        return True
+    if not antes.strip():
+        # nome abrindo o bloco (o "Governador" ficou no bloco anterior):
+        # assinatura se só vierem nomes até um "SECRETÁRIO/A", ou se o
+        # bloco for só o nome
+        m = _RX_SECRETARIO.search(depois)
+        if m:
+            return not _RX_NAO_NOME.search(depois[:m.start()])
+        # bloco só com nomes (os cargos dos signatários vêm no bloco seguinte)
+        resto = depois.strip()
+        return not resto or (len(resto) <= 90 and not _RX_NAO_NOME.search(resto)
+                             and not any(ch.isdigit() for ch in resto))
+    gov = list(_RX_GOVERNADOR.finditer(antes))
+    if not gov:
+        return False
+    meio = antes[gov[-1].end():]
+    if len(meio.strip()) > 110 or _RX_NAO_NOME.search(meio) or re.search(r"\d", meio):
+        return False
+    return bool(_RX_SECRETARIO.search(norm[fim:fim + 160]))
+
+
 def _tipo_citacao(norm, ini, fim):
     """Ato mais próximo do nome: primeiro o que vem antes (até 300
-    caracteres, ex.: "EXONERAR ... FULANO"), depois o que vem logo após."""
+    caracteres, ex.: "EXONERAR ... FULANO"), depois o que vem logo após.
+    No bloco de assinaturas de um decreto: "Assinatura"."""
+    if _eh_assinatura(norm, ini, fim):
+        return "Assinatura"
     antes, melhor = norm[max(0, ini - 300):ini], None
     for rx, rot in TIPO_CITACAO:
         for m in rx.finditer(antes):

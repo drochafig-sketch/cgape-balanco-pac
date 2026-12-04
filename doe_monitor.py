@@ -615,7 +615,7 @@ HTML_JANELA = r"""
   document.body.appendChild(overlay);
   var DOE = null, carregando = null, deHome = false;
   var LS_SEC = "cgapeDoeSecretariasV1";
-  var E = {dias: [], busca: "", aba: "atos", ordem: {}, sec: lerSec()};
+  var E = {assin: false, dias: [], busca: "", aba: "atos", ordem: {}, sec: lerSec()};
   var LIMITE = 1500;
 
   function lerSec() { try { var v = JSON.parse(localStorage.getItem(LS_SEC) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -743,6 +743,8 @@ HTML_JANELA = r"""
         if (passaBusca([a.numero, a.texto])) out.push(Object.assign({}, base, a));
       });
       if (aba === "alertas") (d.alertas || []).forEach(function (a) {
+        // assinaturas de atos (decretos, despachos) ficam ocultas até pedir (04/12/2026)
+        if (a.tipo === "Assinatura" && !E.assin) return;
         if (passaBusca([a.nome, a.tipo, a.cargo, a.secretaria, a.secao, a.antes, a.trecho, a.depois])) out.push(Object.assign({}, base, a));
       });
       if (aba === "colegiados") (d.colegiados || []).forEach(function (a) {
@@ -809,6 +811,15 @@ HTML_JANELA = r"""
     if ((E.aba === "decretos" || E.aba === "casa_civil" || E.aba === "colegiados" || E.aba === "alertas") && E.sec.length) {
       aviso = '<div class="doe-aviso">O filtro de secretarias não se aplica a esta aba.</div>';
     }
+    if (E.aba === "alertas") {
+      var nAssin = 0;
+      diasFiltrados().forEach(function (d) { (d.alertas || []).forEach(function (a) { if (a.tipo === "Assinatura") nAssin++; }); });
+      if (nAssin) aviso += '<div class="doe-aviso">' + (E.assin
+        ? "Incluindo " + n(nAssin) + (nAssin === 1 ? " assinatura" : " assinaturas") + " de atos (o nome só assina o decreto ou despacho). "
+          + '<a href="#" data-assin="0">Ocultar assinaturas</a>'
+        : n(nAssin) + (nAssin === 1 ? " assinatura" : " assinaturas") + " de atos oculta" + (nAssin === 1 ? "" : "s")
+          + " (o nome só assina o decreto ou despacho). " + '<a href="#" data-assin="1">Mostrar assinaturas</a>') + "</div>";
+    }
     if (!lista.length) { alvo.innerHTML = aviso + '<div class="doe-vazio">Nenhuma publicação encontrada com os filtros atuais.</div>'; return; }
     var corte = lista.length > LIMITE;
     if (corte) aviso += '<div class="doe-aviso">Mostrando as ' + n(LIMITE) + " primeiras de " + n(lista.length) +
@@ -842,9 +853,11 @@ HTML_JANELA = r"""
     var el = document.getElementById("doeAlerta");
     if (!DOE.ver_alertas) { el.hidden = true; return; }
     var tot = 0, nomes = {};
-    diasFiltrados().forEach(function (d) { (d.alertas || []).forEach(function (a) { tot++; nomes[a.nome] = 1; }); });
+    // o aviso não conta assinaturas de atos (04/12/2026)
+    function reais(d) { return (d.alertas || []).filter(function (a) { return a.tipo !== "Assinatura"; }); }
+    diasFiltrados().forEach(function (d) { reais(d).forEach(function (a) { tot++; nomes[a.nome] = 1; }); });
     var ult = DOE.diarios.slice().sort(function (a, b) { return chaveDia(b) < chaveDia(a) ? -1 : 1; })[0];
-    var noUlt = ult ? (ult.alertas || []).length : 0;
+    var noUlt = ult ? reais(ult).length : 0;
     el.hidden = false;
     el.innerHTML = tot
       ? "⚠ <b>Alerta de nomes:</b> " + n(tot) + (tot === 1 ? " citação" : " citações") + " de " + n(Object.keys(nomes).length) +
@@ -891,6 +904,8 @@ HTML_JANELA = r"""
     var b = ev.target.closest("button[data-aba]"); if (!b) return; E.aba = b.dataset.aba; render();
   };
   document.getElementById("doeConteudo").onclick = function (ev) {
+    var lk = ev.target.closest("[data-assin]");
+    if (lk) { ev.preventDefault(); E.assin = lk.dataset.assin === "1"; render(); return; }
     var th = ev.target.closest("th[data-col]"); if (!th) return;
     var o = E.ordem[E.aba], col = th.dataset.col;
     E.ordem[E.aba] = o && o.col === col ? (o.dir > 0 ? {col: col, dir: -1} : null) : {col: col, dir: col === "valor" ? -1 : 1};
