@@ -17,11 +17,12 @@ from dominio import (ORDEM_FASES, col_aviso_licitacao, col_emissao_os, col_prazo
 # ÍNDICE DE DESEMPENHO POR SECRETARIA (gráfico de medidor)
 # =====================================================
 # Metodologia (definida em conversa com o CGAPE):
-# - Cada AÇÃO recebe uma nota de 0 a 100 combinando 4 critérios, com pesos
-#   diferentes: STATUS e FASE pesam mais (30% cada) por serem o retrato
-#   mais direto do andamento; CLÁUSULA SUSPENSIVA e o TEMPO do ciclo
-#   aviso-de-licitação → O.S. → previsão de conclusão pesam menos (10%
-#   cada); a QUANTIDADE de ações da secretaria (10%) — quanto mais ações
+# - São 6 critérios (pesos em PESOS_INDICE_DESEMPENHO, somando 100%):
+#   4 dão nota a cada AÇÃO (0 a 100) e 2 são calculados uma vez por
+#   secretaria. Por ação: STATUS e FASE pesam mais (30% cada) por serem o
+#   retrato mais direto do andamento; CLÁUSULA SUSPENSIVA e o TEMPO do
+#   ciclo aviso-de-licitação → O.S. → previsão de conclusão pesam menos
+#   (10% cada). Por secretaria: a QUANTIDADE de ações (10%) — quanto mais ações
 #   pra administrar, maior a dificuldade de atingir as metas, então mais
 #   ações rende uma nota maior nesse critério (é um "grau de dificuldade",
 #   não um "quanto pior mais ações, pior a nota"); e a PROPORÇÃO DE VALOR
