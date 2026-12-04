@@ -21,7 +21,11 @@ from datetime import datetime
 
 import pandas as pd
 
+import conversoes
+from registro import log
+
 import identidade_visual as iv
+import relogio
 
 pac = None
 
@@ -252,18 +256,10 @@ def _pe_fs(texto, largura, fs, estilo="n", minimo=11):
 
 
 def _ra_numero(v):
-    """Valor da base ("R$ 12.752.146,77", número ou vazio) em float."""
-    if v is None or (isinstance(v, float) and math.isnan(v)):
-        return 0.0
-    if isinstance(v, (int, float)):
-        return float(v)
-    t = re.sub(r"[^\d,.-]", "", str(v))
-    if "," in t:
-        t = t.replace(".", "").replace(",", ".")
-    try:
-        return float(t)
-    except ValueError:
-        return 0.0
+    """Valor da base ("R$ 12.752.146,77", número ou vazio) em float.
+    Revisão de 04/12/2026: regra única em conversoes.numero_br (a mesma do
+    PAC); antes "1.234.567" virava 0 sem aviso."""
+    return conversoes.numero_br(v)
 
 
 def _ra_rs(v):
@@ -449,8 +445,8 @@ def _ra_avanco_pelo_formato(caminho, df):
             novos.append(round(float(n_pd) * 100, 10) if (n_pd is not None and eh_pct) else n_pd)
         return novos
     except Exception as exc:
-        print(f"[Ações em Monitoramento] formato das células de {RA_COL_AVANCO} não lido ({exc}); "
-              "usando os valores como estão (sem x100).")
+        log.warning("[Ações em Monitoramento] formato das células de %s não lido (%s); "
+                    "usando os valores como estão (sem x100).", RA_COL_AVANCO, exc)
         return numeros
 
 
@@ -2664,7 +2660,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
 @media print{{#ra-oc-fundo{{display:none!important}}.ra-obj-clic{{color:inherit;text-decoration:none}}}}
 """
 
-    agora = datetime.now()
+    agora = relogio.agora_bahia()
     titulo = "AÇÕES EM MONITORAMENTO"
     js_bruto = f"""(function(){{
   // Tudo que liga eventos fica em ligar(raiz): a página autônoma troca o
@@ -3527,7 +3523,7 @@ def _montar_recortes(caminho_base, dados, filtros, sufixo=None):
             bloco_total += _html_conclusao_andamento(
                 _ra_conclusao_andamento(base_qd.iloc[dv["ids"]], com_ix=True), pos_qd)
         except Exception as exc:
-            print(f"[MONITORAMENTO] previsão de conclusão fora do HTML: {exc}")
+            log.warning("[MONITORAMENTO] previsão de conclusão fora do HTML: %s", exc)
         if dv.get("top30"):
             corpo = f'{corpo_filtros}{bloco_total}{bloco_quadros}{secoes_top30}'
         else:
@@ -3865,7 +3861,7 @@ def _caminho_livre(caminho):
                 pass
         except OSError:
             raiz, ext = os.path.splitext(caminho)
-            caminho = f"{raiz}_{datetime.now():%Hh%Mmin}{ext}"
+            caminho = f"{raiz}_{relogio.agora_bahia():%Hh%Mmin}{ext}"
     return caminho
 
 
@@ -3889,7 +3885,7 @@ def api_pptx(filtros=None):
                                 "apresentação não gerada.", "dados": dados}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
         nome = ("Acoes_em_Monitoramento_"
-                f"{datetime.now():%d-%m-%Y}{sufixo}.pptx")
+                f"{relogio.agora_bahia():%d-%m-%Y}{sufixo}.pptx")
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         gerar_pptx_resumo_acoes(dados, caminho)
         _abrir(caminho)
@@ -3910,7 +3906,7 @@ def api_xlsx(filtros=None):
             return {"mensagem": "Nenhuma ação com os filtros escolhidos: "
                                 "planilha não gerada."}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
-        nome = (f"Acoes_em_Monitoramento_{datetime.now():%d-%m-%Y_%Hh%Mmin}"
+        nome = (f"Acoes_em_Monitoramento_{relogio.agora_bahia():%d-%m-%Y_%Hh%Mmin}"
                 f"{sufixo}.xlsx")
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         gerar_xlsx_resumo_acoes(caminho_base, dados, caminho)
@@ -3939,7 +3935,7 @@ def api_html(filtros=None, devolver_conteudo=False):
                     "mensagem": "HTML aberto em uma nova aba."}
         sufixo = "_Filtrado" if dados["filtrado"] else ""
         nome = ("Acoes_em_Monitoramento_"
-                f"{datetime.now():%d-%m-%Y_%Hh%Mmin%Ss}{sufixo}.html")  # segundos: 2 no mesmo minuto não se sobrescrevem
+                f"{relogio.agora_bahia():%d-%m-%Y_%Hh%Mmin%Ss}{sufixo}.html")  # segundos: 2 no mesmo minuto não se sobrescrevem
         caminho = _caminho_livre(os.path.join(pasta_downloads(), nome))
         with open(caminho, "w", encoding="utf-8") as f:
             f.write(html)

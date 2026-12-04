@@ -34,18 +34,20 @@ import shutil
 import subprocess
 import threading
 import time
-import unicodedata
 import webbrowser
 
 # Fechamento automático após 20 min sem uso — desligado em 03/12/2026 a pedido do usuário
 FECHAR_POR_INATIVIDADE = False
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from reportlab.lib.utils import simpleSplit
 import numpy as np
 import pandas as pd
 import openpyxl
 
 import identidade_visual as iv
+import conversoes
+import relogio
+from registro import log, avisar_uma_vez
 
 # Garante que print() nunca derrube o programa por causa de um caractere
 # fora da tabela de código do console (acentos, "→" etc.). Testado e
@@ -146,8 +148,7 @@ def _erro_fatal_inicializacao(mensagem):
     # do arquivo). No modo web isso vira um erro de inicialização visível no
     # log do servidor, em vez de uma janela travada esperando clique em
     # máquina nenhuma.
-    print(
-        f"[PAC - Relatório Gerencial] ERRO FATAL: {mensagem}", file=sys.stderr)
+    log.critical("[PAC - Relatório Gerencial] ERRO FATAL: %s", mensagem)
     if tk is not None and not MODO_WEB:
         _raiz_erro = tk.Tk()
         _raiz_erro.withdraw()
@@ -237,8 +238,15 @@ except Exception:
     # arquivo nem existir ainda — esse erro específico só vai aparecer de
     # verdade mais abaixo, onde já existe tratamento amigável pra isso),
     # cai de volta pro comportamento antigo.
-    ultima_atualizacao = datetime.fromtimestamp(
-        os.path.getmtime(arquivo_excel))
+    try:
+        ultima_atualizacao = datetime.fromtimestamp(
+            os.path.getmtime(arquivo_excel))
+    except OSError:
+        # Planilha ausente/inacessível (revisão de 04/12/2026): antes o erro
+        # estourava AQUI, sem tratamento, e o .exe fechava sem dizer nada. O
+        # horário é provisório: a leitura logo abaixo mostra o aviso
+        # "Planilha não encontrada" e encerra.
+        ultima_atualizacao = relogio.agora_bahia()
 ultima_atualizacao_txt = ultima_atualizacao.strftime(
     "Fonte: CASA CIVIL / CGAPE - Planilha Panorama - Atualizado em: %d/%m/%Y às %Hhs%Mmin"
 )
@@ -255,7 +263,9 @@ def agora_bahia():
     # horário entre o link e o .exe que motivou esta função. Usada em
     # qualquer lugar que precise do horário/data atual pra EXIBIR pro
     # usuário ou COMPARAR com prazos (situação "atrasada"/"em dia").
-    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=3)
+    # Revisão de 04/12/2026: a conta mora em relogio.py, usado também pelos
+    # módulos do Controle de Prazos, DOE e acesso.
+    return relogio.agora_bahia()
 
 
 MESES_PT = {
@@ -294,93 +304,26 @@ LARGURA_PADRAO = LARGURA_UTIL
 FATOR_REDUCAO_RESUMO = 0.60
 LARGURA_RESUMO = LARGURA_PADRAO * FATOR_REDUCAO_RESUMO
 
-col_eixo = "EIXO"
-col_tipo = "TIPO"
-col_fase = "FASE"
-col_objeto = "OBJETO"
-col_descricao = "DESCRICAO"
-col_municipio = "MUNICIPIO"
-col_status = "STATUS"
-col_invest = "INVESTIMENTO TOTAL"
-col_fonte = "FONTE DE RECURSO"
-col_fonte_financiamento = "FONTE DE FINANCIAMENTO"
-col_orgao = "SECRETARIA/ ORGAO"
-col_executor = "ORGAO EXECUTOR"
-col_tc = "Nº DO TERMO DE COMP. (TC) / CT FINANCIAMENTO"
-col_prazo = "PRAZO DE CONCLUSAO DA FASE"
-col_avanco = "AVANCO DA OBRA (%)"
-col_vigencia = "VIGENCIA"
-col_prazo_atual = "PREVISAO DE CONCLUSAO ATUAL"
-col_clausula_suspensiva = "CLAUSULA SUSPENSIVA"
-col_item = "ITEM"
-col_financiamento = "FINANCIAMENTO"
+# dominio.py: definições tiradas daqui na revisão de 04/12/2026 (mesmos nomes)
+from dominio import (  # noqa: E402,F401
+    col_eixo, col_tipo, col_fase, col_objeto, col_descricao, col_municipio, col_status,
+    col_invest, col_fonte, col_fonte_financiamento, col_orgao, col_executor, col_tc,
+    col_prazo, col_avanco, col_vigencia, col_prazo_atual, col_clausula_suspensiva, col_item,
+    col_financiamento, col_pendencia, col_providencias, col_prazo_pendencia,
+    col_proximos_passos, col_motivo_clausula_suspensiva, col_link_monitora,
+    col_link_localizacao, col_link_polo, col_aviso_licitacao, col_abertura_licitacao,
+    col_previsao_contratacao, col_emissao_os, col_conclusao_original, col_apoiado,
+    col_contrapartida, col_complementar, col_valor_contratado, col_apoiado_contratado,
+    col_contrapartida_contratado, col_complementar_contratado, col_financiamento_contratado,
+    tem_detalhamento_contratado, col_empresa_contratada, COLUNAS_CONTRATADO_PLANILHA,
+    col_financiamento_ajustado, col_apoiado_ajustado, col_contrapartida_ajustado,
+    col_complementar_ajustado, ORDEM_FASES,
+)
 
-# Colunas exclusivas da Ficha Cadastral (janela de detalhe de uma única
-# ação) — além das que o relatório já usa. Acesso sempre defensivo (via
-# .get() com "" de reserva) nas funções que leem essas colunas: se algum
-# nome aqui não bater 100% com o cabeçalho real da planilha, o campo
-# aparece em branco na ficha em vez de travar o programa.
-col_pendencia = "PENDENCIAS / TAREFA"
-col_providencias = "PROVIDENCIAS (DATAS)"
-col_prazo_pendencia = "PRAZO DA PENDENCIA / TAREFA"
-col_proximos_passos = "PROXIMOS PASSOS"
-col_motivo_clausula_suspensiva = "MOTIVO DA CLAUSULA SUSPENSIVA"
-col_link_monitora = "LINK MONITORA"
-col_link_localizacao = "LINK LOCALIZACAO"
-# Link do polo (coluna LINK_POLO, criada na base em 01/12/2026) — fichas
-# cadastrais (painel, PDF, HTML) e tabela de detalhamento do dash
-col_link_polo = "LINK_POLO"
-col_aviso_licitacao = "AVISO DE LICITACAO"
-col_abertura_licitacao = "ABERTURA DE LICITACAO"
-col_previsao_contratacao = "PREVISAO DE CONTRATACAO"
-col_emissao_os = "EMISSAO DE O.S."
-col_conclusao_original = "DATA DE CONCLUSAO ORIGINAL"
-col_apoiado = "APOIADO"
-col_contrapartida = "CONTRAPARTIDA"
-col_complementar = "COMPLEMENTAR"
-col_valor_contratado = "VALOR CONTRATADO"
-# Colunas novas da planilha (detalham VALOR CONTRATADO por origem, mesma
-# ideia das colunas "AJUSTADO" abaixo, só que com o valor já contratado em
-# vez do valor previsto/solicitado). Usadas no Controle de Qualidade
-# (_campos_alerta_qualidade) e na Ficha Cadastral — são OPCIONAIS
-# (planilhas antigas sem elas continuam funcionando normalmente).
-col_apoiado_contratado = "APOIADO CONTRATADO"
-col_contrapartida_contratado = "CONTRAPARTIDA CONTRATADA"
-col_complementar_contratado = "COMPLEMENTAR CONTRATADO"
-col_financiamento_contratado = "FINANCIAMENTO CONTRATADO"
-
-
-def tem_detalhamento_contratado(df):
-    # True quando a planilha tem as 4 colunas de detalhamento do contratado
-    # por fonte (Apoiado/Contrapartida/Complementar/Financiamento
-    # Contratados) — usado em todo lugar que precisa decidir entre mostrar
-    # "Valor Contratado" dividido por fonte (CONTRATADO/A CONTRATAR por
-    # categoria, ver TONS_FINANCEIRO) ou, em planilhas antigas sem essas
-    # colunas, o esquema de sempre (1 segmento neutro pro total contratado).
-    return all(
-        c in df.columns
-        for c in (col_apoiado_contratado, col_financiamento_contratado,
-                  col_contrapartida_contratado, col_complementar_contratado)
-    )
-
-
-col_empresa_contratada = "EMPRESA CONTRATADA"
-# Cópias do que está na planilha, antes da regra de contratação (ver o ETL)
-COLUNAS_CONTRATADO_PLANILHA = {
-    coluna: f"_PLANILHA {coluna}"
-    for coluna in (
-        col_valor_contratado, col_apoiado_contratado, col_contrapartida_contratado,
-        col_complementar_contratado, col_financiamento_contratado,
-    )
-}
-col_financiamento_ajustado = "FINANCIAMENTO AJUSTADO"
-col_apoiado_ajustado = "APOIADO AJUSTADO"
-col_contrapartida_ajustado = "CONTRAPARTIDA AJUSTADO"
-col_complementar_ajustado = "COMPLEMENTAR AJUSTADO"
-
-# Só remove registros com STATUS em branco. Todos os demais status
-# (INAUGURADA, COMPLEMENTADA E ENVIADA, etc.) aparecem normalmente no
-# relatório — nenhum é excluído automaticamente pelo nome.
+# Nenhum status é excluído pelo nome (INAUGURADA, COMPLEMENTADA E ENVIADA,
+# etc. aparecem normalmente). Status em branco também não some mais: desde
+# a revisão de 04/12/2026 ele vira "NÃO INFORMADO" (limpar_texto_status),
+# então este filtro hoje não tira nenhuma linha.
 status_excluir = [""]
 
 # Tenta registrar a fonte Calibri (fonte padrão do relatório). Procura os
@@ -851,45 +794,19 @@ sec_fase_cell_center_style = ParagraphStyle(
 # =====================================================
 
 
-def limpar_executor(txt):
-    if pd.isna(txt):
-        return ""
-    texto = str(txt)
-    texto = re.sub(r"^\s*\d+\s*-\s*GOV.*?-\s*", "", texto, flags=re.IGNORECASE)
-    return texto.strip()
-
-
-def remover_acentos(txt):
-    if pd.isna(txt):
-        return ""
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFD", str(txt))
-        if unicodedata.category(c) != "Mn"
-    )
-
-
-def normalizar_item(item_bruto):
-    # Mesma normalização já usada no controle de qualidade: o ITEM pode vir
-    # como número (int/float do Excel) ou texto — sempre devolve texto
-    # comparável, sem ".0" sobrando em números inteiros.
-    if isinstance(item_bruto, (int, float, np.integer, np.floating)) and not pd.isna(item_bruto):
-        return str(int(item_bruto)) if float(item_bruto).is_integer() else str(item_bruto)
-    return str(item_bruto).strip() if item_bruto is not None else ""
+# conversoes.py: definições tiradas daqui na revisão de 04/12/2026 (mesmos nomes)
+from conversoes import (  # noqa: E402,F401
+    limpar_executor, remover_acentos, normalizar_item, classificar_termo_compromisso,
+    extrair_ordem_clausula_suspensiva, tratar_clausula_suspensiva, extrair_ordem_status,
+    TEXTO_NAO_INFORMADO, _celula_vazia, sem_prefixo_numerico, limpar_texto_status,
+    extrair_ordem_fase, limpar_texto_fase,
+)
 
 
 def converter_valor(valor):
-    if pd.isna(valor):
-        return 0.0
-    if isinstance(valor, (int, float)):
-        return float(valor)
-    valor = str(valor).replace("R$", "").replace(" ", "")
-    if "," in valor:
-        valor = valor.replace(".", "").replace(",", ".")
-    try:
-        return float(valor)
-    except ValueError:
-        return 0.0
+    # Revisão de 04/12/2026: regra única em conversoes.numero_br (mesma do
+    # Monitoramento). Antes "1.234.567" virava 0 sem aviso.
+    return conversoes.numero_br(valor)
 
 
 def moeda_sem_quebra(valor):
@@ -941,200 +858,18 @@ def formatar_municipios_limpo(x):
     return ", ".join(items)
 
 
-def classificar_termo_compromisso(valor):
-    if pd.isna(valor):
-        return "NÃO"
-    txt = str(valor).strip()
-    if txt == "" or txt.upper() == "NAN" or txt == "-" or txt == "0":
-        return "NÃO"
-    return "SIM"
 
 
-def extrair_ordem_clausula_suspensiva(valor):
-    m = re.match(r"^\s*(\d+)", str(valor))
-    return int(m.group(1)) if m else 999
-
-
-def tratar_clausula_suspensiva(valor):
-    # Usa o texto que já vem preenchido na própria coluna CLÁUSULA SUSPENSIVA
-    # da planilha (ex: "01 - Retirada Total"), removendo o número do início
-    # — igual ao tratamento já usado em STATUS e FASE — pois esse número
-    # serve só para ordenação, não para exibição no filtro/relatório.
-    if pd.isna(valor):
-        return "NÃO DEFINIDA"
-    txt = str(valor).strip()
-    if txt == "" or txt.upper() == "NAN":
-        return "NÃO DEFINIDA"
-    texto_limpo = re.sub(r"^\s*\d+\s*-\s*", "", txt).strip()
-    return texto_limpo if texto_limpo else txt
-
-
-# =====================================================
-# ÍNDICE DE DESEMPENHO POR SECRETARIA (gráfico de medidor)
-# =====================================================
-# Metodologia (definida em conversa com o CGAPE):
-# - Cada AÇÃO recebe uma nota de 0 a 100 combinando 4 critérios, com pesos
-#   diferentes: STATUS e FASE pesam mais (30% cada) por serem o retrato
-#   mais direto do andamento; CLÁUSULA SUSPENSIVA e o TEMPO do ciclo
-#   aviso-de-licitação → O.S. → previsão de conclusão pesam menos (10%
-#   cada); a QUANTIDADE de ações da secretaria (10%) — quanto mais ações
-#   pra administrar, maior a dificuldade de atingir as metas, então mais
-#   ações rende uma nota maior nesse critério (é um "grau de dificuldade",
-#   não um "quanto pior mais ações, pior a nota"); e a PROPORÇÃO DE VALOR
-#   CONTRATADO (10%) — o quanto do VALOR CONTRATADO da secretaria/executor
-#   representa do investimento total DA PRÓPRIA GESTÃO (Estadual ou
-#   Federal, nunca as duas somadas) — quem lida com valores menores dentro
-#   da sua gestão tem menos peso nesse critério; quanto maior essa
-#   proporção, melhor a nota.
-# - O critério FINANCIAMENTO/OGU (proporção entre recurso reembolsável e
-#   não reembolsável) foi REMOVIDO do cálculo a pedido do CGAPE. Os 10%
-#   que ele ocupava foram redistribuídos entre STATUS e FASE (5% pra
-#   cada), que passaram de 25% para 30% — assim a soma dos pesos continua
-#   valendo exatamente 100 e a escala do medidor (0 a 100) não muda.
-# - O índice de cada SECRETARIA é a média das notas das suas ações nos
-#   critérios por ação, PONDERADA pelo investimento de cada uma (ações
-#   maiores pesam mais), somada às notas de quantidade e de proporção de
-#   valor contratado (essas duas são calculadas uma vez por secretaria,
-#   não por ação).
-# - A unidade avaliada MUDA conforme a gestão (ver
-#   CHAVES_AGRUPAMENTO_INDICE_POR_GESTAO): na GESTÃO ESTADUAL a avaliação
-#   é só por SECRETARIA (o executor não separa os medidores); na GESTÃO
-#   FEDERAL continua por SECRETARIA | EXECUTOR.
-# - O número final (0-100) é convertido numa categoria pra exibição no
-#   medidor: Insatisfatório / Regular / Bom / Ótimo.
-PESOS_INDICE_DESEMPENHO = {
-    "status": 0.30,
-    "fase": 0.30,
-    "clausula": 0.10,
-    "tempo": 0.10,
-    "quantidade": 0.10,
-    "proporcao_contratado": 0.10,
-}
-
-# Como cada gestão agrupa as ações pra virar um medidor: a Estadual só
-# por secretaria, a Federal pela combinação secretaria + executor. Se
-# alguma gestão não estiver listada aqui, cai no comportamento antigo
-# (secretaria + executor).
-CHAVES_AGRUPAMENTO_INDICE_POR_GESTAO = {
-    "GESTÃO ESTADUAL": ["SECRETARIA_LIMPA"],
-    "GESTÃO FEDERAL": ["SECRETARIA_LIMPA", "EXECUTOR"],
-}
-
-# Do pior (PARALISADA) pro melhor (INAUGURADA) — ordem informada pelo
-# CGAPE. Status fora dessa lista recebem nota neutra (50).
-ORDEM_STATUS_DESEMPENHO = [
-    "PARALISADA",
-    "NÃO HABILITADA",
-    "ESTUDO",
-    "CADASTRADA",
-    "ELABORAÇÃO DE PROJETO",
-    "ENVIADA PARA ANÁLISE",
-    "EM COMPLEMENTAÇÃO",
-    "COMPLEMENTADA E ENVIADA",
-    "AGUARDANDO PUBLICAÇÃO",
-    "HABILITADA",
-    "AGUARDANDO AUTORIZO",
-    "SELECIONADA",
-    "À LICITAR",
-    "LICITAÇÃO /CONTRATAÇÃO",
-    "AGUARDANDO ORDEM DE SERVIÇO",
-    "ANDAMENTO",
-    "CONCLUÍDA",
-    "INAUGURADA",
-]
-# Os 16 status "em andamento" (tudo antes de Concluída) ficam numa faixa
-# mais apertada (0 a 65), enquanto CONCLUÍDA e INAUGURADA dão um salto bem
-# maior (85 e 100) — pra pesar mais do que só "mais um passo à frente",
-# recompensando de verdade a entrega efetiva da ação.
-_STATUS_EM_ANDAMENTO_DESEMPENHO = ORDEM_STATUS_DESEMPENHO[:-2]
-_MAPA_SCORE_STATUS_DESEMPENHO = {
-    nome: (indice / (len(_STATUS_EM_ANDAMENTO_DESEMPENHO) - 1)) * 65
-    for indice, nome in enumerate(_STATUS_EM_ANDAMENTO_DESEMPENHO)
-}
-_MAPA_SCORE_STATUS_DESEMPENHO["CONCLUÍDA"] = 85.0
-_MAPA_SCORE_STATUS_DESEMPENHO["INAUGURADA"] = 100.0
-
-
-def _score_status_desempenho(status_texto):
-    return _MAPA_SCORE_STATUS_DESEMPENHO.get(str(status_texto).strip().upper(), 50.0)
-
-
-# Além de já pontuarem mais alto (ver _MAPA_SCORE_STATUS_DESEMPENHO acima),
-# o INVESTIMENTO de ações Concluídas e Inauguradas pesa mais na média
-# ponderada da secretaria/executor — Inaugurada pesa ainda mais que
-# Concluída, já que é o estágio final da entrega.
-_MULTIPLICADOR_PESO_INVESTIMENTO_STATUS = {
-    "CONCLUÍDA": 1.5,
-    "INAUGURADA": 3.0,
-}
-
-
-def _multiplicador_peso_investimento_status(status_texto):
-    return _MULTIPLICADOR_PESO_INVESTIMENTO_STATUS.get(str(status_texto).strip().upper(), 1.0)
-
-
-def _score_fase_desempenho(fase_texto):
-    # Usa o texto já limpo da fase (não o número extraído do texto bruto,
-    # que usa 999 como valor "não reconhecido" e explodiria o cálculo) —
-    # ORDEM_FASES vai do pior (Selecionada) pro melhor (Concluída).
-    try:
-        posicao = ORDEM_FASES.index(str(fase_texto).strip().upper())
-        return (posicao / (len(ORDEM_FASES) - 1)) * 100
-    except (ValueError, AttributeError):
-        return 50.0
-
-
-def _score_clausula_desempenho(situacao_clausula_texto):
-    # Usa o texto já tratado (SITUACAO_CLAUSULA_SUSPENSIVA), que já
-    # distingue "NÃO DEFINIDA" (sem cláusula nenhuma) de uma cláusula
-    # ainda vigente — o número bruto (CLAUSULA_SUSPENSIVA_ORDEM) usa o
-    # mesmo valor sentinela (999) pros dois casos, o que juntaria errado
-    # "sem cláusula" (deveria ser ótimo) com "cláusula vigente" (deveria
-    # ser péssimo).
-    texto = str(situacao_clausula_texto).strip().upper()
-    if texto in ("NÃO DEFINIDA", "", "NAN"):
-        return 100.0
-    if "RETIRADA TOTAL" in texto:
-        return 100.0
-    if "RETIRADA PARCIAL" in texto:
-        return 50.0
-    return 0.0
-
-
-def _dias_ciclo_desempenho(aviso, emissao_os, prazo_atual):
-    # Soma os dois trechos do ciclo (aviso→O.S. e O.S.→previsão de
-    # conclusão atual) quando as datas envolvidas existem — usado depois
-    # como base pra um ranking relativo entre as ações (não como valor
-    # absoluto), já que nem toda ação tem as 3 datas preenchidas.
-    dias = 0
-    tem_dado = False
-    try:
-        if pd.notna(aviso) and pd.notna(emissao_os):
-            d = (pd.to_datetime(emissao_os) - pd.to_datetime(aviso)).days
-            if d >= 0:
-                dias += d
-                tem_dado = True
-    except Exception:
-        pass
-    try:
-        if pd.notna(emissao_os) and pd.notna(prazo_atual):
-            d = (pd.to_datetime(prazo_atual) - pd.to_datetime(emissao_os)).days
-            if d >= 0:
-                dias += d
-                tem_dado = True
-    except Exception:
-        pass
-    return dias if tem_dado else None
-
-
-def _categoria_indice_desempenho(indice):
-    if indice < 25:
-        return "Insatisfatório"
-    if indice < 50:
-        return "Regular"
-    if indice < 75:
-        return "Bom"
-    return "Ótimo"
+# indice_desempenho.py: definições tiradas daqui na revisão de 04/12/2026 (mesmos nomes)
+from indice_desempenho import (  # noqa: E402,F401
+    PESOS_INDICE_DESEMPENHO, CHAVES_AGRUPAMENTO_INDICE_POR_GESTAO, ORDEM_STATUS_DESEMPENHO,
+    _STATUS_EM_ANDAMENTO_DESEMPENHO, _MAPA_SCORE_STATUS_DESEMPENHO, _score_status_desempenho,
+    _MULTIPLICADOR_PESO_INVESTIMENTO_STATUS, _multiplicador_peso_investimento_status,
+    _score_fase_desempenho, _score_clausula_desempenho, _dias_ciclo_desempenho,
+    _categoria_indice_desempenho, _score_quantidade_desempenho,
+    _score_proporcao_contratado_desempenho, calcular_indice_desempenho_secretarias,
+    _indice_desempenho_por_secretaria,
+)
 
 
 # Cor por categoria — mesmo espírito das 4 faixas do mapa coroplético
@@ -1148,241 +883,6 @@ CORES_CATEGORIA_DESEMPENHO = {
 }
 
 
-def _score_quantidade_desempenho(qtd_secretaria, qtd_minima, qtd_maxima):
-    # Quanto mais ações a secretaria tem pra administrar, maior a
-    # dificuldade de atingir as metas — por isso mais ações rende nota
-    # MAIOR nesse critério (não é "quantidade ruim", é "grau de
-    # dificuldade"). Escala relativa: a secretaria com menos ações no
-    # recorte atual fica em 0, a com mais ações fica em 100.
-    if qtd_maxima <= qtd_minima:
-        return 50.0
-    return ((qtd_secretaria - qtd_minima) / (qtd_maxima - qtd_minima)) * 100.0
-
-
-def _score_proporcao_contratado_desempenho(proporcao_secretaria, proporcao_minima, proporcao_maxima):
-    # Proporção = VALOR CONTRATADO da secretaria/executor dividido pelo
-    # investimento total da GESTÃO (Estadual ou Federal, nunca as duas
-    # juntas). Quanto maior essa proporção, melhor a nota — escala
-    # relativa dentro da própria gestão: quem tem a menor proporção fica
-    # em 0, quem tem a maior fica em 100.
-    if proporcao_maxima <= proporcao_minima:
-        return 50.0
-    return ((proporcao_secretaria - proporcao_minima) / (proporcao_maxima - proporcao_minima)) * 100.0
-
-
-def calcular_indice_desempenho_secretarias(df_base, combos_ativos=None):
-    # Recebe o DataFrame já filtrado (precisa ter FASE_TEXTO, STATUS_TEXTO,
-    # SITUACAO_CLAUSULA_SUSPENSIVA, SECRETARIA_LIMPA, EXECUTOR, GESTAO e a
-    # coluna _INVESTIMENTO_AJUSTADO já calculadas) e devolve uma lista de
-    # grupos — um por GESTÃO (Estadual, depois Federal) — cada um com os
-    # itens já ORDENADOS da melhor pra pior. O que é um "item" depende da
-    # gestão: na ESTADUAL é uma SECRETARIA; na FEDERAL, uma combinação
-    # SECRETARIA | EXECUTOR. A avaliação nunca mistura as duas gestões: tanto o
-    # ranking quanto o "grau de dificuldade" da quantidade de ações (ver
-    # _score_quantidade_desempenho) são calculados SEPARADAMENTE dentro de
-    # cada gestão — comparar um ministério federal com uma secretaria
-    # estadual lado a lado não faria sentido.
-    #
-    # combos_ativos: opcional — um set de tuplas (secretaria, executor)
-    # que aparecem no recorte ATUALMENTE FILTRADO do relatório (diferente
-    # de df_base, que deve ser sempre a base COMPLETA, sem filtro). Serve
-    # só pra marcar visualmente ("esmaecido") os itens que os filtros
-    # aplicados nessa geração específica deixariam de fora — o valor do
-    # índice em si nunca muda por causa disso, só o sinalizador.
-    if df_base.empty:
-        return []
-
-    df_calc = df_base.copy()
-    df_calc["_SCORE_STATUS"] = df_calc["STATUS_TEXTO"].apply(
-        _score_status_desempenho)
-    df_calc["_SCORE_FASE"] = df_calc["FASE_TEXTO"].apply(
-        _score_fase_desempenho)
-    df_calc["_SCORE_CLAUSULA"] = df_calc["SITUACAO_CLAUSULA_SUSPENSIVA"].apply(
-        _score_clausula_desempenho)
-
-    df_calc["_DIAS_CICLO"] = df_calc.apply(
-        lambda r: _dias_ciclo_desempenho(
-            r.get(col_aviso_licitacao), r.get(
-                col_emissao_os), r.get(col_prazo_atual)
-        ),
-        axis=1,
-    )
-    df_calc["_SCORE_TEMPO"] = 50.0
-    mascara_com_dias = df_calc["_DIAS_CICLO"].notna()
-    if mascara_com_dias.sum() > 0:
-        percentil_ascendente = df_calc.loc[mascara_com_dias, "_DIAS_CICLO"].rank(
-            pct=True, ascending=True)
-        df_calc.loc[mascara_com_dias, "_SCORE_TEMPO"] = 100.0 - \
-            (percentil_ascendente * 100.0)
-
-    pesos = PESOS_INDICE_DESEMPENHO
-    df_calc["_INDICE_ACAO"] = (
-        df_calc["_SCORE_STATUS"] * pesos["status"]
-        + df_calc["_SCORE_FASE"] * pesos["fase"]
-        + df_calc["_SCORE_CLAUSULA"] * pesos["clausula"]
-        + df_calc["_SCORE_TEMPO"] * pesos["tempo"]
-    )
-    # Peso de investimento usado na média ponderada — o investimento de
-    # ações Concluídas/Inauguradas conta mais (ver
-    # _multiplicador_peso_investimento_status), então esse peso EFETIVO é
-    # diferente do investimento REAL (que continua sendo o valor mostrado
-    # nos cards de resumo, sem multiplicador nenhum).
-    df_calc["_PESO_INVESTIMENTO_EFETIVO"] = df_calc["_INVESTIMENTO_AJUSTADO"] * df_calc[
-        "STATUS_TEXTO"
-    ].apply(_multiplicador_peso_investimento_status)
-
-    # Secretarias presentes no recorte filtrado — usado pelo "esmaecido"
-    # da GESTÃO ESTADUAL, onde a unidade avaliada é só a secretaria (não a
-    # combinação com o executor).
-    secretarias_ativas = (
-        {str(sec)
-         for sec, _ in combos_ativos} if combos_ativos is not None else None
-    )
-
-    grupos_resultado = []
-    for gestao in ["GESTÃO ESTADUAL", "GESTÃO FEDERAL"]:
-        df_gestao = df_calc[df_calc["GESTAO"] == gestao]
-        if df_gestao.empty:
-            continue
-
-        # Estadual agrupa só por secretaria; Federal por secretaria +
-        # executor (ver CHAVES_AGRUPAMENTO_INDICE_POR_GESTAO). Todas as
-        # estatísticas relativas da gestão (mínimo/máximo de quantidade e
-        # de proporção de valor contratado) usam a MESMA chave, pra que a
-        # comparação seja sempre entre unidades do mesmo tipo.
-        chaves_agrupamento = CHAVES_AGRUPAMENTO_INDICE_POR_GESTAO.get(
-            gestao, ["SECRETARIA_LIMPA", "EXECUTOR"]
-        )
-
-        contagens = df_gestao.groupby(chaves_agrupamento).size()
-        qtd_minima = float(contagens.min()) if len(contagens) else 0
-        qtd_maxima = float(contagens.max()) if len(contagens) else 0
-
-        # Proporção VALOR CONTRATADO / investimento total DA PRÓPRIA GESTÃO.
-        # Antes o denominador era o PAC inteiro, as duas gestões somadas, o
-        # que fazia a gestão menor ter proporções sempre pequenas: todas as
-        # unidades dela ficavam comprimidas na base da escala por causa do
-        # tamanho da outra gestão, e não do que elas de fato contrataram.
-        # Com o total da própria gestão como denominador, a proporção passa
-        # a medir o peso da unidade dentro do universo em que ela realmente
-        # é comparada — o mesmo universo já usado na quantidade de ações e
-        # na normalização min/max deste critério.
-        investimento_total_gestao = float(
-            df_gestao["_INVESTIMENTO_AJUSTADO"].sum())
-        soma_contratado_por_grupo = df_gestao.groupby(
-            chaves_agrupamento)[col_valor_contratado].sum()
-        if investimento_total_gestao > 0:
-            proporcoes_contratado = soma_contratado_por_grupo / investimento_total_gestao
-        else:
-            proporcoes_contratado = soma_contratado_por_grupo * 0.0
-        proporcao_minima = float(proporcoes_contratado.min()) if len(
-            proporcoes_contratado) else 0.0
-        proporcao_maxima = float(proporcoes_contratado.max()) if len(
-            proporcoes_contratado) else 0.0
-
-        itens = []
-        for chave_grupo, grupo in df_gestao.groupby(chaves_agrupamento):
-            # Com uma única chave de agrupamento o pandas pode devolver o
-            # valor "cru" em vez de uma tupla — normaliza os dois casos.
-            if not isinstance(chave_grupo, tuple):
-                chave_grupo = (chave_grupo,)
-            secretaria = chave_grupo[0]
-            executor = chave_grupo[1] if len(chave_grupo) > 1 else ""
-            if not str(secretaria).strip():
-                continue
-            investimento_real = float(grupo["_INVESTIMENTO_AJUSTADO"].sum())
-            peso_efetivo_total = float(
-                grupo["_PESO_INVESTIMENTO_EFETIVO"].sum())
-            if peso_efetivo_total > 0:
-                indice_por_acao = float(
-                    (grupo["_INDICE_ACAO"] * grupo["_PESO_INVESTIMENTO_EFETIVO"]
-                     ).sum() / peso_efetivo_total
-                )
-            else:
-                indice_por_acao = float(grupo["_INDICE_ACAO"].mean())
-            score_quantidade = _score_quantidade_desempenho(
-                len(grupo), qtd_minima, qtd_maxima)
-            valor_contratado_grupo = float(grupo[col_valor_contratado].sum())
-            proporcao_grupo = (
-                valor_contratado_grupo /
-                investimento_total_gestao if investimento_total_gestao > 0 else 0.0
-            )
-            score_proporcao_contratado = _score_proporcao_contratado_desempenho(
-                proporcao_grupo, proporcao_minima, proporcao_maxima
-            )
-            indice = (
-                indice_por_acao
-                + (score_quantidade * pesos["quantidade"])
-                + (score_proporcao_contratado * pesos["proporcao_contratado"])
-            )
-            indice = max(0.0, min(100.0, indice))
-            # O rótulo (e a checagem do "esmaecido") acompanha o nível de
-            # agrupamento da gestão: só a secretaria na Estadual, a
-            # combinação com o executor na Federal.
-            if str(executor).strip():
-                rotulo = f"{secretaria} | {executor}"
-                esmaecido = (
-                    combos_ativos is not None
-                    and (str(secretaria), str(executor)) not in combos_ativos
-                )
-            else:
-                rotulo = str(secretaria)
-                esmaecido = (
-                    secretarias_ativas is not None and str(
-                        secretaria) not in secretarias_ativas
-                )
-            itens.append(
-                {
-                    "secretaria": str(secretaria),
-                    "executor": str(executor),
-                    "rotulo": rotulo,
-                    "indice": round(indice, 1),
-                    "categoria": _categoria_indice_desempenho(indice),
-                    "qtd": int(len(grupo)),
-                    "investimento": investimento_real,
-                    "esmaecido": esmaecido,
-                    # Peças intermediárias do cálculo, guardadas para o
-                    # exemplo passo a passo da página de Metodologia. Não
-                    # são usadas em nenhum outro lugar do relatório: o
-                    # medidor mostra só o "indice" final.
-                    "detalhe_calculo": {
-                        "media_status": float((grupo["_SCORE_STATUS"] * grupo["_PESO_INVESTIMENTO_EFETIVO"]).sum() / peso_efetivo_total) if peso_efetivo_total > 0 else float(grupo["_SCORE_STATUS"].mean()),
-                        # Abertura da média de Status por status: quantas
-                        # ações, que nota cada status vale, e quanto de peso
-                        # (investimento efetivo) elas carregam. É com isso
-                        # que a página de Metodologia mostra de onde saiu a
-                        # média, em vez de apresentá-la como um número dado.
-                        "composicao_status": [
-                            {
-                                "status": str(status_nome),
-                                "nota": float(sub["_SCORE_STATUS"].iloc[0]),
-                                "qtd": int(len(sub)),
-                                "peso": float(sub["_PESO_INVESTIMENTO_EFETIVO"].sum()),
-                            }
-                            for status_nome, sub in grupo.groupby("STATUS_TEXTO")
-                            if len(sub) > 0
-                        ],
-                        "peso_efetivo_total": peso_efetivo_total,
-                        "media_fase": float((grupo["_SCORE_FASE"] * grupo["_PESO_INVESTIMENTO_EFETIVO"]).sum() / peso_efetivo_total) if peso_efetivo_total > 0 else float(grupo["_SCORE_FASE"].mean()),
-                        "media_clausula": float((grupo["_SCORE_CLAUSULA"] * grupo["_PESO_INVESTIMENTO_EFETIVO"]).sum() / peso_efetivo_total) if peso_efetivo_total > 0 else float(grupo["_SCORE_CLAUSULA"].mean()),
-                        "media_tempo": float((grupo["_SCORE_TEMPO"] * grupo["_PESO_INVESTIMENTO_EFETIVO"]).sum() / peso_efetivo_total) if peso_efetivo_total > 0 else float(grupo["_SCORE_TEMPO"].mean()),
-                        "indice_por_acao": indice_por_acao,
-                        "score_quantidade": score_quantidade,
-                        "score_proporcao": score_proporcao_contratado,
-                        "qtd_minima": qtd_minima,
-                        "qtd_maxima": qtd_maxima,
-                        "valor_contratado": valor_contratado_grupo,
-                        "investimento_gestao": investimento_total_gestao,
-                        "proporcao": proporcao_grupo,
-                        "proporcao_minima": proporcao_minima,
-                        "proporcao_maxima": proporcao_maxima,
-                    },
-                }
-            )
-        itens.sort(key=lambda x: x["indice"], reverse=True)
-        grupos_resultado.append({"gestao": gestao, "itens": itens})
-
-    return grupos_resultado
 
 
 # Dimensões do medidor compacto que acompanha o nome da secretaria no
@@ -1406,82 +906,15 @@ nota_indice_cabecalho_style = ParagraphStyle(
 )
 
 
-def _indice_desempenho_por_secretaria(grupos):
-    # Achata os grupos do Índice de Desempenho num mapa
-    # (gestão, secretaria) -> (índice, categoria), para o cabeçalho de cada
-    # secretaria no Detalhamento Analítico.
-    #
-    # Na Estadual a unidade avaliada já é a própria secretaria, então a
-    # correspondência é direta. Na Federal a unidade é SECRETARIA |
-    # EXECUTOR: a mesma secretaria tem um índice por executor, e o
-    # cabeçalho do detalhamento não separa por executor. Nesse caso o
-    # medidor mostra a MÉDIA dos índices dos executores, ponderada pelo
-    # investimento de cada um — é um resumo, não um índice recalculado para
-    # a secretaria inteira. Quem precisa ver executor por executor continua
-    # tendo a página do Índice de Desempenho.
-    mapa = {}
-    for grupo in grupos:
-        por_secretaria = {}
-        for item in grupo["itens"]:
-            por_secretaria.setdefault(
-                str(item["secretaria"]).strip(), []).append(item)
-        for secretaria, itens in por_secretaria.items():
-            pesos = [max(0.0, float(item.get("investimento") or 0.0))
-                     for item in itens]
-            total_peso = sum(pesos)
-            if total_peso > 0:
-                indice = sum(i["indice"] * p for i,
-                             p in zip(itens, pesos)) / total_peso
-            else:
-                # Todas as unidades com investimento zerado: média simples,
-                # já que a ponderação não teria como distinguir uma da outra.
-                indice = sum(i["indice"] for i in itens) / len(itens)
-            mapa[(str(grupo["gestao"]).strip(), secretaria)] = (
-                round(indice, 1),
-                _categoria_indice_desempenho(indice),
-            )
-    return mapa
 
 
-def extrair_ordem_status(status):
-    m = re.match(r"^\s*(\d+)", str(status))
-    return int(m.group(1)) if m else 999
 
 
-def limpar_texto_status(status):
-    return re.sub(r"^\s*\d+\s*-\s*", "", str(status)).strip()
-
-
-def extrair_ordem_fase(fase):
-    m = re.match(r"F\s*(\d+)", str(fase), re.IGNORECASE)
-    return int(m.group(1)) if m else 999
-
-
-def limpar_texto_fase(fase):
-    texto = re.sub(r"F\s*\d+\s*-\s*", "", str(fase), flags=re.IGNORECASE).strip()
-    # Fase "Captação de Recurso" renomeada para "Selecionada" em todo o
-    # projeto — pedido do usuário em 15/11/2026. A base de dados ainda não
-    # foi atualizada com o novo nome, então normaliza aqui: tanto o texto
-    # antigo (hoje, na planilha) quanto o novo (quando a planilha for
-    # atualizada) caem em "SELECIONADA".
-    if texto.upper() == "CAPTAÇÃO DE RECURSO":
-        return "SELECIONADA"
-    return texto
-
-
-def formatar_prazo(valor):
-    # Datas do corpo do relatório (prazos, emissão de O.S.) em dd/mm/aa —
-    # ano com dois dígitos, para ocupar menos largura nas colunas. A data da
-    # CAPA e o carimbo de "base atualizada em" continuam com o ano cheio, de
-    # propósito: ali o ano completo é informação de registro do documento.
-    if pd.isna(valor):
-        return ""
-    if isinstance(valor, (pd.Timestamp, datetime)):
-        return valor.strftime("%d/%m/%y")
-    texto = str(valor).strip()
-    if texto == "" or texto.upper() in ("NAN", "NAT"):
-        return ""
-    return texto
+# datas.py: definições tiradas daqui na revisão de 04/12/2026 (mesmos nomes)
+from datas import (  # noqa: E402,F401
+    formatar_prazo, _extrair_data_alerta, calcular_trimestre, rotulos_prazo_semestre,
+    calcular_semestre_prazo, ordenar_trimestre, STATUS_FASE_ENTREGUE, prazo_fase_vencido,
+)
 
 
 def formatar_percentual(valor):
@@ -1518,10 +951,6 @@ CAMPOS_ALERTA_STATUS_EXIGE_LINK_LOCALIZACAO = {
     "ANDAMENTO", "CONCLUÍDA", "INAUGURADA"}
 
 
-def _extrair_data_alerta(valor):
-    if isinstance(valor, (pd.Timestamp, datetime)) and not pd.isna(valor):
-        return valor.date()
-    return None
 
 
 # Dias de tolerância entre a Emissão de O.S. e o Avanço da Obra ainda
@@ -1725,7 +1154,7 @@ def _montar_dados_ficha_acao(row):
         "status": campo("STATUS_TEXTO"),
         "fonte": campo(col_fonte),
         "empresa_contratada": campo(col_empresa_contratada),
-        "clausula_suspensiva": limpar_texto_status(campo(col_clausula_suspensiva)),
+        "clausula_suspensiva": sem_prefixo_numerico(campo(col_clausula_suspensiva)),
         "motivo_clausula_suspensiva": campo(col_motivo_clausula_suspensiva),
         "vigencia": campo(col_vigencia),
         "prazo_fase": campo(col_prazo),
@@ -2766,8 +2195,8 @@ def gerar_pdf_ficha_acao(dados, caminho):
                 width=largura_pac, height=altura_pac, mask="auto",
                 preserveAspectRatio=True, anchor="c",
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
         pos_y_linha = altura_pagina_marca - 46
         meia_largura = largura_pagina_marca / 2
@@ -2799,56 +2228,6 @@ def gerar_pdf_ficha_acao(dados, caminho):
               onLaterPages=desenhar_marca_ficha)
 
 
-def calcular_trimestre(data, hoje=None):
-    if pd.isna(data) or not isinstance(data, (pd.Timestamp, datetime)):
-        return "A definir"
-    if hoje is None:
-        hoje = agora_bahia()
-    # Trimestre a trimestre só no ano vigente e no seguinte — são os que
-    # importam pra fiscalização de perto. Datas mais distantes (passadas ou
-    # futuras) ficam agrupadas por ano inteiro, senão o eixo do gráfico
-    # acumula dezenas de barras minúsculas sem informação útil.
-    if data.year in (hoje.year, hoje.year + 1):
-        trimestre = (data.month - 1) // 3 + 1
-        ano_curto = data.strftime("%y")
-        return f"{trimestre}ºTri/{ano_curto}"
-    return str(data.year)
-
-
-def rotulos_prazo_semestre(hoje=None):
-    # Visão semestral da Previsão de Conclusão da Fase (chave no card do
-    # dash — pedido do usuário em 18/11/2026): até dezembro do ano vigente,
-    # 1º semestre do ano seguinte e depois disso junto com "A definir".
-    # Relativo ao ano corrente, como calcular_trimestre (em 2026: até
-    # dez/2026, 1º sem/2027, após jun/2027).
-    ano = (hoje or agora_bahia()).year
-    return (f"Até dez/{ano}", f"1º sem/{ano + 1}", f"Após jun/{ano + 1} e a definir")
-
-
-def calcular_semestre_prazo(data, hoje=None):
-    ate_dez, primeiro_sem, depois = rotulos_prazo_semestre(hoje)
-    if pd.isna(data) or not isinstance(data, (pd.Timestamp, datetime)):
-        return depois
-    ano = (hoje or agora_bahia()).year
-    if data.year <= ano:
-        return ate_dez
-    if data.year == ano + 1 and data.month <= 6:
-        return primeiro_sem
-    return depois
-
-
-def ordenar_trimestre(rotulo):
-    if rotulo == "A definir":
-        return (9999, 9)
-    texto = str(rotulo)
-    m = re.match(r"(\d)ºTri/(\d+)", texto)
-    if m:
-        # +2000 no ano curto do trimestre pra ordenar corretamente junto dos
-        # rótulos de ano cheio (4 dígitos) dos anos agrupados.
-        return (2000 + int(m.group(2)), int(m.group(1)))
-    if texto.isdigit():
-        return (int(texto), 0)
-    return (9999, 9)
 
 
 # =====================================================
@@ -3042,35 +2421,6 @@ def juntar_textos_distintos(serie, separador=" | "):
 # detalhamento.
 COR_PRAZO_VENCIDO = "#C00000"
 
-# Status em que a fase já foi entregue: um prazo com data passada nesses
-# casos não é atraso, é simplesmente uma etapa concluída, e não deve sair
-# em vermelho.
-STATUS_FASE_ENTREGUE = {"CONCLUÍDA", "CONCLUIDA", "INAUGURADA"}
-
-
-def prazo_fase_vencido(texto_prazo, status_texto, hoje):
-    # Lê a data já formatada da própria célula, em vez de buscar a data
-    # crua: a coluna PRAZO DE CONCLUSÃO DA FASE chega na tabela como texto,
-    # e a planilha às vezes traz ali coisas que não são data ("A DEFINIR",
-    # "-"). Qualquer valor que não seja uma data válida simplesmente não é
-    # considerado vencido.
-    #
-    # Aceita dd/mm/aa (o formato atual) e dd/mm/aaaa — assim a regra
-    # continua valendo se o formato do relatório mudar de novo, ou se a
-    # própria planilha trouxer o ano cheio nessa coluna.
-    texto = str(texto_prazo or "").strip()
-    correspondencia = re.match(r"^(\d{2})/(\d{2})/(\d{2}|\d{4})$", texto)
-    if not correspondencia:
-        return False
-    if str(status_texto or "").strip().upper() in STATUS_FASE_ENTREGUE:
-        return False
-    try:
-        dia, mes, ano = (int(parte) for parte in correspondencia.groups())
-        if len(correspondencia.group(3)) == 2:
-            ano += 2000
-        return datetime(ano, mes, dia).date() < hoje
-    except ValueError:
-        return False  # data impossível na planilha (ex: 31/02)
 
 
 def normalizar_colunas_detalhamento(chaves_selecionadas):
@@ -3325,8 +2675,8 @@ def desenhar_background_capa(canvas, doc):
             height=altura_img,
             mask="auto",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     canvas.setFillAlpha(1.0)
     canvas.setStrokeAlpha(1.0)
@@ -3346,8 +2696,8 @@ def desenhar_background_capa(canvas, doc):
             preserveAspectRatio=True,
             anchor="c",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     # Texto do CGAPE do lado ESQUERDO da folha, centralizado verticalmente
     # na mesma faixa de altura do emblema do estado (GOVERNO.PNG, desenhado
@@ -3409,8 +2759,8 @@ def desenhar_cabecalho(canvas, doc):
             preserveAspectRatio=True,
             anchor="c",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        avisar_uma_vez("logo-pdf", "Logo (PAC.png/GOVERNO.PNG) não desenhado no PDF: %s", exc)
 
     pos_y_linha = altura - 46
     meia_largura = largura / 2
@@ -4932,11 +4282,6 @@ COR_VERMELHO = cor_grafico("#BB6060")
 COR_VERDE = cor_grafico("#49925C")
 COR_AMARELO = cor_grafico("#BC9E2C")
 
-# Ordem e cores padrão das FASES, usadas tanto no gráfico PANORAMA GERAL DAS
-# FASES quanto na nova página PANORAMA POR SECRETARIA | EXECUTOR — mantém as
-# duas visualizações com a mesma paleta.
-ORDEM_FASES = ["SELECIONADA", "LICITAÇÃO",
-               "EXECUÇÃO DO OBJETO", "CONCLUÍDA"]
 CORES_FASE = {
     "SELECIONADA": COR_VERMELHO,
     "LICITAÇÃO": COR_AMARELO,
@@ -6705,7 +6050,7 @@ def _normalizar_avanco_pelo_formato(df_base):
             novos.append(float(v_pd) * 100 if (pd.notna(v_pd) and eh_pct) else v_pd)
         df_base[col_avanco] = novos
     except Exception as exc:
-        print(f"[Avanço da Obra] formato das células não lido ({exc}); usando a regra antiga (<1 → ×100).")
+        log.warning("[Avanço da Obra] formato das células não lido (%s); usando a regra antiga (<1 → ×100).", exc)
         valores = pd.to_numeric(df_base[col_avanco], errors="coerce")
         df_base[col_avanco] = [v * 100 if pd.notna(v) and 0 < v < 1 else v for v in valores]
 
@@ -6830,7 +6175,9 @@ def _preencher_hiperlinks_embutidos(arquivo, linha_do_cabecalho, coluna_alvo):
         for posicao, endereco in enderecos.items():
             if posicao < len(df):
                 df.iat[posicao, df.columns.get_loc(coluna_alvo)] = endereco
-    except Exception:
+    except Exception as exc:
+        log.warning("Hiperlinks embutidos da coluna %s não lidos (a ficha mostra o texto da célula): %s",
+                    coluna_alvo, exc)
         return
 
 
@@ -6847,15 +6194,15 @@ for _rotulo_link, _coluna_link, _achou in (
     ("Polo", col_link_polo, bool(_col_polo_encontrada)),
 ):
     if not _achou:
-        print(f"[Ficha Cadastral] Coluna de link '{_rotulo_link}' NÃO localizada na planilha "
-              f"(procurei por '{_coluna_link}' e variações). O campo ficará vazio.")
+        log.warning("[Ficha Cadastral] Coluna de link '%s' NÃO localizada na planilha "
+                    "(procurei por '%s' e variações). O campo ficará vazio.", _rotulo_link, _coluna_link)
     else:
         _com_endereco = int(
             df[_coluna_link].astype(str).str.contains(
                 r"https?://", case=False, na=False).sum()
         )
-        print(f"[Ficha Cadastral] Link '{_rotulo_link}' → coluna '{_coluna_link}': "
-              f"{_com_endereco} de {len(df)} linhas com endereço.")
+        log.info("[Ficha Cadastral] Link '%s' → coluna '%s': %d de %d linhas com endereço.",
+                 _rotulo_link, _coluna_link, _com_endereco, len(df))
 
 # Confere logo aqui, ANTES de qualquer processamento, se as colunas que o
 # programa realmente não consegue funcionar sem estão todas presentes —
@@ -7010,6 +6357,37 @@ df = df[~df["STATUS_TEXTO"].isin(status_excluir)]
 # cópia intacta pós-ETL, usada para reaplicar os filtros a cada geração
 df_original = df.copy()
 
+# Colunas que dependem do DIA (revisão de 04/12/2026): PRAZO_TRIMESTRE,
+# PRAZO_SEMESTRE e OBRA_NAO_INICIADA eram calculadas só na carga; com o .exe
+# aberto de um dia para o outro (ou o servidor web rodando dias), ficavam com
+# a classificação do dia da abertura, e na virada do ano os rótulos do
+# semestre deixavam de bater com os do gráfico. Agora são refeitas em
+# df_original na primeira consulta de um dia novo.
+_dia_colunas_do_dia = agora_bahia().date()
+_trava_colunas_do_dia = threading.Lock()
+
+
+def _garantir_colunas_do_dia():
+    global _dia_colunas_do_dia, _cache_texto_busca_pac
+    agora = agora_bahia()
+    if agora.date() == _dia_colunas_do_dia:
+        return
+    with _trava_colunas_do_dia:
+        if agora.date() == _dia_colunas_do_dia:
+            return
+        df_original["PRAZO_TRIMESTRE"] = df_original[col_prazo].apply(
+            lambda d: calcular_trimestre(d, agora))
+        df_original["PRAZO_SEMESTRE"] = df_original[col_prazo].apply(
+            lambda d: calcular_semestre_prazo(d, agora))
+        if col_emissao_os in df_original.columns and col_avanco in df_original.columns:
+            df_original["OBRA_NAO_INICIADA"] = [
+                "SIM" if _obra_nao_iniciada(status, emissao_os, avanco, agora.date()) else "NÃO"
+                for status, emissao_os, avanco in zip(
+                    df_original["STATUS_TEXTO"], df_original[col_emissao_os], df_original[col_avanco])
+            ]
+        _cache_texto_busca_pac = (None, None)   # o texto da busca inclui essas colunas
+        _dia_colunas_do_dia = agora.date()
+
 # =====================================================
 # 6B. INTERFACE GRÁFICA DE FILTROS (TKINTER)
 # =====================================================
@@ -7056,81 +6434,12 @@ def _investimento_ajustado(df):
     return float(_serie_investimento_ajustado(df).sum())
 
 
-# =====================================================
-# ÍNDICE DE DESEMPENHO POR SECRETARIA (gráfico de medidor)
-# =====================================================
-# Metodologia: cada AÇÃO recebe uma nota de 0 a 1 em cada um dos 5
-# critérios abaixo; essas 5 notas são combinadas numa nota única da ação
-# (média ponderada, com STATUS e FASE pesando mais); depois, a nota de
-# CADA SECRETARIA é a média das notas de suas ações, ponderada pelo
-# INVESTIMENTO AJUSTADO de cada uma (ações maiores pesam mais) — por fim,
-# essa nota de 0 a 1 vira uma categoria (Insatisfatório/Regular/Bom/Ótimo).
-#
-# Pesos dos 5 critérios na nota da ação — Status e Fase valem mais, por
-# serem o retrato mais direto do andamento da ação:
-PESO_INDICE_STATUS = 0.30
-PESO_INDICE_FASE = 0.30
-PESO_INDICE_CLAUSULA = 0.15
-PESO_INDICE_FINANCIAMENTO = 0.15
-PESO_INDICE_TEMPORAL = 0.10
-
-# Ordem de STATUS do melhor pro pior (índice 0 = melhor) — usada só pra
-# calcular a nota, não altera a ordem de exibição do status em nenhum
-# outro lugar do relatório.
-ORDEM_STATUS_INDICE = [
-    "INAUGURADA",
-    "CONCLUÍDA",
-    "ANDAMENTO",
-    "AGUARDANDO ORDEM DE SERVIÇO",
-    "LICITAÇÃO /CONTRATAÇÃO",
-    "À LICITAR",
-    "SELECIONADA",
-    "AGUARDANDO AUTORIZO",
-    "HABILITADA",
-    "AGUARDANDO PUBLICAÇÃO",
-    "COMPLEMENTADA E ENVIADA",
-    "EM COMPLEMENTAÇÃO",
-    "ENVIADA PARA ANÁLISE",
-    "ELABORAÇÃO DE PROJETO",
-    "CADASTRADA",
-    "ESTUDO",
-    "NÃO HABILITADA",
-    "PARALISADA",
-]
-_MAPA_ORDEM_STATUS_INDICE = {s: i for i, s in enumerate(ORDEM_STATUS_INDICE)}
-
-
-def _dias_entre(data_inicio, data_fim):
-    if not isinstance(data_inicio, (pd.Timestamp, datetime)) or pd.isna(data_inicio):
-        return None
-    if not isinstance(data_fim, (pd.Timestamp, datetime)) or pd.isna(data_fim):
-        return None
-    dias = (data_fim - data_inicio).days
-    return dias if dias >= 0 else None
-
-
-# Faixas da nota (0 a 1) pra cada categoria — ajustável se as faixas
-# precisarem ficar mais/menos rígidas no futuro.
-FAIXAS_CATEGORIA_INDICE = [
-    (0.80, "ÓTIMO"),
-    (0.60, "BOM"),
-    (0.35, "REGULAR"),
-    (0.0, "INSATISFATÓRIO"),
-]
-
-
-def _categoria_indice(nota):
-    for limite, nome in FAIXAS_CATEGORIA_INDICE:
-        if nota >= limite:
-            return nome
-    return FAIXAS_CATEGORIA_INDICE[-1][1]
-
-
 def _filtrar_dataframe(filtros_selecionados):
     # Aplica os filtros selecionados sempre a partir de uma cópia limpa dos
     # dados originais (df_original) — permite chamar isso várias vezes
     # seguidas, com filtros diferentes, sem reabrir a planilha. Pode
     # devolver um DataFrame vazio; quem chama decide como avisar o usuário.
+    _garantir_colunas_do_dia()
     df = df_original.copy()
 
     if filtros_selecionados["GESTAO"]:
@@ -7814,7 +7123,7 @@ def _api_tabela_dash_xlsx(filtros):
         # Descrição fixa na rolagem, como na tela (Item, Tipo e Descrição)
         ws.freeze_panes = "D2"
         ws.auto_filter.ref = ws.dimensions
-        nome = f"Detalhamento das Ações PAC - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+        nome = f"Detalhamento das Ações PAC - {agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
         pasta = os.path.join(os.path.expanduser("~"), "Downloads")
         os.makedirs(pasta, exist_ok=True)
         destino = os.path.join(pasta, nome)
@@ -10566,7 +9875,7 @@ def _gerar_pdf(df, arquivo_pdf, colunas_detalhamento=None, secoes=None, financei
             canvasmaker=NumeradorPaginasGestaoCanvas,
         )
         MODO_CABECALHO_PDF = None
-        print(f"PDF GERADO COM SUCESSO: {arquivo_pdf}")
+        log.info("PDF gerado: %s", arquivo_pdf)
         # No modo web, quem abre o PDF é o navegador de quem está acessando
         # (o servidor devolve os bytes na resposta HTTP) — não o processo
         # Python rodando no servidor remoto.
@@ -10736,8 +10045,8 @@ def _sessao_atual():
             from flask import has_request_context, session
             if has_request_context():
                 return dict(session.get("cgape_sessao") or {})
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("Sessão web não lida: %s", exc)
         return {}
     return _SESSAO_DESKTOP
 
@@ -10751,8 +10060,8 @@ def _gravar_sessao(dados):
             else:
                 session.pop("cgape_sessao", None)
             return
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("Sessão web não gravada: %s", exc)
     _SESSAO_DESKTOP.clear()
     if dados:
         _SESSAO_DESKTOP.update(dados)
@@ -11377,6 +10686,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     # (abrir_interface_filtros, logo abaixo, que pega esse HTML e abre numa
     # janela pywebview) quanto pelo servidor web (servidor_web.py, que serve
     # esse mesmo HTML direto num navegador comum, em vez de janela nativa).
+    if df_base is df_original:
+        _garantir_colunas_do_dia()   # opções de filtro com a data de hoje
     opcoes_gestao = sorted(
         df_base["GESTAO"].dropna().astype(str).unique().tolist())
 
@@ -21144,7 +20455,7 @@ def _api_prazos_exportar_excel():
         return dict(_SEM_ACESSO_PRAZOS)
     try:
         conteudo = _modulo_controle_prazos().planilha_exportacao_bytes()
-        nome = f"Controle de Prazos - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+        nome = f"Controle de Prazos - {agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
         if MODO_WEB:
             return {"ok": True, "nome_arquivo": nome, "conteudo": conteudo}
         pasta = os.path.join(os.path.expanduser("~"), "Downloads")
@@ -21332,6 +20643,7 @@ def _df_analise_financeira(filtros):
     # PDF (pedido do usuário em 03/11/2026; antes era sempre a base inteira).
     # Sem filtros (chamada antiga, sem argumento) = base inteira.
     if not filtros:
+        _garantir_colunas_do_dia()
         return df_original
     df = _filtrar_dataframe(filtros)
     if df.empty:
@@ -21737,7 +21049,7 @@ def abrir_interface_filtros(df_base):
                 raiz_nome, ext_nome = os.path.splitext(NOME_ARQUIVO_HTML_APRESENTACAO)
                 caminho_html = os.path.join(
                     pasta_destino,
-                    f"{raiz_nome} {datetime.now():%d-%m-%Y %Hh%Mmin%Ss}{ext_nome}")
+                    f"{raiz_nome} {agora_bahia():%d-%m-%Y %Hh%Mmin%Ss}{ext_nome}")
                 with open(caminho_html, "wb") as f:
                     f.write(conteudo)
                 if os.name == "nt":

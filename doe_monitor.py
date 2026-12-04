@@ -22,7 +22,11 @@ import os
 import re
 import threading
 
-PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\DOE"
+import config
+import relogio
+from registro import log
+
+PASTA_PADRAO = config.na_rede(config.PASTA_DOE)   # caminhos em config.py (04/12/2026)
 ARQUIVO_DADOS = "doe_dados.json"
 ARQUIVO_MANUAL = "manual.json"
 ARQUIVO_NOMES = "alerta_nomes.json"   # alerta de nomes (03/12/2026), fora do Git
@@ -125,7 +129,7 @@ def api_atualizar(dias=None, ver_alertas=False):
     """Baixa do site oficial as edições dos últimos `dias` dias que ainda não
     estão na pasta e, havendo novidade, refaz a análise. Devolve
     {"ok", "mensagem", "doe"}."""
-    from datetime import date, timedelta
+    from datetime import timedelta
     dias = int(dias or DIAS_ATUALIZAR)
     if not _TRAVA.acquire(blocking=False):
         return {"ok": False, "mensagem": "Já existe uma atualização do DOE em andamento."}
@@ -136,7 +140,7 @@ def api_atualizar(dias=None, ver_alertas=False):
         except OSError as exc:
             return {"ok": False, "mensagem": f"Pasta do DOE inacessível ({pasta}): {exc}"}
         novos, erros, sem = [], [], []
-        hoje = date.today()
+        hoje = relogio.hoje_bahia()
         for n in range(dias - 1, -1, -1):
             dia = hoje - timedelta(n)
             try:
@@ -399,8 +403,8 @@ def _doe_html_para_md(texto_html):
     try:
         p.feed(texto_html)
         p._fecha_par()
-    except Exception:
-        pass   # HTML malformado: fica com o que já foi lido
+    except Exception as exc:
+        log.warning("Trecho do DOE não convertido de HTML (texto pode sair incompleto): %s", exc)   # HTML malformado: fica com o que já foi lido
     return p.saida
 
 
@@ -427,7 +431,7 @@ def _doe_materia(id_materia):
         dados, tipo = _doe_baixar(f"{DOE_SITE}/apifront/portal/edicoes/"
                                   f"publicacoes_ver_conteudo/{id_materia}")
     except Exception as exc:
-        print(f"  [aviso] matéria {id_materia}: {exc}")
+        log.warning("[DOE] matéria %s não lida: %s", id_materia, exc)
         return []
     if "pdf" in tipo.lower() or dados[:5] == b"%PDF-":
         return _doe_pdf_para_md(dados)

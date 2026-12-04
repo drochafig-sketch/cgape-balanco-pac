@@ -35,12 +35,16 @@ import shutil
 import tempfile
 import time
 
+import config
+import relogio
+from registro import log
+
 ITERACOES = 310_000
 SECOES_TODAS = ("PAC", "MON", "PRZ", "DOE")
 SECOES_LIVRE = ("PAC", "MON")
 PERFIS = ("admin", "usuario")
 
-PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\SISTEMA CGAPE"
+PASTA_PADRAO = config.na_rede(config.PASTA_SISTEMA_CGAPE)   # caminhos em config.py (04/12/2026)
 NOME_ARQUIVO = "usuarios.json"
 NOME_BACKUPS = "backups usuarios"
 MAX_BACKUPS = 100
@@ -101,7 +105,8 @@ def caminho_reserva() -> str:
 
 
 def _agora():
-    return dt.datetime.now()
+    # horário da Bahia também no servidor web (UTC) — revisão de 04/12/2026
+    return relogio.agora_bahia()
 
 
 def _iso(d):
@@ -135,8 +140,8 @@ def _gravar_json_atomico(caminho, dados):
 def _espelhar_reserva(dados):
     try:
         _gravar_json_atomico(caminho_reserva(), dados)
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Cópia de reserva dos usuários não gravada: %s", exc)
 
 
 def _backup():
@@ -150,8 +155,8 @@ def _backup():
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("usuarios_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Backup do arquivo de usuários não gravado: %s", exc)
 
 
 class _Trava:
@@ -201,14 +206,14 @@ def _carregar():
             dados = _ler_json(principal)
             _espelhar_reserva(dados)
             return dados, True
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            log.warning("Arquivo de usuários ilegível (%s): %s — usando a cópia de reserva", principal, exc)
     reserva = caminho_reserva()
     if os.path.isfile(reserva):
         try:
             return _ler_json(reserva), False
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            log.warning("Cópia de reserva dos usuários ilegível (%s): %s", reserva, exc)
     return None, False
 
 
@@ -326,8 +331,8 @@ def entrar(usuario, senha):
                 if _alterar(falha):
                     return {"ok": False, "mensagem": f"Senha incorreta {MAX_TENTATIVAS} vezes seguidas: acesso "
                                                      f"bloqueado por {MINUTOS_BLOQUEIO} minutos."}
-            except (OSError, TimeoutError, ValueError):
-                pass
+            except (OSError, TimeoutError, ValueError) as exc:
+                log.warning("Tentativa de senha errada não registrada (bloqueio por tentativas): %s", exc)
         return {"ok": False, "mensagem": "Usuário ou senha incorretos."}
     # senha certa
     if reg.get("trocar_senha"):
@@ -345,8 +350,8 @@ def entrar(usuario, senha):
                 us[chave].pop("bloqueado_ate", None)
                 us[chave]["ultimo_login"] = _iso(_agora())
             _alterar(zera)
-        except (OSError, TimeoutError, ValueError):
-            pass
+        except (OSError, TimeoutError, ValueError) as exc:
+            log.warning("Contador de tentativas não zerado após o login: %s", exc)
     return {"ok": True, "sessao": _sessao_de(chave, reg)}
 
 

@@ -44,7 +44,6 @@ import re
 import sys
 import threading
 import unicodedata
-from datetime import date
 
 import pandas as pd
 from pptx import Presentation
@@ -54,6 +53,7 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
 import identidade_visual as iv
+import relogio
 
 # ---------------------------------------------------------------------------
 # Referência ao módulo "CGAPE - BALANÇO PAC.py" já carregado (col_valor_
@@ -185,8 +185,9 @@ def _data_uri_imagem(caminho):
         imagem.convert("RGB").save(buffer, format="JPEG", quality=82, optimize=True)
         dados = buffer.getvalue()
         mime = "image/jpeg"
-    except Exception:
-        pass
+    except Exception as exc:
+        from registro import avisar_uma_vez
+        avisar_uma_vez("pptx-imagem", "Imagem da apresentação não reduzida (vai no tamanho original): %s", exc)
     return f"data:{mime};base64,{base64.b64encode(dados).decode('ascii')}"
 CINZA_TEXTO = iv.CINZA_TEXTO
 CINZA_CLARO = iv.CINZA_CLARO
@@ -393,7 +394,7 @@ def novo_slide(prs, tema):
     recorte = getattr(prs, "_recorte_pac", "")
     add_text(slide, 0.56, ALTURA_IN - 0.42, 16.5, 0.3,
               f"Fonte: {os.path.basename(pac.CAMINHO_PLANILHA) if hasattr(pac, 'CAMINHO_PLANILHA') else 'PANORAMA - PAC ORIGINAL - PAC SELEÇÕES - 2026'} · "
-              f"posição em {pac.ultima_atualizacao.strftime('%m/%Y') if hasattr(pac, 'ultima_atualizacao') else date.today().strftime('%m/%Y')}"
+              f"posição em {pac.ultima_atualizacao.strftime('%m/%Y') if hasattr(pac, 'ultima_atualizacao') else relogio.hoje_bahia().strftime('%m/%Y')}"
               + (f" · Filtros: {recorte}" if recorte else ""),
               10, CINZA_TEXTO)
     add_text(slide, LARGURA_IN - 2.0, ALTURA_IN - 0.42, 1.44, 0.3, f"{pagina}/{total_paginas}", 10,
@@ -2295,7 +2296,7 @@ def _html_cabecalho_rodape_base(tema, pagina, total_paginas, conteudo_html, reco
     html_chips = "".join(f'<span class="chip-filtro chip-{c}" hidden></span>' for c in chips)
     nome_planilha = os.path.basename(pac.CAMINHO_PLANILHA) if hasattr(pac, "CAMINHO_PLANILHA") else \
         "PANORAMA - PAC ORIGINAL - PAC SELEÇÕES - 2026"
-    posicao = pac.ultima_atualizacao.strftime("%m/%Y") if hasattr(pac, "ultima_atualizacao") else date.today().strftime("%m/%Y")
+    posicao = pac.ultima_atualizacao.strftime("%m/%Y") if hasattr(pac, "ultima_atualizacao") else relogio.hoje_bahia().strftime("%m/%Y")
     atributo_id = f' id="{id_html}"' if id_html else ""
     return f'''<section class="slide{(" " + classe_extra) if classe_extra else ""}"{atributo_id}>
       <div class="cabecalho">

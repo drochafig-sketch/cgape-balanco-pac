@@ -15,7 +15,6 @@ e leitura da planilha são as do app original; aqui mudam só:
 A planilha (dados) nunca vai para o GitHub: só este código.
 """
 import os
-import sys
 import io
 import json
 import time
@@ -24,10 +23,13 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
-import webbrowser
 from datetime import datetime, date
 
 import openpyxl
+
+import config
+import relogio
+from registro import log
 
 ERRO_IMPORT_WEBVIEW = ""
 try:
@@ -39,17 +41,8 @@ except Exception as _e:
 NOME_APP = "Sistema Prisional - Gráficos semanais"
 NOME_PLANILHA = "BASE - SISTEMA PRISIONAL.xlsx"
 
-def _na_rede(caminho):
-    r"""Caminho no X: (= \\tuba\Coapi). Em outra máquina o drive pode ter
-    outra letra ou nem estar mapeado: se o X: não existir, usa o caminho de
-    rede direto (\\tuba\Coapi\...) — 02/12/2026."""
-    if caminho[:2].upper() != "X:" or os.path.exists(caminho):
-        return caminho
-    unc = "\\\\tuba\\Coapi" + caminho[2:]
-    return unc if os.path.exists(unc) else caminho
-
-
-PASTA_PADRAO = _na_rede(r"X:\COAPI 2\2026\20. SISTEMA PRISIONAL\GRÁFICOS - SISTEMA PRISIONAL")
+# X: ou \\tuba\Coapi (outra máquina): config.na_rede — caminhos em config.py (04/12/2026)
+PASTA_PADRAO = config.na_rede(config.PASTA_PRISIONAL_GRAFICOS)
 CAMINHO_PLANILHA = os.environ.get("CGAPE_PRISIONAL_PLANILHA") or os.path.join(PASTA_PADRAO, NOME_PLANILHA)
 PASTA_BASE = os.path.dirname(CAMINHO_PLANILHA)
 
@@ -365,22 +358,22 @@ def _backup():
     pasta = os.path.join(_pasta_dados(), NOME_BACKUPS)
     try:
         os.makedirs(pasta, exist_ok=True)
-        shutil.copy2(CAMINHO_DADOS, os.path.join(pasta, f"dados_{datetime.now():%Y%m%d_%H%M%S_%f}.json"))
+        shutil.copy2(CAMINHO_DADOS, os.path.join(pasta, f"dados_{relogio.agora_bahia():%Y%m%d_%H%M%S_%f}.json"))
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("dados_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Backup do Sistema Prisional não gravado: %s", exc)
 
 
 def _registrar_historico(acao, usuario, chave, antes, depois):
-    linha = {"quando": datetime.now().isoformat(timespec="seconds"), "usuario": usuario,
+    linha = {"quando": relogio.agora_bahia().isoformat(timespec="seconds"), "usuario": usuario,
              "acao": acao, "chave": chave, "antes": antes, "depois": depois}
     try:
         with open(os.path.join(_pasta_dados(), NOME_HISTORICO), "a", encoding="utf-8") as f:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Histórico do Sistema Prisional não gravado: %s", exc)
 
 
 def importar_da_planilha():
@@ -405,7 +398,7 @@ def importar_da_planilha():
         ssa.append({"data": d, "valores": {n: vals[i] for n, vals in b["ssa"]["series"].items()},
                     "fonte": b["ssa"]["fontes"][i], "obs": b["ssa"]["obs"][i]})
     interior = [{k: r.get(k) for k in ("data",) + CAMPOS_INTERIOR + ("fonte", "obs")} for r in b["interior"]]
-    dados = {"revisao": 1, "alterado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    dados = {"revisao": 1, "alterado_em": relogio.agora_bahia().strftime("%d/%m/%Y %H:%M"),
              "alterado_por": "importação da planilha", "importado_de": CAMINHO_PLANILHA,
              "unidades": unidades, "ssa": ssa, "interior": interior}
     _gravar_json_atomico(CAMINHO_DADOS, dados)
@@ -520,7 +513,7 @@ def _alterar(revisao_tela, usuario, funcao):
             acao, chave, antes, depois = funcao(dados)
             _backup()
             dados["revisao"] = int(dados.get("revisao") or 0) + 1
-            dados["alterado_em"] = datetime.now().strftime("%d/%m/%Y %H:%M")
+            dados["alterado_em"] = relogio.agora_bahia().strftime("%d/%m/%Y %H:%M")
             dados["alterado_por"] = usuario
             _gravar_json_atomico(CAMINHO_DADOS, dados)
             _registrar_historico(acao, usuario, chave, antes, depois)
@@ -856,7 +849,7 @@ class API:
 
     def exportar_excel(self):
         try:
-            nome = f"Sistema Prisional - base - {datetime.now():%d-%m-%Y %Hh%M}.xlsx"
+            nome = f"Sistema Prisional - base - {relogio.agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
             pasta = PASTA_DOWNLOADS if os.path.isdir(PASTA_DOWNLOADS) else tempfile.gettempdir()
             caminho = os.path.join(pasta, nome)
             with open(caminho, "wb") as f:

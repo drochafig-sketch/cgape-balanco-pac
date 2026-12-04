@@ -33,6 +33,7 @@ from reportlab.platypus import (Flowable, PageBreak, Paragraph, Spacer, Table,
                                 TableStyle)
 
 import identidade_visual as iv
+import relogio
 
 pac = None  # módulo principal, injetado por configurar()
 
@@ -459,7 +460,7 @@ def base():
 
 
 def texto_atualizacao():
-    data = _DATA_BASE or datetime.now()
+    data = _DATA_BASE or relogio.agora_bahia()
     return data.strftime("Fonte: Ações do Cronograma - Atualizado em: "
                          "%d/%m/%Y às %Hhs%Mmin")
 
@@ -539,7 +540,7 @@ def dados_painel():
         # filtros ("... atualizada em 19/11/2026 às 17h34min") — usado quando a
         # chave PAC | MONITORAMENTO passa pro MONITORAMENTO — pedido do usuário
         # em 20/11/2026.
-        "atualizado_em": (_DATA_BASE or datetime.now()).strftime("%d/%m/%Y às %Hh%Mmin"),
+        "atualizado_em": (_DATA_BASE or relogio.agora_bahia()).strftime("%d/%m/%Y às %Hh%Mmin"),
         "total": int(len(df)),
     }
 
@@ -1432,8 +1433,9 @@ def desenhar_divisoria(canvas, doc):
                          largura - pac.MARGEM_DIR - 260, pac.MARGEM_ESQ,
                          width=260, height=286, mask="auto",
                          preserveAspectRatio=True, anchor="c")
-    except Exception:
-        pass
+    except Exception as exc:
+        from registro import avisar_uma_vez
+        avisar_uma_vez("logo-monitoramento", "Logo do relatório do Monitoramento não desenhado: %s", exc)
     x = pac.MARGEM_ESQ + 40
     canvas.setFillColor(pac.COR_MARCA_TEAL_ESCURO)
     canvas.setFont(_fonte_negrito(), 96)
@@ -1462,8 +1464,9 @@ def desenhar_cabecalho(canvas, doc):
         canvas.drawImage(pac.caminho_recurso("GOVERNO.PNG"), pac.MARGEM_ESQ,
                          altura - 37, width=100, height=35, mask="auto",
                          preserveAspectRatio=True, anchor="c")
-    except Exception:
-        pass
+    except Exception as exc:
+        from registro import avisar_uma_vez
+        avisar_uma_vez("logo-monitoramento", "Logo do relatório do Monitoramento não desenhado: %s", exc)
     canvas.setFillColor(pac.COR_MARCA_TEAL_ESCURO)
     canvas.setFont(_fonte_negrito(), 15)
     canvas.drawRightString(largura - pac.MARGEM_DIR, altura - 30, ROTULO_SECAO)

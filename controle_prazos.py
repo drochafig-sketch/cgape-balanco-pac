@@ -38,10 +38,14 @@ import unicodedata
 
 import openpyxl
 
+import config
+import relogio
+from registro import log
+
 ABA_DADOS = "Controle de Prazos"
 NOME_PLANILHA = "Controle de Prazos - Pauta Governador (Portos e Transporte).xlsx"
-CAMINHO_ORIGEM_PADRAO = os.path.join(
-    r"X:\COAPI 2\2026\19. APRESENTAÇÃO GABINETE - PAUTAS REUNIÕES", NOME_PLANILHA)
+CAMINHO_ORIGEM_PADRAO = os.path.join(   # caminhos em config.py (04/12/2026)
+    config.na_rede(config.PASTA_PAUTAS_GABINETE), NOME_PLANILHA)
 TENTATIVAS_LEITURA = 3
 
 # colunas preenchidas à mão; uma linha só conta como ação se tiver alguma
@@ -252,7 +256,8 @@ def _importar_planilha():
     for planilha in _planilhas_para_importar():
         try:
             regs = ler_registros(planilha, padroes=False)
-        except Exception:
+        except Exception as exc:
+            log.warning("Planilha do Controle de Prazos não importada (%s): %s", planilha, exc)
             continue
         usados = {int(r["id"]) for r in regs if str(r["id"]).isdigit()}
         prox = max(usados or {0}) + 1
@@ -261,7 +266,7 @@ def _importar_planilha():
                 r["id"] = str(prox)
                 prox += 1
         return {"revisao": 1, "importado_de": os.path.basename(planilha),
-                "importado_em": dt.datetime.now().strftime("%d/%m/%Y %H:%M"), "itens": regs}
+                "importado_em": relogio.agora_bahia().strftime("%d/%m/%Y %H:%M"), "itens": regs}
     return None
 
 
@@ -269,8 +274,8 @@ def _espelhar_reserva(dados):
     try:
         os.makedirs(os.path.dirname(caminho_reserva_dados()), exist_ok=True)
         _gravar_json_atomico(caminho_reserva_dados(), dados)
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Cópia local de reserva do Controle de Prazos não gravada: %s", exc)
 
 
 def _carregar():
@@ -387,13 +392,13 @@ class _Trava:
 
 
 def _registrar_historico(acao, usuario, id_reg, antes, depois):
-    linha = {"quando": dt.datetime.now().isoformat(timespec="seconds"), "usuario": usuario,
+    linha = {"quando": relogio.agora_bahia().isoformat(timespec="seconds"), "usuario": usuario,
              "acao": acao, "id": id_reg, "antes": antes, "depois": depois}
     try:
         with open(os.path.join(_pasta_dados(), NOME_HISTORICO), "a", encoding="utf-8") as f:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Histórico do Controle de Prazos não gravado (%s, id %s): %s", acao, id_reg, exc)
 
 
 def _backup():
@@ -403,12 +408,12 @@ def _backup():
     pasta = os.path.join(_pasta_dados(), NOME_BACKUPS)
     try:
         os.makedirs(pasta, exist_ok=True)
-        shutil.copy2(origem, os.path.join(pasta, f"dados_{dt.datetime.now():%Y%m%d_%H%M%S_%f}.json"))
+        shutil.copy2(origem, os.path.join(pasta, f"dados_{relogio.agora_bahia():%Y%m%d_%H%M%S_%f}.json"))
         antigos = sorted(f for f in os.listdir(pasta) if f.startswith("dados_"))
         for f in antigos[:-MAX_BACKUPS]:
             os.remove(os.path.join(pasta, f))
-    except OSError:
-        pass
+    except OSError as exc:
+        log.warning("Backup do Controle de Prazos não gravado: %s", exc)
 
 
 def _valor_monetario(v):
@@ -471,7 +476,7 @@ def _alterar(revisao_tela, usuario, nome, funcao):
         acao, id_reg, antes, depois = funcao(dados["itens"])
         _backup()
         dados["revisao"] = int(dados.get("revisao") or 0) + 1
-        dados["alterado_em"] = dt.datetime.now().strftime("%d/%m/%Y %H:%M")
+        dados["alterado_em"] = relogio.agora_bahia().strftime("%d/%m/%Y %H:%M")
         dados["alterado_por"] = nome
         _gravar_json_atomico(caminho_dados(), dados)
         _espelhar_reserva(dados)
@@ -484,7 +489,7 @@ def api_salvar(item, revisao, usuario, nome):
     try:
         item = item or {}
         limpo = _limpar_item(item)
-        carimbo = f"{dt.datetime.now():%d/%m/%Y %H:%M} · {nome}"
+        carimbo = f"{relogio.agora_bahia():%d/%m/%Y %H:%M} · {nome}"
 
         def aplicar(itens):
             id_reg = str(item.get("id") or "").strip()
@@ -497,7 +502,7 @@ def api_salvar(item, revisao, usuario, nome):
                 raise ValueError("ação não encontrada (pode ter sido excluída em outra máquina)")
             ids = [int(r["id"]) for r in itens if str(r.get("id", "")).isdigit()]
             novo = dict(limpo, id=str(max(ids or [0]) + 1), ultima_atualizacao=carimbo,
-                        criado_em=f"{dt.datetime.now():%d/%m/%Y %H:%M}", criado_por=nome)
+                        criado_em=f"{relogio.agora_bahia():%d/%m/%Y %H:%M}", criado_por=nome)
             itens.append(novo)
             return "criar", novo["id"], None, novo
 
@@ -536,7 +541,7 @@ def planilha_exportacao_bytes():
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="C62828")
         c.alignment = Alignment(vertical="center", wrap_text=True)
-    hoje = dt.date.today()
+    hoje = relogio.hoje_bahia()
     for r in sorted(dados.get("itens", []), key=lambda x: int(x["id"]) if str(x["id"]).isdigit() else 10**9):
         d = dt.date.fromisoformat(r["data_prazo"]) if r.get("data_prazo") else None
         concl = _normalizar(r.get("status")).startswith("conclu")

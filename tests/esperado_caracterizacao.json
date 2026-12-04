@@ -1,0 +1,442 @@
+{
+ "categoria": [
+  "Insatisfatório",
+  "Insatisfatório",
+  "Regular",
+  "Regular",
+  "Bom",
+  "Bom",
+  "Ótimo",
+  "Ótimo"
+ ],
+ "dias_ciclo": [
+  334,
+  275,
+  null,
+  null
+ ],
+ "fase": [
+  "LICITAÇÃO",
+  "SELECIONADA",
+  "NÃO INFORMADO",
+  "SELECIONADA"
+ ],
+ "formatar_prazo": [
+  "10/02/26",
+  "31/12/26",
+  "30/06/27",
+  "01/07/27",
+  "01/03/28",
+  "05/05/24",
+  "",
+  "",
+  "a definir"
+ ],
+ "indice": [
+  {
+   "gestao": "GESTÃO ESTADUAL",
+   "itens": [
+    {
+     "categoria": "Ótimo",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 65.0,
+        "peso": 6000000.0,
+        "qtd": 1,
+        "status": "ANDAMENTO"
+       },
+       {
+        "nota": 100.0,
+        "peso": 6000000.0,
+        "qtd": 1,
+        "status": "INAUGURADA"
+       }
+      ],
+      "indice_por_acao": 63.5,
+      "investimento_gestao": 21000000.0,
+      "media_clausula": 100.0,
+      "media_fase": 83.333333,
+      "media_status": 82.5,
+      "media_tempo": 37.5,
+      "peso_efetivo_total": 12000000.0,
+      "proporcao": 0.333333,
+      "proporcao_maxima": 0.333333,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 2.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 100.0,
+      "score_quantidade": 100.0,
+      "valor_contratado": 7000000.0
+     },
+     "esmaecido": false,
+     "executor": "",
+     "indice": 83.5,
+     "investimento": 8000000.0,
+     "qtd": 2,
+     "rotulo": "SEINFRA",
+     "secretaria": "SEINFRA"
+    },
+    {
+     "categoria": "Ótimo",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 85.0,
+        "peso": 4500000.0,
+        "qtd": 1,
+        "status": "CONCLUÍDA"
+       }
+      ],
+      "indice_por_acao": 73.0,
+      "investimento_gestao": 21000000.0,
+      "media_clausula": 100.0,
+      "media_fase": 100.0,
+      "media_status": 85.0,
+      "media_tempo": 75.0,
+      "peso_efetivo_total": 4500000.0,
+      "proporcao": 0.142857,
+      "proporcao_maxima": 0.333333,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 2.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 42.857143,
+      "score_quantidade": 0.0,
+      "valor_contratado": 3000000.0
+     },
+     "esmaecido": true,
+     "executor": "",
+     "indice": 77.3,
+     "investimento": 3000000.0,
+     "qtd": 1,
+     "rotulo": "SEC",
+     "secretaria": "SEC"
+    },
+    {
+     "categoria": "Regular",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 56.333333,
+        "peso": 1000000.0,
+        "qtd": 1,
+        "status": "LICITAÇÃO /CONTRATAÇÃO"
+       },
+       {
+        "nota": 47.666667,
+        "peso": 9000000.0,
+        "qtd": 1,
+        "status": "SELECIONADA"
+       }
+      ],
+      "indice_por_acao": 21.06,
+      "investimento_gestao": 21000000.0,
+      "media_clausula": 5.0,
+      "media_fase": 3.333333,
+      "media_status": 48.533333,
+      "media_tempo": 50.0,
+      "peso_efetivo_total": 10000000.0,
+      "proporcao": 0.0,
+      "proporcao_maxima": 0.333333,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 2.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 0.0,
+      "score_quantidade": 100.0,
+      "valor_contratado": 0.0
+     },
+     "esmaecido": true,
+     "executor": "",
+     "indice": 31.1,
+     "investimento": 10000000.0,
+     "qtd": 2,
+     "rotulo": "SESAB",
+     "secretaria": "SESAB"
+    }
+   ]
+  },
+  {
+   "gestao": "GESTÃO FEDERAL",
+   "itens": [
+    {
+     "categoria": "Bom",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 65.0,
+        "peso": 7000000.0,
+        "qtd": 1,
+        "status": "ANDAMENTO"
+       }
+      ],
+      "indice_por_acao": 39.5,
+      "investimento_gestao": 11000000.0,
+      "media_clausula": 0.0,
+      "media_fase": 66.666667,
+      "media_status": 65.0,
+      "media_tempo": 0.0,
+      "peso_efetivo_total": 7000000.0,
+      "proporcao": 0.636364,
+      "proporcao_maxima": 0.636364,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 1.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 100.0,
+      "score_quantidade": 50.0,
+      "valor_contratado": 7000000.0
+     },
+     "esmaecido": false,
+     "executor": "EMBASA",
+     "indice": 54.5,
+     "investimento": 7000000.0,
+     "qtd": 1,
+     "rotulo": "MCIDADES | EMBASA",
+     "secretaria": "MCIDADES"
+    },
+    {
+     "categoria": "Regular",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 39.0,
+        "peso": 4000000.0,
+        "qtd": 1,
+        "status": "HABILITADA"
+       }
+      ],
+      "indice_por_acao": 26.7,
+      "investimento_gestao": 11000000.0,
+      "media_clausula": 100.0,
+      "media_fase": 0.0,
+      "media_status": 39.0,
+      "media_tempo": 50.0,
+      "peso_efetivo_total": 4000000.0,
+      "proporcao": 0.0,
+      "proporcao_maxima": 0.636364,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 1.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 0.0,
+      "score_quantidade": 50.0,
+      "valor_contratado": 0.0
+     },
+     "esmaecido": true,
+     "executor": "CONDER",
+     "indice": 31.7,
+     "investimento": 4000000.0,
+     "qtd": 1,
+     "rotulo": "MCIDADES | CONDER",
+     "secretaria": "MCIDADES"
+    },
+    {
+     "categoria": "Insatisfatório",
+     "detalhe_calculo": {
+      "composicao_status": [
+       {
+        "nota": 8.666667,
+        "peso": 0.0,
+        "qtd": 1,
+        "status": "ESTUDO"
+       }
+      ],
+      "indice_por_acao": 17.6,
+      "investimento_gestao": 11000000.0,
+      "media_clausula": 100.0,
+      "media_fase": 0.0,
+      "media_status": 8.666667,
+      "media_tempo": 50.0,
+      "peso_efetivo_total": 0.0,
+      "proporcao": 0.0,
+      "proporcao_maxima": 0.636364,
+      "proporcao_minima": 0.0,
+      "qtd_maxima": 1.0,
+      "qtd_minima": 1.0,
+      "score_proporcao": 0.0,
+      "score_quantidade": 50.0,
+      "valor_contratado": 0.0
+     },
+     "esmaecido": true,
+     "executor": "SESAB",
+     "indice": 22.6,
+     "investimento": 0.0,
+     "qtd": 1,
+     "rotulo": "MSAUDE | SESAB",
+     "secretaria": "MSAUDE"
+    }
+   ]
+  }
+ ],
+ "indice_por_secretaria": {
+  "GESTÃO ESTADUAL|SEC": [
+   77.3,
+   "Ótimo"
+  ],
+  "GESTÃO ESTADUAL|SEINFRA": [
+   83.5,
+   "Ótimo"
+  ],
+  "GESTÃO ESTADUAL|SESAB": [
+   31.1,
+   "Regular"
+  ],
+  "GESTÃO FEDERAL|MCIDADES": [
+   46.2,
+   "Regular"
+  ],
+  "GESTÃO FEDERAL|MSAUDE": [
+   22.6,
+   "Insatisfatório"
+  ]
+ },
+ "limpar_executor": [
+  "SEINFRA",
+  "CONDER",
+  "",
+  "X - Y"
+ ],
+ "normalizar_item": [
+  "12",
+  "12.5",
+  "7",
+  "",
+  "3",
+  "nan"
+ ],
+ "ordem_clausula": [
+  1,
+  999,
+  999
+ ],
+ "ordem_fase": [
+  2,
+  3,
+  999,
+  999
+ ],
+ "ordem_status": [
+  3,
+  999,
+  999
+ ],
+ "ordenar_trimestre": [
+  [
+   9999,
+   9
+  ],
+  [
+   2026,
+   1
+  ],
+  [
+   2027,
+   4
+  ],
+  [
+   2028,
+   0
+  ],
+  [
+   9999,
+   9
+  ]
+ ],
+ "percentual": [
+  "13%",
+  "0%",
+  "100%",
+  "",
+  "45%",
+  "45%",
+  ""
+ ],
+ "prazo_fase_vencido": [
+  true,
+  false,
+  false,
+  false,
+  false,
+  false
+ ],
+ "remover_acentos": [
+  "Agua Fria",
+  "ACAO",
+  "",
+  "12"
+ ],
+ "rotulos_semestre": [
+  "Até dez/2026",
+  "1º sem/2027",
+  "Após jun/2027 e a definir"
+ ],
+ "score_clausula": [
+  100.0,
+  100.0,
+  50.0,
+  0.0
+ ],
+ "score_fase": [
+  0.0,
+  33.333333,
+  66.666667,
+  100.0,
+  50.0
+ ],
+ "score_status": [
+  65.0,
+  100.0,
+  85.0,
+  50.0,
+  8.666667
+ ],
+ "sem_prefixo": [
+  "ANDAMENTO",
+  "",
+  "X"
+ ],
+ "semestre": [
+  "Até dez/2026",
+  "Até dez/2026",
+  "1º sem/2027",
+  "Após jun/2027 e a definir",
+  "Após jun/2027 e a definir",
+  "Até dez/2026",
+  "Após jun/2027 e a definir",
+  "Após jun/2027 e a definir",
+  "Após jun/2027 e a definir"
+ ],
+ "status": [
+  "ANDAMENTO",
+  "ANDAMENTO",
+  "NÃO INFORMADO",
+  "NÃO INFORMADO",
+  "NÃO INFORMADO"
+ ],
+ "termo": [
+  "SIM",
+  "NÃO",
+  "NÃO",
+  "NÃO",
+  "NÃO",
+  "NÃO",
+  "NÃO",
+  "SIM"
+ ],
+ "tratar_clausula": [
+  "Retirada Total",
+  "NÃO DEFINIDA",
+  "NÃO DEFINIDA",
+  "Vigente",
+  "03 -"
+ ],
+ "trimestre": [
+  "1ºTri/26",
+  "4ºTri/26",
+  "2ºTri/27",
+  "3ºTri/27",
+  "2028",
+  "2024",
+  "A definir",
+  "A definir",
+  "A definir"
+ ]
+}
