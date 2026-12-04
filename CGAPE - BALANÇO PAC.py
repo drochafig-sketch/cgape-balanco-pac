@@ -1458,8 +1458,25 @@ def extrair_ordem_status(status):
     return int(m.group(1)) if m else 999
 
 
+# Status ou Fase em branco na planilha (decisão do usuário em 04/12/2026):
+# a ação continua na base e aparece como "NÃO INFORMADO" — antes virava o
+# texto "nan" nos filtros e gráficos.
+TEXTO_NAO_INFORMADO = "NÃO INFORMADO"
+
+
+def _celula_vazia(valor):
+    return valor is None or (isinstance(valor, float) and pd.isna(valor)) or not str(valor).strip()
+
+
+def sem_prefixo_numerico(texto):
+    """ "03 - ANDAMENTO" -> "ANDAMENTO" (vazio continua vazio)."""
+    return re.sub(r"^\s*\d+\s*-\s*", "", str(texto)).strip()
+
+
 def limpar_texto_status(status):
-    return re.sub(r"^\s*\d+\s*-\s*", "", str(status)).strip()
+    if _celula_vazia(status):
+        return TEXTO_NAO_INFORMADO
+    return sem_prefixo_numerico(status) or TEXTO_NAO_INFORMADO
 
 
 def extrair_ordem_fase(fase):
@@ -1468,6 +1485,8 @@ def extrair_ordem_fase(fase):
 
 
 def limpar_texto_fase(fase):
+    if _celula_vazia(fase):
+        return TEXTO_NAO_INFORMADO
     texto = re.sub(r"F\s*\d+\s*-\s*", "", str(fase), flags=re.IGNORECASE).strip()
     # Fase "Captação de Recurso" renomeada para "Selecionada" em todo o
     # projeto — pedido do usuário em 15/11/2026. A base de dados ainda não
@@ -1476,7 +1495,7 @@ def limpar_texto_fase(fase):
     # atualizada) caem em "SELECIONADA".
     if texto.upper() == "CAPTAÇÃO DE RECURSO":
         return "SELECIONADA"
-    return texto
+    return texto or TEXTO_NAO_INFORMADO
 
 
 def formatar_prazo(valor):
@@ -1735,7 +1754,7 @@ def _montar_dados_ficha_acao(row):
         "status": campo("STATUS_TEXTO"),
         "fonte": campo(col_fonte),
         "empresa_contratada": campo(col_empresa_contratada),
-        "clausula_suspensiva": limpar_texto_status(campo(col_clausula_suspensiva)),
+        "clausula_suspensiva": sem_prefixo_numerico(campo(col_clausula_suspensiva)),
         "motivo_clausula_suspensiva": campo(col_motivo_clausula_suspensiva),
         "vigencia": campo(col_vigencia),
         "prazo_fase": campo(col_prazo),
