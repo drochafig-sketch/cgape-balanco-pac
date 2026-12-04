@@ -378,6 +378,8 @@ def _ra_texto_coluna(tipo, serie):
         return serie.map(lambda v: _ra_brl(v or 0))
     if tipo == "pct":
         return serie.map(lambda v: _ra_pct_tabela(v))
+    if tipo == "moeda":
+        return serie.map(lambda v: _ra_brl(v) if v is not None and pd.notna(v) else "")
     return serie.map(_normalizar)
 
 
@@ -1047,7 +1049,31 @@ def _ra_colunas_tabela(base):
     cols.append(("Valor (R$)", "valor", "", base["_valor"]))
     cols += [(rot, "data", "d_" + c, base["_d_" + c])
              for c, _, rot in RA_DATAS if "_d_" + c in base.columns]
+    # campos que o site da CONDER não exporta (importar_cronograma.EXTRAS —
+    # pedido do usuário em 04/12/2026): só se a planilha já os tiver
+    for col, rot, tipo in RA_COLS_EXTRAS:
+        if col not in base.columns:
+            continue
+        if tipo == "moeda":
+            serie = base[col].map(lambda v: _ra_numero(v) if pd.notna(v) else None)
+            serie = serie.where(serie.notna() & (serie != 0), None)
+        else:
+            serie = base[col].map(lambda v: " ".join(str(v).split()) if pd.notna(v) else "")
+        cols.append((rot, tipo, "", serie))
     return cols
+
+
+# (coluna da planilha, rótulo na tabela, tipo) — ver importar_cronograma.EXTRAS
+RA_COLS_EXTRAS = [
+    ("Endereço", "Endereço", "txt"),
+    ("Processo SEI", "Processo SEI", "txt"),
+    ("Valor do Contrato", "Valor do contrato (R$)", "moeda"),
+    ("Observações", "Observações", "longo"),
+    ("Link da Câmera", "Câmera", "link"),
+    ("Link de Localização", "Localização", "link"),
+    ("Link Monitora Bahia", "Monitora Bahia", "link"),
+    ("Link POLO", "POLO", "link"),
+]
 
 
 def resumo_acoes_tabela(caminho):
@@ -1060,8 +1086,9 @@ def resumo_acoes_tabela(caminho):
             s = s.map(lambda d: f"{d:%Y-%m-%d}" if pd.notna(d) else "")
         elif tipo == "valor":
             s = s.astype(float).round(2)
-        elif tipo == "pct":
-            s = s.astype(float).round(2).astype(object).where(s.notna(), None)
+        elif tipo in ("pct", "moeda"):
+            s = pd.to_numeric(s, errors="coerce")
+            s = s.round(2).astype(object).where(s.notna(), None)
         series.append(s.tolist())
     return {"colunas": [{"rotulo": r, "tipo": t, "filtro": c}
                         for r, t, c, _ in cols],
@@ -1090,12 +1117,12 @@ def gerar_xlsx_resumo_acoes(caminho_base, dados, caminho):
         for i, nome in enumerate(tabela.columns, start=1):
             letra = ws.cell(row=1, column=i).column_letter
             tipo = tipos.get(nome, "txt")
-            largura = {"data": 13, "valor": 18, "pct": 12}.get(tipo)
+            largura = {"data": 13, "valor": 18, "moeda": 18, "pct": 12, "link": 40, "longo": 80}.get(tipo)
             if largura is None:
                 maior = tabela[nome].astype(str).str.len().quantile(.9)
                 largura = max(len(nome) + 2, min(60, int(maior or 0) + 2))
             ws.column_dimensions[letra].width = largura
-            formato = {"data": "DD/MM/YYYY",
+            formato = {"data": "DD/MM/YYYY", "moeda": '"R$" #,##0.00',
                        "valor": '"R$" #,##0.00', "pct": '0.00"%"'}.get(tipo)
             if formato:
                 for cel in ws[letra][1:]:
@@ -1550,18 +1577,26 @@ RA_FICHA_ESQUEMA = {
         {"titulo": "Execução", "campos": [
             ["item", "Código"], ["eixo", "Eixo"], ["objeto_tipo", "Objeto"], ["escopo", "Escopo"],
             ["territorio", "Território de Identidade"], ["municipio", "Município"],
+            ["endereco", "Endereço"],
             ["secretaria", "Secretaria"], ["executor", "Executor"],
             ["responsavel", "Responsável Informação"],
             ["programa", "Programa de Transferência de Recursos"]]},
         {"titulo": "Contratação", "campos": [
             ["contratada", "Empresa Contratada"], ["contrato", "Número do Contrato"],
-            ["prazo_contratual", "Prazo Contratual"]]},
+            ["prazo_contratual", "Prazo Contratual"], ["processo_sei", "Processo SEI"]]},
         {"titulo": "Financeiro", "campos": [
-            ["orcamento", "Valor do Orçamento"], ["investimento", "Valor de Investimento"]]},
+            ["orcamento", "Valor do Orçamento"], ["investimento", "Valor de Investimento"],
+            ["valor_contrato", "Valor do Contrato"]]},
         {"titulo": "Situação", "campos": [
             ["status", "Status"], ["avanco_ideal", "Avanço Ideal"],
             ["faixa_atraso", "Faixa de Atraso (De Avanço)"], ["dias_atraso", "Dias em Atraso (De Marco)"],
             ["atualizacao", "Última Atualização"]]},
+        # campos extras da CONDER (04/12/2026): observações e links (o
+        # desenho da ficha transforma endereço http(s) em link clicável)
+        {"titulo": "Observações", "opcional": True, "campos": [["observacoes", "Observações"]]},
+        {"titulo": "Links", "opcional": True, "campos": [
+            ["link_camera", "Câmera"], ["link_localizacao", "Localização"],
+            ["link_monitora", "Monitora Bahia"], ["link_polo", "POLO"]]},
         {"titulo": "Usina Fotovoltaica", "opcional": True, "campos": [
             ["fotovoltaica", "Fotovoltaica"], ["fv_diag", "Diagnóstico Energético"],
             ["fv_proj", "Projeto Executivo aprovado e Adequação SEs"],
@@ -1580,6 +1615,9 @@ _RA_FICHA_TEXTO = {
     "contrato": "Número do Contrato", "prazo_contratual": "Prazo Contratual",
     "avanco_ideal": "Avanço Ideal", "faixa_atraso": "Faixa de Atraso (De Avanço)",
     "dias_atraso": "Dias em Atraso (De Marco)", "fotovoltaica": "Fotovoltaica",
+    "endereco": "Endereço", "processo_sei": "Processo SEI",
+    "link_camera": "Link da Câmera", "link_localizacao": "Link de Localização",
+    "link_monitora": "Link Monitora Bahia", "link_polo": "Link POLO",
 }
 # etapas da usina fotovoltaica (percentuais)
 _RA_FICHA_PCT = {
@@ -1591,7 +1629,7 @@ _RA_FICHA_PCT = {
 }
 # campos fixos da tabela compacta do HTML (ordem das colunas)
 _RA_FICHA_CAMPOS = (["objeto", "descricao", "avanco", "status", "valor_card", "orcamento",
-                     "orcamento_curto", "investimento", "atualizacao"]
+                     "orcamento_curto", "investimento", "atualizacao", "valor_contrato", "observacoes"]
                     + list(_RA_FICHA_TEXTO) + list(_RA_FICHA_PCT)
                     + [c for c, _r in RA_FICHA_ESQUEMA["marcos"]])
 
@@ -1638,6 +1676,11 @@ def _ficha_mon_valores(base, i):
         "valor_card": _ra_rs(float(r.get("_valor") or 0)) + ("*" if bool(r.get("_orc")) else ""),
         "orcamento": _ra_moeda_cheia(orc), "orcamento_curto": _ra_rs(orc) if orc else "",
         "investimento": _ra_moeda_cheia(inv), "atualizacao": data("atualizacao"),
+        "valor_contrato": _ra_moeda_cheia(_ra_numero(r.get("Valor do Contrato")))
+        if "Valor do Contrato" in r.index and pd.notna(r.get("Valor do Contrato")) else "",
+        # observações com as quebras de linha (txt() juntaria tudo)
+        "observacoes": str(r.get("Observações")).strip()
+        if "Observações" in r.index and pd.notna(r.get("Observações")) else "",
     }
     for chave, col in _RA_FICHA_TEXTO.items():
         f[chave] = txt(col)
@@ -4583,6 +4626,23 @@ HTML_JANELA = r"""
     });
   }
   function raTabCelula(c, v, id) {
+    // campos extras da CONDER (04/12/2026): links clicáveis, valor sem
+    // asterisco e observações cortadas (texto inteiro na dica)
+    if (c.tipo === "link") {
+      var u = String(v || "").trim(), href = /^https?:\/\//i.test(u) ? u : (/^www\./i.test(u) ? "https://" + u : "");
+      if (!u) return '<td class="centro">–</td>';
+      if (!href) return "<td>" + esc(u) + "</td>";
+      return '<td class="centro"><a class="ra-link" href="' + esc(href) + '" target="_blank" rel="noopener" title="' +
+        esc(href) + '">Abrir ↗</a></td>';
+    }
+    if (c.tipo === "moeda") {
+      return '<td class="dir">' + (v === null || v === "" || v === undefined ? "–" : raBRL.format(v)) + "</td>";
+    }
+    if (c.tipo === "longo") {
+      var t = String(v || "");
+      if (!t) return "<td>–</td>";
+      return '<td class="ra-longo" title="' + esc(t) + '">' + esc(t.length > 140 ? t.slice(0, 137) + "…" : t) + "</td>";
+    }
     if (c.tipo === "pct") {
       return '<td class="dir">' + (v === null || v === "" || v === undefined ? "–" :
         Number(v).toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "%") + "</td>";
@@ -4617,12 +4677,13 @@ HTML_JANELA = r"""
         var x = L[a][i], y = L[b][i];
         var vx = x === "" || x === null, vy = y === "" || y === null;
         if (vx || vy) return vx === vy ? 0 : (vx ? 1 : -1);
-        if (tipo === "valor" || tipo === "pct") return dir * (x - y);
+        if (tipo === "valor" || tipo === "pct" || tipo === "moeda") return dir * (x - y);
         return dir * String(x).localeCompare(String(y), "pt-BR", {numeric: true});
       });
     }
     var cab = cols.map(function (c, i) {
-      var classe = (c.tipo === "valor" || c.tipo === "pct" ? "dir" : (c.tipo === "data" ? "centro" : "")) +
+      var classe = (c.tipo === "valor" || c.tipo === "pct" || c.tipo === "moeda" ? "dir" :
+                    (c.tipo === "data" || c.tipo === "link" ? "centro" : "")) +
         ((c.filtro && raFiltros[c.filtro]) || (c.filtro === "municipio" && raFiltros.top30) ||
          bcol[c.rotulo] ? " ra-col-filtro" : "");
       // Campos "Buscar…" do cabeçalho removidos (pedido do usuário em

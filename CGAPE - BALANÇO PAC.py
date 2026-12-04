@@ -2353,9 +2353,14 @@ JS_FICHA_VISUAL = r"""
     (esq.secoes || []).forEach(function (s) {
       if (s.opcional && !s.campos.some(function (c) { return String(g[c[0]] == null ? "" : g[c[0]]).trim(); })) return;
       html += secao(s.titulo, '<div class="fv-grid">' + s.campos.map(function (c) {
-        var v = String(g[c[0]] == null ? "" : g[c[0]]).trim();
-        return '<div><div class="fv-rotulo">' + esc(c[1]) + '</div><div class="fv-valor' + (v ? "" : " vazio") + '">'
-          + (v ? esc(v) : "—") + '</div></div>';
+        var v = String(g[c[0]] == null ? "" : g[c[0]]).trim(), lk = link(v);
+        // endereço http(s)/www vira link clicável; texto longo ocupa a
+        // linha inteira com as quebras (04/12/2026, campos extras da CONDER)
+        var largo = !lk && (v.length > 120 || v.indexOf("\n") !== -1);
+        return '<div' + (largo ? ' class="fv-largo"' : '') + '><div class="fv-rotulo">' + esc(c[1]) + '</div><div class="fv-valor' + (v ? "" : " vazio") + '">'
+          + (lk ? '<a class="fv-link-abrir" href="' + esc(lk) + '" target="_blank" rel="noopener">Abrir link ↗</a>'
+                  + '<div class="fv-link-url">' + esc(lk) + '</div>'
+                : (v ? esc(v) : "—")) + '</div></div>';
       }).join("") + '</div>');
     });
     return html;
@@ -2554,6 +2559,7 @@ _CSS_FICHA_VISUAL_CLARA = """
     ESCOPO .fv-link-abrir { font-size:14px; font-weight:700; color:#0B5CAD; text-decoration:none; }
     ESCOPO .fv-link-abrir:hover { text-decoration:underline; }
     ESCOPO .fv-link-url { font-size:11.5px; color:#8C8C8C; word-break:break-all; }
+    ESCOPO .fv-grid > .fv-largo { grid-column:1 / -1; } ESCOPO .fv-largo .fv-valor { white-space:pre-wrap; }
     ESCOPO .fv-link-dica { font-size:11px; color:#8C8C8C; font-style:italic; }
     ESCOPO .fv-link-texto { font-size:14px; color:#1A1A1A; white-space:pre-wrap; }
     ESCOPO .fv-link-vazio { font-size:14px; color:#A0A7B2; font-style:italic; }
@@ -12940,6 +12946,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   #ficha-corpo .fv-link-abrir { font-size: 14px; font-weight: 700; color: var(--cor-acento-teal-texto); text-decoration: none; }
   #ficha-corpo .fv-link-abrir:hover { text-decoration: underline; }
   #ficha-corpo .fv-link-url { font-size: 11.5px; color: var(--cor-texto-terciario); word-break: break-all; }
+  #ficha-corpo .fv-grid > .fv-largo { grid-column: 1 / -1; } #ficha-corpo .fv-largo .fv-valor { white-space: pre-wrap; }
   #ficha-corpo .fv-link-dica { font-size: 11px; color: var(--cor-texto-terciario); font-style: italic; }
   #ficha-corpo .fv-link-texto { font-size: 13.5px; color: var(--cor-texto-primario); white-space: pre-wrap; }
   #ficha-corpo .fv-link-vazio { font-size: 13.5px; color: var(--cor-texto-terciario); font-style: italic; }

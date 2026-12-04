@@ -15,7 +15,8 @@ Uso:
 ou, de dentro do programa, baixar_planilha_cronograma(caminho).
 
 Se o site mudar as colunas da exportação, ajustar COLUNAS_GRID/MARCOS
-conforme js/main.js (dicColsGrid e dadosMarcosList).
+conforme js/main.js (dicColsGrid e dadosMarcosList). EXTRAS são campos
+que o site não exporta (vão no fim da planilha).
 """
 
 import json
@@ -82,6 +83,19 @@ MARCOS = [
     ("Funcionalidade", "PRV_FUNCIONAMENTO"),
 ]
 DERIVADAS = ["Dias em Atraso (De Marco)", "Avanço Ideal", "Faixa de Atraso (De Avanço)"]
+# campos do serviço que o botão do site NÃO exporta, acrescentados no fim da
+# planilha (pedido do usuário em 04/12/2026) — no fim para não mudar a
+# posição das colunas acima. (título, campo do ArcGIS, tipo)
+EXTRAS = [
+    ("Endereço", "ENDERECO", "txt"),
+    ("Processo SEI", "PROCESSO_SEI", "txt"),
+    ("Valor do Contrato", "VALOR_DE_CONTRATO", "moeda"),
+    ("Observações", "OBSERVACAO", "txt"),
+    ("Link da Câmera", "CAMERA", "txt"),
+    ("Link de Localização", "LINK_DE_LOCALIZACAO", "txt"),
+    ("Link Monitora Bahia", "LINK_MONITORA_BAHIA", "txt"),
+    ("Link POLO", "LINK_POLO", "txt"),
+]
 FAIXAS_ATRASO_AVANCO = [5, 10, 20]   # cfgAlertasAvancoFisico.nivelAtrasoList
 
 
@@ -151,7 +165,7 @@ def _pct(v):
 def montar_linhas(registros, agora=None):
     """Cabeçalho + linhas da planilha, como gerarPlanilhaAcoes do site."""
     agora = agora or datetime.now(FUSO).replace(tzinfo=None)
-    cab = [c[0] for c in COLUNAS_GRID] + [m[0] for m in MARCOS] + DERIVADAS
+    cab = [c[0] for c in COLUNAS_GRID] + [m[0] for m in MARCOS] + DERIVADAS + [c[0] for c in EXTRAS]
     linhas = []
     for a in registros:
         linha = []
@@ -193,6 +207,13 @@ def montar_linhas(registros, agora=None):
             linha.append(f"Superior a {faixa}%" if faixa is not None else None)
         else:
             linha += [None, None]
+        for _titulo, campo, tipo in EXTRAS:
+            v = a.get(campo)
+            if tipo == "moeda":
+                v = _moeda(v) if isinstance(v, (int, float)) and not _vazio(v) else None
+            elif isinstance(v, str):
+                v = v.strip() or None
+            linha.append(None if v is None or _vazio(v) else v)
         linhas.append(linha)
     return cab, linhas
 
