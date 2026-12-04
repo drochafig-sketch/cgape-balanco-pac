@@ -22,6 +22,8 @@ import os
 import re
 import threading
 
+import relogio
+
 PASTA_PADRAO = r"X:\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\DOE"
 ARQUIVO_DADOS = "doe_dados.json"
 ARQUIVO_MANUAL = "manual.json"
@@ -125,7 +127,7 @@ def api_atualizar(dias=None, ver_alertas=False):
     """Baixa do site oficial as edições dos últimos `dias` dias que ainda não
     estão na pasta e, havendo novidade, refaz a análise. Devolve
     {"ok", "mensagem", "doe"}."""
-    from datetime import date, timedelta
+    from datetime import timedelta
     dias = int(dias or DIAS_ATUALIZAR)
     if not _TRAVA.acquire(blocking=False):
         return {"ok": False, "mensagem": "Já existe uma atualização do DOE em andamento."}
@@ -136,7 +138,7 @@ def api_atualizar(dias=None, ver_alertas=False):
         except OSError as exc:
             return {"ok": False, "mensagem": f"Pasta do DOE inacessível ({pasta}): {exc}"}
         novos, erros, sem = [], [], []
-        hoje = date.today()
+        hoje = relogio.hoje_bahia()
         for n in range(dias - 1, -1, -1):
             dia = hoje - timedelta(n)
             try:

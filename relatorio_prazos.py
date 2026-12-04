@@ -22,6 +22,8 @@ import json
 import re
 import unicodedata
 
+import relogio
+
 ALERTAS = ["Vencido", "Crítico", "Atenção", "OK", "Sem data", "Concluído"]
 ALERTA_COR = {"Vencido": "C62828", "Crítico": "E65100", "Atenção": "C99400",
               "OK": "2E7D32", "Sem data": "8C97A6", "Concluído": "0B5CAD"}
@@ -68,7 +70,7 @@ def moeda(v, curta=False):
 
 def preparar(itens, hoje=None):
     """Itens do cadastro -> linhas com alerta, dias e textos prontos."""
-    hoje = hoje or dt.date.today()
+    hoje = hoje or relogio.hoje_bahia()
     linhas = []
     for r in itens:
         d = _data(r.get("data_prazo"))
@@ -133,7 +135,7 @@ def grupos(linhas):
 
 
 def nome_arquivo(formato, agora=None):
-    agora = agora or dt.datetime.now()
+    agora = agora or relogio.agora_bahia()
     return f"Relatório Controle de Prazos - {agora:%d-%m-%Y %Hh%M}.{formato}"
 
 
@@ -143,7 +145,7 @@ def montar(itens, formato, recorte="", atualizado_em=""):
         raise ValueError("formato inválido (use html, pdf ou pptx)")
     linhas = preparar(itens)
     info = {"recorte": str(recorte or "").strip() or "todas as ações cadastradas",
-            "atualizado": str(atualizado_em or ""), "gerado": dt.datetime.now().strftime("%d/%m/%Y às %Hh%M")}
+            "atualizado": str(atualizado_em or ""), "gerado": relogio.agora_bahia().strftime("%d/%m/%Y às %Hh%M")}
     fn = {"html": _html, "pdf": _pdf, "pptx": _pptx}[formato]
     return fn(linhas, resumo(linhas), info), formato, MIMES[formato]
 

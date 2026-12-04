@@ -35,6 +35,8 @@ import shutil
 import tempfile
 import time
 
+import relogio
+
 ITERACOES = 310_000
 SECOES_TODAS = ("PAC", "MON", "PRZ", "DOE")
 SECOES_LIVRE = ("PAC", "MON")
@@ -101,7 +103,8 @@ def caminho_reserva() -> str:
 
 
 def _agora():
-    return dt.datetime.now()
+    # horário da Bahia também no servidor web (UTC) — revisão de 04/12/2026
+    return relogio.agora_bahia()
 
 
 def _iso(d):

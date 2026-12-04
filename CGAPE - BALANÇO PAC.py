@@ -46,6 +46,7 @@ import pandas as pd
 import openpyxl
 
 import identidade_visual as iv
+import relogio
 
 # Garante que print() nunca derrube o programa por causa de um caractere
 # fora da tabela de código do console (acentos, "→" etc.). Testado e
@@ -255,7 +256,9 @@ def agora_bahia():
     # horário entre o link e o .exe que motivou esta função. Usada em
     # qualquer lugar que precise do horário/data atual pra EXIBIR pro
     # usuário ou COMPARAR com prazos (situação "atrasada"/"em dia").
-    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=3)
+    # Revisão de 04/12/2026: a conta mora em relogio.py, usado também pelos
+    # módulos do Controle de Prazos, DOE e acesso.
+    return relogio.agora_bahia()
 
 
 MESES_PT = {
