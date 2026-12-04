@@ -148,8 +148,7 @@ def _erro_fatal_inicializacao(mensagem):
     # do arquivo). No modo web isso vira um erro de inicialização visível no
     # log do servidor, em vez de uma janela travada esperando clique em
     # máquina nenhuma.
-    print(
-        f"[PAC - Relatório Gerencial] ERRO FATAL: {mensagem}", file=sys.stderr)
+    log.critical("[PAC - Relatório Gerencial] ERRO FATAL: %s", mensagem)
     if tk is not None and not MODO_WEB:
         _raiz_erro = tk.Tk()
         _raiz_erro.withdraw()
@@ -6051,7 +6050,7 @@ def _normalizar_avanco_pelo_formato(df_base):
             novos.append(float(v_pd) * 100 if (pd.notna(v_pd) and eh_pct) else v_pd)
         df_base[col_avanco] = novos
     except Exception as exc:
-        print(f"[Avanço da Obra] formato das células não lido ({exc}); usando a regra antiga (<1 → ×100).")
+        log.warning("[Avanço da Obra] formato das células não lido (%s); usando a regra antiga (<1 → ×100).", exc)
         valores = pd.to_numeric(df_base[col_avanco], errors="coerce")
         df_base[col_avanco] = [v * 100 if pd.notna(v) and 0 < v < 1 else v for v in valores]
 
@@ -6195,15 +6194,15 @@ for _rotulo_link, _coluna_link, _achou in (
     ("Polo", col_link_polo, bool(_col_polo_encontrada)),
 ):
     if not _achou:
-        print(f"[Ficha Cadastral] Coluna de link '{_rotulo_link}' NÃO localizada na planilha "
-              f"(procurei por '{_coluna_link}' e variações). O campo ficará vazio.")
+        log.warning("[Ficha Cadastral] Coluna de link '%s' NÃO localizada na planilha "
+                    "(procurei por '%s' e variações). O campo ficará vazio.", _rotulo_link, _coluna_link)
     else:
         _com_endereco = int(
             df[_coluna_link].astype(str).str.contains(
                 r"https?://", case=False, na=False).sum()
         )
-        print(f"[Ficha Cadastral] Link '{_rotulo_link}' → coluna '{_coluna_link}': "
-              f"{_com_endereco} de {len(df)} linhas com endereço.")
+        log.info("[Ficha Cadastral] Link '%s' → coluna '%s': %d de %d linhas com endereço.",
+                 _rotulo_link, _coluna_link, _com_endereco, len(df))
 
 # Confere logo aqui, ANTES de qualquer processamento, se as colunas que o
 # programa realmente não consegue funcionar sem estão todas presentes —
@@ -9876,7 +9875,7 @@ def _gerar_pdf(df, arquivo_pdf, colunas_detalhamento=None, secoes=None, financei
             canvasmaker=NumeradorPaginasGestaoCanvas,
         )
         MODO_CABECALHO_PDF = None
-        print(f"PDF GERADO COM SUCESSO: {arquivo_pdf}")
+        log.info("PDF gerado: %s", arquivo_pdf)
         # No modo web, quem abre o PDF é o navegador de quem está acessando
         # (o servidor devolve os bytes na resposta HTTP) — não o processo
         # Python rodando no servidor remoto.

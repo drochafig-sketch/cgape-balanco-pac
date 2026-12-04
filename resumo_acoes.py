@@ -22,6 +22,7 @@ from datetime import datetime
 import pandas as pd
 
 import conversoes
+from registro import log
 
 import identidade_visual as iv
 
@@ -443,8 +444,8 @@ def _ra_avanco_pelo_formato(caminho, df):
             novos.append(round(float(n_pd) * 100, 10) if (n_pd is not None and eh_pct) else n_pd)
         return novos
     except Exception as exc:
-        print(f"[Ações em Monitoramento] formato das células de {RA_COL_AVANCO} não lido ({exc}); "
-              "usando os valores como estão (sem x100).")
+        log.warning("[Ações em Monitoramento] formato das células de %s não lido (%s); "
+                    "usando os valores como estão (sem x100).", RA_COL_AVANCO, exc)
         return numeros
 
 
@@ -3521,7 +3522,7 @@ def _montar_recortes(caminho_base, dados, filtros, sufixo=None):
             bloco_total += _html_conclusao_andamento(
                 _ra_conclusao_andamento(base_qd.iloc[dv["ids"]], com_ix=True), pos_qd)
         except Exception as exc:
-            print(f"[MONITORAMENTO] previsão de conclusão fora do HTML: {exc}")
+            log.warning("[MONITORAMENTO] previsão de conclusão fora do HTML: %s", exc)
         if dv.get("top30"):
             corpo = f'{corpo_filtros}{bloco_total}{bloco_quadros}{secoes_top30}'
         else:

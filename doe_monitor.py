@@ -431,7 +431,7 @@ def _doe_materia(id_materia):
         dados, tipo = _doe_baixar(f"{DOE_SITE}/apifront/portal/edicoes/"
                                   f"publicacoes_ver_conteudo/{id_materia}")
     except Exception as exc:
-        print(f"  [aviso] matéria {id_materia}: {exc}")
+        log.warning("[DOE] matéria %s não lida: %s", id_materia, exc)
         return []
     if "pdf" in tipo.lower() or dados[:5] == b"%PDF-":
         return _doe_pdf_para_md(dados)
