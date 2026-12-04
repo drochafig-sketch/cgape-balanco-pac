@@ -238,8 +238,15 @@ except Exception:
     # arquivo nem existir ainda — esse erro específico só vai aparecer de
     # verdade mais abaixo, onde já existe tratamento amigável pra isso),
     # cai de volta pro comportamento antigo.
-    ultima_atualizacao = datetime.fromtimestamp(
-        os.path.getmtime(arquivo_excel))
+    try:
+        ultima_atualizacao = datetime.fromtimestamp(
+            os.path.getmtime(arquivo_excel))
+    except OSError:
+        # Planilha ausente/inacessível (revisão de 04/12/2026): antes o erro
+        # estourava AQUI, sem tratamento, e o .exe fechava sem dizer nada. O
+        # horário é provisório: a leitura logo abaixo mostra o aviso
+        # "Planilha não encontrada" e encerra.
+        ultima_atualizacao = relogio.agora_bahia()
 ultima_atualizacao_txt = ultima_atualizacao.strftime(
     "Fonte: CASA CIVIL / CGAPE - Planilha Panorama - Atualizado em: %d/%m/%Y às %Hhs%Mmin"
 )
