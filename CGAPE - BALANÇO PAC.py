@@ -10680,6 +10680,27 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
     return pagina
 
 
+# "Sticky nav" dos dashes (pedido do usuário em 07/12/2026): cada dash rola só
+# a área de baixo do cabeçalho; ao rolar, o dash ganha .topo-compacto e o
+# cabeçalho encolhe (CSS junto de .dash-filtros-rapidos-linha). O botão
+# flutuante de filtros e a barra de seções do PAC acompanham a nova altura
+# (posicionarFabFiltros) durante a transição. Injetado no fim da página,
+# depois de iv.JS_TOPO_COMPACTO, quando os três dashes já existem.
+JS_TOPO_COMPACTO_DASH = r"""
+(function () {
+  [["preview-overlay", "#preview-corpo"], ["ra-overlay", ".ra-corpo"], ["prz-overlay", "#przCorpo"]]
+    .forEach(function (par) {
+      var dash = document.getElementById(par[0]);
+      var corpo = dash && dash.querySelector(par[1]);
+      if (!corpo) return;
+      window.topoCompacto(corpo, dash, {
+        aoMudar: function () { if (window.posicionarFabFiltros) window.posicionarFabFiltros(); }
+      });
+    });
+})();
+"""
+
+
 def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, abrir_doe=False):
     # Monta a string HTML/CSS/JS completa do painel de filtros — só isso,
     # sem abrir janela nenhuma. Usada tanto pelo modo desktop
@@ -12825,6 +12846,58 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     flex: 1;
     min-width: 0;
     border-bottom: none;
+  }
+
+  /* ===== "Sticky nav" dos dashes (pedido do usuário em 07/12/2026) =====
+     O cabeçalho já fica preso (a rolagem é só da área de baixo); ao rolar,
+     ele ENCOLHE: some a linha do título/data de atualização, o espaçamento
+     diminui e aparece uma sombra separando-o do conteúdo. Volta ao normal
+     no início da rolagem. Vale para PAC (#preview-overlay), MONITORAMENTO
+     (#ra-overlay) e PRAZOS (#prz-overlay) — a classe .topo-compacto é ligada
+     por window.topoCompacto (identidade_visual.JS_TOPO_COMPACTO), registrada
+     no fim do painel (JS_TOPO_COMPACTO_DASH). */
+  #preview-modal .modal-titulo, #ra-overlay .ra-cabecalho, #prz-overlay .ra-cabecalho {
+    position: relative;
+    z-index: 3;
+    transition: padding .25s ease, row-gap .25s ease, box-shadow .25s ease;
+  }
+  #preview-modal .modal-titulo-textos, #ra-overlay .ra-cabecalho h2, #prz-overlay .ra-cabecalho h2 {
+    max-height: 48px;
+    overflow: hidden;
+    transition: max-height .25s ease, opacity .18s ease;
+  }
+  .dash-filtros-rapidos-linha { position: relative; z-index: 3; transition: box-shadow .25s ease; }
+  #preview-overlay.topo-compacto .modal-titulo,
+  #ra-overlay.topo-compacto .ra-cabecalho,
+  #prz-overlay.topo-compacto .ra-cabecalho {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    row-gap: 0;
+  }
+  #preview-overlay.topo-compacto .modal-titulo-textos,
+  #ra-overlay.topo-compacto .ra-cabecalho h2,
+  #prz-overlay.topo-compacto .ra-cabecalho h2 {
+    max-height: 0;
+    opacity: 0;
+  }
+  #preview-overlay.topo-compacto .dash-filtros-rapidos-linha,
+  #ra-overlay.topo-compacto .ra-cabecalho,
+  #prz-overlay.topo-compacto .ra-cabecalho {
+    box-shadow: 0 8px 18px -8px rgba(11, 31, 63, .35);
+  }
+  html[data-tema="escuro"] #preview-overlay.topo-compacto .dash-filtros-rapidos-linha,
+  html[data-tema="escuro"] #ra-overlay.topo-compacto .ra-cabecalho,
+  html[data-tema="escuro"] #prz-overlay.topo-compacto .ra-cabecalho {
+    box-shadow: 0 10px 22px -8px rgba(0, 0, 0, .7);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #preview-modal .modal-titulo, #preview-modal .modal-titulo-textos, .dash-filtros-rapidos-linha,
+    #ra-overlay .ra-cabecalho, #ra-overlay .ra-cabecalho h2,
+    #prz-overlay .ra-cabecalho, #prz-overlay .ra-cabecalho h2 { transition: none; }
+  }
+  @media print {
+    #preview-modal .modal-titulo-textos { max-height: none !important; opacity: 1 !important; }
+    .dash-filtros-rapidos-linha { box-shadow: none !important; }
   }
 
   /* --- Campos de busca dentro da janela da lupa ---
@@ -19984,6 +20057,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
             except Exception:
                 import traceback
                 traceback.print_exc()
+        # "Sticky nav" (07/12/2026): por último, quando os três dashes já
+        # existem na página — ver JS_TOPO_COMPACTO_DASH.
+        injetar += "\n<script>" + iv.JS_TOPO_COMPACTO + JS_TOPO_COMPACTO_DASH + "</script>"
         html_paginal = html_paginal.replace("</body>", injetar + "\n</body>", 1)
     except Exception:
         import traceback

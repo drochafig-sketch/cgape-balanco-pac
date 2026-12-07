@@ -22,6 +22,7 @@ import json
 import re
 import unicodedata
 
+import identidade_visual as iv
 import relogio
 
 ALERTAS = ["Vencido", "Crítico", "Atenção", "OK", "Sem data", "Concluído"]
@@ -253,6 +254,19 @@ header { background:#0B1F3F; color:#fff; border-bottom:5px solid #C62828;
 header .gov { font-size:11px; letter-spacing:1.5px; color:#4FA3E0; font-weight:700; }
 header h1 { margin:4px 0 2px; font-size:26px; letter-spacing:.5px; line-height:1.15; }
 header .sub { color:#C9D6EA; font-size:13px; }
+/* "Sticky nav" (pedido do usuário em 07/12/2026): o cabeçalho fica preso no
+   topo e encolhe ao rolar (html.topo-compacto, ligado por
+   identidade_visual.JS_TOPO_COMPACTO_PAGINA, que também mantém --topo-h com
+   a altura dele — a barra de busca/filtro fica presa logo abaixo). */
+html { overflow-anchor:none; }
+header { position:sticky; top:0; z-index:7; transition:padding .25s ease, box-shadow .25s ease; }
+header h1 { transition:font-size .25s ease, margin .25s ease; }
+header .gov, header .sub { max-height:40px; overflow:hidden; transition:max-height .25s ease, opacity .18s ease; }
+html.topo-compacto header { padding-top:8px; padding-bottom:8px; box-shadow:0 8px 18px -8px rgba(11,31,63,.55); }
+html.topo-compacto header h1 { font-size:18px; margin:0; }
+html.topo-compacto header .gov, html.topo-compacto header .sub { max-height:0; opacity:0; }
+html.topo-compacto .cab { align-items:center; }
+@media (prefers-reduced-motion:reduce) { header, header * { transition:none !important; } }
 #tema { flex:none; font:inherit; font-size:12px; font-weight:700; color:#fff; background:rgba(255,255,255,.1);
   border:1px solid rgba(255,255,255,.3); border-radius:999px; padding:7px 14px; cursor:pointer; min-height:36px; }
 
@@ -301,7 +315,7 @@ td.z { color:var(--txt3); font-weight:400; } td.tot { color:var(--txt); } td.r {
   border-color:color-mix(in srgb, var(--c) 50%, transparent); }
 
 /* barra de busca e filtro (fica presa no topo ao rolar) */
-.ferramentas { position:sticky; top:0; z-index:5; margin:26px -6px 6px; padding:10px 6px; background:var(--barra);
+.ferramentas { position:sticky; top:var(--topo-h, 0px); z-index:5; margin:26px -6px 6px; padding:10px 6px; background:var(--barra);
   -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .ferramentas h2 { margin:0 auto 0 0; font-size:15px; letter-spacing:.5px; color:var(--txt2); }
 #busca { font:inherit; font-size:16px; padding:9px 14px; border-radius:10px; border:1px solid var(--borda); background:var(--card);
@@ -314,7 +328,7 @@ td.z { color:var(--txt3); font-weight:400; } td.tot { color:var(--txt); } td.r {
 #contador:empty { display:none; }
 
 /* ações */
-.grupo { margin-top:18px; scroll-margin-top:120px; }
+.grupo { margin-top:18px; scroll-margin-top:calc(var(--topo-h, 0px) + 120px); }
 .grupo h2 { font-size:16px; margin:0 0 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .grupo h2 .chip { font-size:13px; }
 .grupo h2 small { font-weight:400; color:var(--txt2); font-size:13px; }
@@ -369,6 +383,7 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   header .sub { font-size:12px; }
   .cab { align-items:flex-start; flex-wrap:wrap; }
   .cab-bot { width:100%; justify-content:flex-start; }
+  html.topo-compacto .cab-bot { display:none; }   /* sticky nav: no celular, compacto = só o título */
   main { padding-top:14px; }
   .kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:18px; }
   .kpi { padding:9px 10px; border-left-width:4px; }
@@ -412,6 +427,10 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
 @media print {
   html { zoom:1 !important; } body { background:#fff; } #tema, #topo, .fonte, .filtros, #busca, .whats { display:none !important; }
   .ferramentas { position:static; background:none; }
+  header { position:static !important; box-shadow:none !important; }
+  header .gov, header .sub { max-height:none !important; opacity:1 !important; }
+  html.topo-compacto header { padding-top:20px; padding-bottom:16px; }
+  html.topo-compacto header h1 { font-size:26px; margin:4px 0 2px; }
   .acao, .kpi, .tabela, .org-c { box-shadow:none; border:1px solid #D8DCE3; }
   .lista { display:block; } .acao { margin-bottom:8px; }
 }
@@ -661,6 +680,7 @@ def _html(linhas, res, info):
 <button type="button" id="topo" aria-label="Voltar ao topo">↑</button>
 <script>window.PRZ_CFG = {cfg};</script>
 <script>{_JS_HTML}</script>
+<script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>'''.encode("utf-8")
 
 

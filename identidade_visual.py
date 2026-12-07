@@ -176,3 +176,73 @@ CSS_TOKENS = f"""
   .ivp-tabela td {{ padding:6px 14px; border-bottom:1px solid var(--ivp-cinza-borda); font-size:14px; }}
   .ivp-tabela tr:nth-child(even) td {{ background:var(--ivp-cinza-claro); }}
 """
+
+# ---------------------------------------------------------------------------
+# "Sticky nav" (pedido do usuário em 07/12/2026): o cabeçalho fica preso no
+# topo e ENCOLHE quando a página rola (some a linha de título/subtítulo,
+# ganha sombra) e volta ao tamanho normal ao voltar para o início — no dash
+# (PAC, MONITORAMENTO e PRAZOS) e nos HTML gerados (apresentação PAC/
+# MONITORAMENTO, 30 maiores municípios, relatório do Controle de Prazos).
+#
+# window.topoCompacto(rolador, marcador, opcoes): liga a classe
+# "topo-compacto" (ou opcoes.classe) em `marcador` quando `rolador` (um
+# elemento com rolagem própria, ou window) passa de opcoes.liga px e só a
+# desliga abaixo de opcoes.desliga px — a folga entre os dois evita o
+# pisca-pisca, já que o próprio encolhimento muda a altura da página. Só
+# encolhe se houver rolagem suficiente (opcoes.minimo). opcoes.aoMudar(c) é
+# chamado a cada quadro durante a transição (~0,4 s), para quem precisa
+# reposicionar algo preso à altura do cabeçalho. Cada página põe o CSS do
+# estado compacto (o que some/encolhe) — aqui fica só o comportamento.
+# ---------------------------------------------------------------------------
+JS_TOPO_COMPACTO = r"""
+window.topoCompacto = window.topoCompacto || function (rolador, marcador, opcoes) {
+  if (!rolador || !marcador) return null;
+  opcoes = opcoes || {};
+  var LIGA = opcoes.liga || 64, DESLIGA = opcoes.desliga || 12, MINIMO = opcoes.minimo || 160;
+  var classe = opcoes.classe || "topo-compacto";
+  var ehJanela = rolador === window;
+  var compacto = marcador.classList.contains(classe), agendado = false;
+  function elRolagem() { return ehJanela ? (document.scrollingElement || document.documentElement) : rolador; }
+  function acompanhar() {
+    if (!opcoes.aoMudar) return;
+    var fim = Date.now() + 420;
+    (function passo() { opcoes.aoMudar(compacto); if (Date.now() < fim) requestAnimationFrame(passo); })();
+  }
+  function aplicar() {
+    agendado = false;
+    var el = elRolagem(), y = el.scrollTop;
+    var novo = compacto ? y > DESLIGA : (y > LIGA && el.scrollHeight - el.clientHeight > MINIMO);
+    if (novo === compacto) return;
+    compacto = novo;
+    marcador.classList.toggle(classe, novo);
+    acompanhar();
+  }
+  (ehJanela ? window : rolador).addEventListener("scroll", function () {
+    if (!agendado) { agendado = true; requestAnimationFrame(aplicar); }
+  }, {passive: true});
+  aplicar();
+  return { atualizar: aplicar };
+};
+"""
+
+# Versão para páginas HTML avulsas que rolam a janela inteira e têm um
+# <header> no topo (30 maiores municípios, Ações em Monitoramento, relatório
+# do Controle de Prazos): liga html.topo-compacto e mantém a variável CSS
+# --topo-h com a altura atual do cabeçalho (para quem precisa ficar preso
+# logo abaixo dele, ex.: a barra de busca do relatório de prazos). Também
+# reposiciona o botão de filtros (posicionarBotaoFiltros), se a página tiver.
+JS_TOPO_COMPACTO_PAGINA = JS_TOPO_COMPACTO + r"""
+(function () {
+  var cab = document.querySelector("header");
+  if (!cab) return;
+  var raiz = document.documentElement;
+  function medir() {
+    raiz.style.setProperty("--topo-h", cab.offsetHeight + "px");
+    if (window.posicionarBotaoFiltros) window.posicionarBotaoFiltros();
+  }
+  medir();
+  window.addEventListener("resize", medir);
+  window.addEventListener("load", medir);
+  window.topoCompacto(window, raiz, { aoMudar: medir });
+})();
+"""

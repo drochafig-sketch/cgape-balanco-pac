@@ -2446,6 +2446,24 @@ header{{background:var(--navy);color:#fff;padding:18px 36px;display:flex;justify
 header h1{{margin:0;font-size:24px;font-weight:900;letter-spacing:.3px}}
 header p{{margin:4px 0 0;color:#C9D6EA;font-size:12px;font-weight:600;letter-spacing:.4px}}
 header .gov{{text-align:right;color:#4FA3E0;font-weight:700;font-size:13px;line-height:1.4}}
+/* "Sticky nav" (pedido do usuário em 07/12/2026): nas páginas avulsas (30
+   maiores municípios, Ações em Monitoramento) o cabeçalho fica preso no topo
+   e encolhe ao rolar (html.topo-compacto, ligado por
+   identidade_visual.JS_TOPO_COMPACTO_PAGINA). Dentro da apresentação este
+   CSS vai escopado e não pega o cabeçalho dos slides (lá é .cabecalho). */
+html{{overflow-anchor:none}}
+header{{position:sticky;top:0;z-index:50;transition:padding .25s ease,box-shadow .25s ease}}
+header h1{{transition:font-size .25s ease}}
+header p{{max-height:32px;overflow:hidden;transition:max-height .25s ease,opacity .18s ease,margin .25s ease}}
+header .gov{{transition:font-size .25s ease}}
+html.topo-compacto header{{padding-top:8px;padding-bottom:8px;box-shadow:0 8px 18px -8px rgba(11,31,63,.55)}}
+html.topo-compacto header h1{{font-size:17px}}
+html.topo-compacto header p{{max-height:0;opacity:0;margin-top:0}}
+html.topo-compacto header .gov{{font-size:11px}}
+@media (prefers-reduced-motion:reduce){{header,header *{{transition:none!important}}}}
+@media print{{header{{position:static!important;box-shadow:none!important;padding:18px 36px!important}}
+  header h1{{font-size:24px!important}} header p{{max-height:none!important;opacity:1!important;margin-top:4px!important}}
+  header .gov{{font-size:13px!important}}}}
 main{{max-width:1500px;margin:0 auto;padding:20px 36px 36px}}
 .filtros{{font-size:13px;color:var(--cinza);margin-bottom:14px}}
 .filtros b{{color:var(--navy)}}
@@ -3623,6 +3641,7 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
 <script>
 {p["js_bruto"]}{JS_SELETOR_RECORTE}
 </script>
+<script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>"""
 
 
@@ -3670,6 +3689,7 @@ def gerar_html_top30(caminho_base, dados):
 <script>
 {pv["js_bruto"]}
 </script>
+<script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>"""
 
 

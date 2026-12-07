@@ -3871,6 +3871,41 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
        Some só na tela; a impressão continua mostrando normalmente — pedido
        do usuário em 08/11/2026. */
     .slide-continua.ativo .rodape { display:none; }
+    /* "Sticky nav" (pedido do usuário em 07/12/2026): nas páginas que rolam
+       por dentro (slide-continua: Panorama da Carteira, Ações em
+       Monitoramento...), o cabeçalho fica PRESO no topo e ENCOLHE ao rolar —
+       some o subtítulo e a "base atualizada", título/logo menores, sombra
+       embaixo — e volta ao normal no início. A classe .topo-compacto é
+       ligada no slide por window.topoCompacto (JS_TOPO_COMPACTO_SLIDES);
+       overflow-anchor:none evita que o navegador "compense" o encolhimento
+       mexendo na rolagem (o que faria o cabeçalho piscar). Impressão: nada
+       muda (o slide volta a position:static e o cabeçalho, ao normal). */
+    .slide-continua.ativo { overflow-anchor:none; }
+    .slide-continua.ativo .cabecalho { position:sticky; top:0; z-index:20;
+      transition:padding .25s ease, box-shadow .25s ease; }
+    .slide-continua .cabecalho .titulo { transition:font-size .25s ease; }
+    .slide-continua .cabecalho .logo-pac { transition:height .25s ease, width .25s ease; }
+    .slide-continua .cabecalho .subtitulo, .slide-continua .cabecalho .base-atualizada {
+      max-height:40px; overflow:hidden; transition:max-height .25s ease, opacity .18s ease, margin .25s ease; }
+    .slide-continua .cabecalho .governo { transition:top .25s ease, font-size .25s ease, line-height .25s ease; }
+    .slide-continua.ativo.topo-compacto .cabecalho { padding-top:8px; padding-bottom:8px;
+      box-shadow:0 10px 20px -10px rgba(11,31,63,.55); }
+    .slide-continua.ativo.topo-compacto .cabecalho .titulo { font-size:20px; }
+    .slide-continua.ativo.topo-compacto .cabecalho .logo-pac { height:28px; width:66px; }
+    .slide-continua.ativo.topo-compacto .cabecalho .subtitulo,
+    .slide-continua.ativo.topo-compacto .cabecalho .base-atualizada { max-height:0; opacity:0; margin-top:0; }
+    .slide-continua.ativo.topo-compacto .cabecalho .governo { top:8px; font-size:12px; line-height:1.4; }
+    @media (prefers-reduced-motion: reduce) {
+      .slide-continua .cabecalho, .slide-continua .cabecalho * { transition:none !important; } }
+    @media print {
+      .slide-continua.ativo .cabecalho { position:relative !important; box-shadow:none !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho { padding:14px 40px 8px !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho .titulo { font-size:30px !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho .logo-pac { height:44px !important; width:104px !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho .subtitulo { max-height:none !important; opacity:1 !important; margin-top:4px !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho .base-atualizada { max-height:none !important; opacity:1 !important; margin-top:3px !important; }
+      .slide-continua.ativo.topo-compacto .cabecalho .governo { top:14px !important; font-size:17px !important; line-height:1.7 !important; }
+    }
     /* Espaçamentos do cabeçalho reduzidos pra caber a linha "Base atualizada
        em" sem aumentar a altura total (o conteúdo dos slides não se mexe) —
        pedido do usuário em 09/11/2026. */
@@ -5586,6 +5621,7 @@ function gerarPdfCompleto() {{
   mostrar(atual);
 }})();
 </script>
+<script>{iv.JS_TOPO_COMPACTO}{JS_TOPO_COMPACTO_SLIDES}</script>
 <script>{getattr(pac, "JS_FICHA_VISUAL", "")}</script>
 <script>{JS_CLAUSULAS}</script>
 <script>{JS_PAINEL_FILTROS}</script>
@@ -5595,6 +5631,22 @@ function gerarPdfCompleto() {{
 {js_monitoramento}
 </body>
 </html>''')
+
+
+# "Sticky nav" (pedido do usuário em 07/12/2026): cada página que rola por
+# dentro (slide-continua) liga .topo-compacto em si mesma ao rolar — CSS junto
+# de ".slide-continua.ativo .rodape". O botão de filtros (.btn-filtros, preso
+# logo abaixo do cabeçalho) acompanha a nova altura durante a transição.
+JS_TOPO_COMPACTO_SLIDES = r"""
+(function () {
+  if (!window.topoCompacto) return;
+  document.querySelectorAll('.slide-continua').forEach(function (slide) {
+    window.topoCompacto(slide, slide, {
+      aoMudar: function () { if (window.posicionarBotaoFiltros) window.posicionarBotaoFiltros(); }
+    });
+  });
+})();
+"""
 
 
 # Seletor de gestão (pedido do usuário em 13/11/2026): fixo embaixo, no
