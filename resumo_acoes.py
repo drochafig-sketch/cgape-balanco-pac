@@ -1568,6 +1568,9 @@ def _dados_cards_acoes(parte):
 # dos valores de _ficha_mon_valores.
 RA_FICHA_ESQUEMA = {
     "rotulo_item": "Código",
+    # pino de localização sempre ao lado do município (09/12/2026): sem o
+    # Link de Localização da obra, abre o município no mapa (FichaVisual)
+    "uf_mapa": "Bahia",
     "destaques": [["Conclusão prevista (entrega)", "entrega", ""],
                   ["Status", "status", "fv-destaque-menor"],
                   ["Valor do orçamento", "orcamento_curto", ""],
@@ -1578,6 +1581,9 @@ RA_FICHA_ESQUEMA = {
                ["entrega", "Entrega da Obra"],
                ["equipamentos", "Instalação de Equipamentos"], ["funcionalidade", "Funcionalidade"]],
     "secoes": [
+        # Observações logo abaixo da linha do tempo dos prazos (09/12/2026);
+        # campo extra da CONDER (04/12/2026)
+        {"titulo": "Observações", "opcional": True, "campos": [["observacoes", "Observações"]]},
         {"titulo": "Execução", "campos": [
             ["item", "Código"], ["eixo", "Eixo"], ["objeto_tipo", "Objeto"], ["escopo", "Escopo"],
             ["territorio", "Território de Identidade"], ["municipio", "Município"],
@@ -1595,9 +1601,8 @@ RA_FICHA_ESQUEMA = {
             ["status", "Status"], ["avanco_ideal", "Avanço Ideal"],
             ["faixa_atraso", "Faixa de Atraso (De Avanço)"], ["dias_atraso", "Dias em Atraso (De Marco)"],
             ["atualizacao", "Última Atualização"]]},
-        # campos extras da CONDER (04/12/2026): observações e links (o
-        # desenho da ficha transforma endereço http(s) em link clicável)
-        {"titulo": "Observações", "opcional": True, "campos": [["observacoes", "Observações"]]},
+        # campos extras da CONDER (04/12/2026): links (o desenho da ficha
+        # transforma endereço http(s) em link clicável)
         {"titulo": "Links", "opcional": True, "campos": [
             ["link_camera", "Câmera"], ["link_localizacao", "Localização"],
             ["link_monitora", "Monitora Bahia"], ["link_polo", "POLO"]]},

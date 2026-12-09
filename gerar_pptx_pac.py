@@ -5965,9 +5965,12 @@ JS_CLAUSULAS = r"""
     // PRAZOS (linha do tempo) logo abaixo do cabeçalho com o velocímetro do
     // avanço — pedido do usuário em 22/11/2026
     var secoesFicha = DADOS_CL.secoes;
+    // ACOMPANHAMENTO logo abaixo de PRAZOS (pedido do usuário em 09/12/2026)
     if (FV) {
-      var ehPrazos = function (s) { return s.campos.some(function (c) { return c[0] === 'aviso_licitacao'; }); };
-      secoesFicha = secoesFicha.filter(ehPrazos).concat(secoesFicha.filter(function (s) { return !ehPrazos(s); }));
+      var temChave = function (k) { return function (s) { return s.campos.some(function (c) { return c[0] === k; }); }; };
+      var ehPrazos = temChave('aviso_licitacao'), ehAcomp = temChave('providencias');
+      secoesFicha = secoesFicha.filter(ehPrazos).concat(secoesFicha.filter(ehAcomp),
+        secoesFicha.filter(function (s) { return !ehPrazos(s) && !ehAcomp(s); }));
     }
     secoesFicha.forEach(function (s) {
       var chaves = s.campos.map(function (c) { return c[0]; });
@@ -5983,7 +5986,10 @@ JS_CLAUSULAS = r"""
           + FV.links(f, s.campos, DADOS_CL.qr || {}, alertas) + '</div>';
         return;
       }
-      if (FV) s = { titulo: s.titulo, largo: s.largo, campos: s.campos.filter(function (c) { return c[0] !== 'avanco'; }) };
+      // Avanço, Fase e Status já estão no cabeçalho (card) — fora da
+      // SITUAÇÃO (Fase/Status: pedido do usuário em 09/12/2026)
+      if (FV) s = { titulo: s.titulo, largo: s.largo, campos: s.campos.filter(function (c) {
+        return ['avanco', 'fase', 'status'].indexOf(c[0]) === -1; }) };
       html += '<div class="cl-ficha-secao"><div class="cl-ficha-secao-titulo">' + esc(s.titulo) + '</div>'
         + '<div class="cl-ficha-campos' + (s.largo ? ' largo' : '') + '">';
       s.campos.forEach(function (c) {

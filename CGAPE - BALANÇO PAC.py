@@ -1733,8 +1733,11 @@ JS_FICHA_VISUAL = r"""
   // Cabeçalho no desenho do card das ações. destaques (opcional, ficha do
   // Monitoramento): [[rótulo, texto, classe]] no lugar dos 4 do PAC.
   function cabecalho(f, destaquesExtra) {
-    var lk = link(f.link_localizacao);
-    var pino = lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener" class="fv-icone-local" title="Ver localização">' + PINO + '</a>' : '';
+    var lk = link(f.link_localizacao), tituloPino = "Ver localização";
+    // sem o link da obra, o pino abre o município no mapa (_mapa_municipio,
+    // ficha do Monitoramento — pedido do usuário em 09/12/2026)
+    if (!lk && f._mapa_municipio) { lk = f._mapa_municipio; tituloPino = "Ver o município no mapa"; }
+    var pino = lk ? '<a href="' + esc(lk) + '" target="_blank" rel="noopener" class="fv-icone-local" title="' + tituloPino + '">' + PINO + '</a>' : '';
     var temFase = !!String(f.prazo_fase || "").trim();
     var conclusao = temFase ? f.prazo_fase : f.prazo_atual;
     var dc = data(conclusao);
@@ -1777,6 +1780,9 @@ JS_FICHA_VISUAL = r"""
     var g = {};
     Object.keys(f || {}).forEach(function (k) { g[k] = f[k]; });
     g._rotulo_item = esq.rotulo_item || g._rotulo_item;
+    if (esq.uf_mapa && g.municipio && !link(g.link_localizacao))
+      g._mapa_municipio = "https://www.google.com/maps/search/?api=1&query="
+        + encodeURIComponent(g.municipio + ", " + esq.uf_mapa);
     var html = cabecalho(g, (esq.destaques || []).map(function (d) { return [d[0], g[d[1]], d[2]]; }));
     if (esq.marcos) html += secao(esq.titulo_marcos || "Prazos", linhaDoTempo(g, [], esq.marcos), resumoTempo(g, esq.marcos));
     (esq.secoes || []).forEach(function (s) {
@@ -12164,6 +12170,16 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   .ficha-secao-grid.ficha-grid-largo {
     grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   }
+  /* ACOMPANHAMENTO: Providências (Datas) com o dobro da largura (09/12/2026);
+     em tela estreita ocupa a linha inteira */
+  .ficha-secao-grid.ficha-grid-acomp {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: row dense;
+  }
+  @media (max-width: 1100px) {
+    .ficha-secao-grid.ficha-grid-acomp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .ficha-secao-grid.ficha-grid-acomp > :nth-child(2) { grid-column: 1 / -1; }
+  }
   .ficha-campo-rotulo {
     font-size: 10.5px;
     color: var(--cor-texto-terciario);
@@ -18486,9 +18502,12 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     // PRAZOS (linha do tempo) logo abaixo do cabeçalho com o velocímetro do
     // avanço — pedido do usuário em 22/11/2026
     var secoesFicha = definicaoSecoesFicha();
+    // ACOMPANHAMENTO logo abaixo de PRAZOS (pedido do usuário em 09/12/2026)
     if (FV) {
-      var ehPrazos = function (s) { return s.campos.some(function (c) { return c.chave === "aviso_licitacao"; }); };
-      secoesFicha = secoesFicha.filter(ehPrazos).concat(secoesFicha.filter(function (s) { return !ehPrazos(s); }));
+      var temChave = function (k) { return function (s) { return s.campos.some(function (c) { return c.chave === k; }); }; };
+      var ehPrazos = temChave("aviso_licitacao"), ehAcomp = temChave("providencias");
+      secoesFicha = secoesFicha.filter(ehPrazos).concat(secoesFicha.filter(ehAcomp),
+        secoesFicha.filter(function (s) { return !ehPrazos(s) && !ehAcomp(s); }));
     }
     secoesFicha.forEach(function (secao) {
       var chaves = secao.campos.map(function (c) { return c.chave; });
@@ -18507,8 +18526,12 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         corpo.appendChild(secaoEl);
         return;
       }
-      var gridClasse = "ficha-secao-grid" + (secao.largo ? " ficha-grid-largo" : "");
-      var camposHtml = secao.campos.filter(function (c) { return !(FV && c.chave === "avanco"); }).map(function (c) {
+      var gridClasse = "ficha-secao-grid" + (secao.largo ? " ficha-grid-largo" : "")
+        + (chaves.indexOf("providencias") !== -1 ? " ficha-grid-acomp" : "");
+      // Avanço, Fase e Status já estão no cabeçalho (card) — fora da
+      // SITUAÇÃO (Fase/Status: pedido do usuário em 09/12/2026)
+      var noCabecalho = ["avanco", "fase", "status"];
+      var camposHtml = secao.campos.filter(function (c) { return !(FV && noCabecalho.indexOf(c.chave) !== -1); }).map(function (c) {
         var classeAlerta = camposAlerta.indexOf(c.chave) !== -1 ? " ficha-campo-alerta" : "";
         return (
           '<div>' +
