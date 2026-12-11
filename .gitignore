@@ -37,3 +37,7 @@ _CONFLITO_SINCRONIZACAO.txt
 
 # Trava do vigia (qual maquina esta trabalhando agora) -- 02/12/2026
 _vigia_ativo.trava
+
+# Paineis HTML de documentacao regenerados automaticamente por gerar_paineis_documentacao.py
+INFOGRAFICO_ARQUITETURA_CGAPE.html
+ANALISE_COMPARATIVA_PAC_X_MONITORAMENTO.html

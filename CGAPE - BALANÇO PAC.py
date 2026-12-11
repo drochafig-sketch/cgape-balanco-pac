@@ -10110,10 +10110,14 @@ def _api_trocar_senha(usuario=None, atual=None, nova=None, confirmacao=None):
 
 def _api_acesso_livre():
     _gravar_sessao(acesso.sessao_livre())
+    acesso.registrar_evento("acesso_livre", usuario="", detalhe="Entrada pelo botão Acesso Livre")
     return {"ok": True, "nome": "Acesso livre"}
 
 
 def _api_sair():
+    atual = _sessao_atual()
+    if atual.get("usuario"):
+        acesso.registrar_evento("logout", usuario=atual["usuario"], detalhe=f"Sessão encerrada ({atual.get('nome') or ''})")
     _gravar_sessao(None)
     return {"ok": True}
 
@@ -10450,7 +10454,7 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
 </html>"""
 
 
-def montar_html_home():
+def montar_html_home(abrir_admin=False):
     # Tela inicial do app (desktop e web) — pedido do usuário em 14/11/2026
     # ("Prompt — Identidade visual única + tela HOME"): primeira coisa que
     # aparece, com dois cartões grandes pra escolher entre o painel PAC
@@ -10464,6 +10468,9 @@ def montar_html_home():
     prazos_liberado = "PRZ" in sessao["secoes"]
     # Diário Oficial (DOE, doe_monitor.py) — 26/11/2026, só com login
     doe_liberado = "DOE" in sessao["secoes"]
+    # Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026:
+    # botão exclusivo no canto superior direito da HOME, só perfil "admin".
+    admin_liberado = acesso.eh_admin(sessao)
     atualizacao_doe = "Publicações de todas as secretarias"
     if doe_liberado:
         try:
@@ -10538,9 +10545,14 @@ body {{ display:flex; flex-direction:column; }}
 .home-sessao button {{ font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; border-radius:8px; padding:6px 14px;
   background:transparent; color:{iv.hex_css(iv.NAVY)}; border:1px solid {iv.hex_css(iv.CINZA_BORDA)}; }}
 .home-sessao button:hover {{ border-color:{iv.hex_css(iv.AZUL)}; color:{iv.hex_css(iv.AZUL)}; }}
+.home-sessao button.home-btn-admin {{ display:inline-flex; align-items:center; gap:6px; background:{iv.hex_css(iv.AZUL)};
+  color:#fff; border-color:{iv.hex_css(iv.AZUL)}; box-shadow:0 2px 8px rgba(11,92,173,.25); }}
+.home-sessao button.home-btn-admin:hover {{ background:#094A8C; border-color:#094A8C; color:#fff; }}
 html[data-tema="escuro"] .home-sessao {{ color:#AEBBCD; }}
 html[data-tema="escuro"] .home-sessao button {{ color:#EAF0F7; border-color:#1C304D; }}
 html[data-tema="escuro"] .home-sessao button:hover {{ border-color:#7DBBF3; color:#7DBBF3; }}
+html[data-tema="escuro"] .home-sessao button.home-btn-admin {{ background:#1B5FAA; border-color:#3B8EEA; color:#fff; }}
+html[data-tema="escuro"] .home-sessao button.home-btn-admin:hover {{ background:#2371C6; border-color:#7DBBF3; color:#fff; }}
 .home-cartao-prazos:hover, .home-cartao-prazos:focus-visible {{ border-color:{iv.hex_css(iv.VERMELHO)}; }}
 .home-cartao-doe .home-cartao-icone {{ color:{iv.hex_css(iv.NAVY)}; }}
 html[data-tema="escuro"] .home-cartao-doe .home-cartao-icone {{ color:#C9D6EA; }}
@@ -10573,7 +10585,7 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
   <div class="ivp-subtitulo">COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</div>
   <img class="ivp-governo-logo" src="{logo_governo}" alt="Governo do Estado da Bahia">
 </div>
-<div class="home-sessao"><span>{nome_sessao}</span><button type="button" id="home-sair">{rotulo_sair}</button></div>
+<div class="home-sessao"><span>{nome_sessao}</span>{'<button type="button" class="home-btn-admin" id="home-admin" title="Painel de Gestão do Administrador"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>Painel do Administrador</button>' if admin_liberado else ''}<button type="button" id="home-sair">{rotulo_sair}</button></div>
 <div class="home-corpo">
   <div class="home-cartoes">
     <button type="button" class="home-cartao" id="home-pac" aria-label="Abrir Balanço PAC - Bahia">
@@ -10637,6 +10649,13 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
     if (window.doeAbrir) {{ window.doeAbrir(); return; }}
     irPara("doe");
   }});
+  var btnHomeAdmin = document.getElementById("home-admin");
+  if (btnHomeAdmin) {{
+    btnHomeAdmin.addEventListener("click", function () {{
+      if (window.admAbrir) {{ window.admAbrir(); return; }}
+      irPara("admin");
+    }});
+  }}
   document.getElementById("home-sair").addEventListener("click", async function () {{
     if (pacApiDesktopDisponivel()) {{ await window.pywebview.api.sair(); await window.pywebview.api.ir_para_home(); return; }}
     await fetch("/api/sair", {{method:"POST", headers:{{"Content-Type":"application/json"}}, body:"[]"}});
@@ -10680,6 +10699,15 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
                 "</style>\n" + _modulo_doe().HTML_JANELA
             )
             pagina = pagina.replace("</body>", injetar + "\n</body>", 1)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+    if admin_liberado:
+        try:
+            injetar_adm = _modulo_admin().HTML_JANELA
+            if abrir_admin:
+                injetar_adm += "\n<script>window.addEventListener('DOMContentLoaded', function(){ if (window.admAbrir) window.admAbrir(); });</script>"
+            pagina = pagina.replace("</body>", injetar_adm + "\n</body>", 1)
         except Exception:
             import traceback
             traceback.print_exc()
@@ -20597,6 +20625,81 @@ def _api_prazos_relatorio(formato=None, ids=None, recorte=None):
         return {"ok": False, "mensagem": f"Erro ao gerar o relatório: {erro}"}
 
 
+# Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026:
+# todas as funções conferem acesso.eh_admin(_sessao_atual()) no servidor.
+def _modulo_admin():
+    import painel_admin
+    return painel_admin
+
+
+def _api_admin_dados():
+    return _modulo_admin().api_dados(_sessao_atual(), PASTA_BASE)
+
+
+def _api_admin_criar_usuario(payload=None):
+    return _modulo_admin().api_criar_usuario(_sessao_atual(), payload)
+
+
+def _api_admin_alterar_usuario(payload=None):
+    return _modulo_admin().api_alterar_usuario(_sessao_atual(), payload)
+
+
+def _api_admin_redefinir_senha(payload=None):
+    return _modulo_admin().api_redefinir_senha(_sessao_atual(), payload)
+
+
+def _api_admin_desbloquear(usuario=None):
+    return _modulo_admin().api_desbloquear(_sessao_atual(), usuario)
+
+
+def _api_admin_excluir_usuario(usuario=None):
+    return _modulo_admin().api_excluir_usuario(_sessao_atual(), usuario)
+
+
+def _api_admin_salvar_politicas(payload=None):
+    return _modulo_admin().api_salvar_politicas(_sessao_atual(), payload)
+
+
+def _api_admin_relatorio_html():
+    try:
+        conteudo, nome = _modulo_admin().gerar_relatorio_html_bytes(_sessao_atual(), PASTA_BASE)
+        if MODO_WEB:
+            return {"ok": True, "nome_arquivo": nome, "conteudo": conteudo}
+        pasta = os.path.join(os.path.expanduser("~"), "Downloads")
+        os.makedirs(pasta, exist_ok=True)
+        destino = os.path.join(pasta, nome)
+        with open(destino, "wb") as f:
+            f.write(conteudo)
+        if os.name == "nt":
+            try:
+                os.startfile(destino)
+            except Exception:
+                pass
+        return {"ok": True, "mensagem": "Relatório salvo em Downloads: " + nome}
+    except Exception as erro:
+        return {"ok": False, "mensagem": f"Não foi possível gerar o relatório: {erro}"}
+
+
+def _api_admin_relatorio_xlsx():
+    try:
+        conteudo, nome = _modulo_admin().gerar_relatorio_xlsx_bytes(_sessao_atual(), PASTA_BASE)
+        if MODO_WEB:
+            return {"ok": True, "nome_arquivo": nome, "conteudo": conteudo}
+        pasta = os.path.join(os.path.expanduser("~"), "Downloads")
+        os.makedirs(pasta, exist_ok=True)
+        destino = os.path.join(pasta, nome)
+        with open(destino, "wb") as f:
+            f.write(conteudo)
+        if os.name == "nt":
+            try:
+                os.startfile(destino)
+            except Exception:
+                pass
+        return {"ok": True, "mensagem": "Planilha salva em Downloads: " + nome}
+    except Exception as erro:
+        return {"ok": False, "mensagem": f"Não foi possível exportar: {erro}"}
+
+
 def _api_resumo_acoes(filtros=None):
     return _modulo_resumo_acoes().api_dados(filtros)
 
@@ -21346,6 +21449,41 @@ def abrir_interface_filtros(df_base):
         def prisional_abrir(self):
             return _api_prisional_abrir()
 
+        # Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026
+        def ir_para_admin(self):
+            if not acesso.eh_admin(_sessao_atual()):
+                _carregar_tela(*_tela_inicial())
+                return {"ok": True}
+            _carregar_tela("admin", montar_html_home(abrir_admin=True))
+            return {"ok": True}
+
+        def admin_dados(self):
+            return _api_admin_dados()
+
+        def admin_criar_usuario(self, payload=None):
+            return _api_admin_criar_usuario(payload)
+
+        def admin_alterar_usuario(self, payload=None):
+            return _api_admin_alterar_usuario(payload)
+
+        def admin_redefinir_senha(self, payload=None):
+            return _api_admin_redefinir_senha(payload)
+
+        def admin_desbloquear(self, usuario=None):
+            return _api_admin_desbloquear(usuario)
+
+        def admin_excluir_usuario(self, usuario=None):
+            return _api_admin_excluir_usuario(usuario)
+
+        def admin_salvar_politicas(self, payload=None):
+            return _api_admin_salvar_politicas(payload)
+
+        def admin_relatorio_html(self):
+            return _api_admin_relatorio_html()
+
+        def admin_relatorio_xlsx(self):
+            return _api_admin_relatorio_xlsx()
+
     # Envolve TODOS os métodos de APIFiltros em _api_pendente (ver
     # definição acima, perto de _carregar_tela) — pedido do usuário em
     # 15/11/2026: fecha de vez essa classe de erro (não só pra
@@ -21372,6 +21510,17 @@ def abrir_interface_filtros(df_base):
     # de dados" a sessão volta sozinha (_restaurar_sessao_relancamento).
     _restaurar_sessao_relancamento()
     arquivo_home = _carregar_tela(*_tela_inicial())
+
+    # Atualiza em segundo plano o Infográfico de Arquitetura e a Análise
+    # Comparativa caso alguma planilha ou módulo tenha mudado (11/12/2026).
+    def _atualizar_docs_fundo():
+        try:
+            import gerar_paineis_documentacao
+            gerar_paineis_documentacao.atualizar_se_necessario(PASTA_BASE)
+        except Exception as exc:
+            log.warning("Atualização em fundo da documentação HTML ignorada: %s", exc)
+
+    threading.Thread(target=_atualizar_docs_fundo, daemon=True).start()
 
     janela = webview.create_window(
         "CGAPE - BALANÇO PAC",

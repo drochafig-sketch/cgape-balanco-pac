@@ -451,6 +451,13 @@ function Copiar-Exe {
     Registrar ".exe novo copiado para a pasta."
 }
 
+function Atualizar-PaineisDoc {
+    $scriptDoc = Join-Path $Repo "gerar_paineis_documentacao.py"
+    if (-not (Test-Path $Python) -or -not (Test-Path $scriptDoc)) { return }
+    $saidaDoc = (& $Python $scriptDoc --se-mudou 2>$null) -join " "
+    if ($LASTEXITCODE -eq 3) { Registrar "Paineis HTML de arquitetura e comparativo atualizados ($saidaDoc)." }
+}
+
 # ---- 4) GitHub -> OneDrive / COAHS ---------------------------------------------
 $script:CopiaCommit = ""
 function Preparar-Copia([string]$commit) {
@@ -614,6 +621,7 @@ while ($true) {
         Enviar-Planilha
         Importar-Cronograma
         Baixar-RelatorioSeap
+        Atualizar-PaineisDoc
         if ($script:PrecisaExe) { Gerar-Exe }
         if ($script:ExePendente) { Copiar-Exe }
         Espelhar

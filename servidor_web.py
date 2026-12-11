@@ -96,6 +96,15 @@ def doe():
     return pac.montar_html_painel(pac.df_original, abrir_doe=True)
 
 
+@app.route("/admin")
+def admin():
+    # Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026;
+    # exclusivo para perfil "admin".
+    if not pac.acesso.eh_admin(pac._sessao_atual()):
+        return pac.montar_html_home()
+    return pac.montar_html_home(abrir_admin=True)
+
+
 def _argumentos_da_requisicao():
     # O JS do painel sempre manda a lista de argumentos como um array JSON
     # no corpo do POST (ver chamarAPI/baixarPDF no HTML) — corresponde 1:1
@@ -191,10 +200,28 @@ for _nome_prz in ("prazos_dados", "prazos_assinatura", "login", "acesso_livre", 
                   # cadastro do Controle de Prazos no sistema (25/11/2026)
                   "prazos_salvar", "prazos_excluir",
                   # Diário Oficial (DOE, doe_monitor.py) — 26/11/2026
-                  "doe_dados", "doe_atualizar"):
+                  "doe_dados", "doe_atualizar",
+                  # Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026
+                  "admin_dados", "admin_criar_usuario", "admin_alterar_usuario",
+                  "admin_redefinir_senha", "admin_desbloquear", "admin_excluir_usuario",
+                  "admin_salvar_politicas"):
     app.add_url_rule("/api/" + _nome_prz, endpoint="api_" + _nome_prz,
                      view_func=_rota_json(getattr(pac, "_api_" + _nome_prz)),
                      methods=["POST"])
+app.add_url_rule(
+    "/api/admin_relatorio_html",
+    view_func=_rota_binario(pac._api_admin_relatorio_html, "text/html", disposicao="attachment"),
+    methods=["POST"],
+)
+app.add_url_rule(
+    "/api/admin_relatorio_xlsx",
+    view_func=_rota_binario(
+        pac._api_admin_relatorio_xlsx,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        disposicao="attachment",
+    ),
+    methods=["POST"],
+)
 app.add_url_rule(
     "/api/prazos_exportar_excel",
     view_func=_rota_binario(pac._api_prazos_exportar_excel,
