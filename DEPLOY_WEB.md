@@ -81,6 +81,104 @@ Bash/Git Bash:
 PAC_WEB_MODE=1 PYTHONUTF8=1 python servidor_web.py
 ```
 Depois abra `http://localhost:5000` num navegador comum. `http://localhost:5000/saude`
-devolve um JSON simples confirmando que a planilha carregou (quantas linhas,
-quando foi atualizada) — útil para checar rápido se o servidor subiu certo
-sem precisar abrir o painel inteiro.
+devolve só `{"ok": true}` quando o servidor está de pé (desde 13/12/2026 sem
+números da base nem datas, que não precisam ficar públicos).
+
+Rodando assim, na própria máquina (`localhost`), o login funciona sem HTTPS.
+
+## Segurança
+
+Revisão de 13/12/2026 (auditoria de segurança). O que o servidor faz e o que
+precisa estar configurado:
+
+| Variável | Onde | Para quê |
+|---|---|---|
+| `CGAPE_SECRET_KEY` | Render (gerada pelo `render.yaml`) e rede local com HTTPS | Assina o cookie da sessão. **Obrigatória em produção** (mínimo 32 caracteres) — sem ela o servidor não sobe. Trocar a chave desconecta todo mundo. |
+| `CGAPE_PROXIES` | Render (`1`) | Quantos proxies confiáveis ficam na frente do app (o IP real do cliente e o "https" vêm deles). Se houver mais uma camada (ex.: Cloudflare na frente do Render), use `2`. Sem proxy: `0` (os cabeçalhos `X-Forwarded-*` são ignorados). |
+| `CGAPE_HTTPS=1` | Rede local, atrás de um proxy HTTPS | Liga o cookie `Secure`, confia no proxy e faz o servidor escutar só em `127.0.0.1`. |
+| `CGAPE_CHAVE_INTEGRIDADE` (ou `CGAPE_CHAVE_INTEGRIDADE_ARQUIVO`) | Todas as máquinas que fazem login | Opcional. Assina o `usuarios.json` (HMAC): edição manual do arquivo na pasta da rede passa a ser recusada. |
+| `CGAPE_HOST` | Opcional | Endereço em que o servidor escuta (padrão `0.0.0.0`; `127.0.0.1` com `CGAPE_HTTPS=1`). |
+
+O que mudou para quem usa:
+
+- **Sessão**: dura no máximo 8 h e cai depois de 30 min sem uso. O cookie só
+  guarda o login; perfil e seções são relidos do cadastro a cada clique, então
+  desativar, rebaixar ou trocar a senha de alguém vale na hora.
+- **Login pela rede sem HTTPS fica desativado** (a senha trafegaria aberta).
+  Sem HTTPS, quem acessa pela rede usa o Acesso Livre; o programa no
+  computador e o acesso em `localhost` continuam com login normal.
+- **Bloqueio por tentativas** vale para o login *e* para a troca de senha
+  (5 erros → 15 min, ajustável no Painel do Administrador). Além disso, cada
+  IP tem limite de requisições (login: 10/min; troca de senha: 5/min).
+- **Senhas**: PBKDF2 com 600.000 iterações (as antigas são refeitas no
+  próximo login); as últimas 5 senhas e as senhas que vazaram não podem ser
+  reutilizadas; senha definitiva escolhida pelo administrador segue a mesma
+  política da senha pessoal.
+- Requisições `POST` só são aceitas em JSON e vindas do próprio site
+  (proteção contra CSRF); corpo máximo de 2 MB; erros internos não mostram
+  detalhes ao navegador (ficam no log).
+
+### Senhas que estavam no histórico do git
+
+Versões antigas do `acesso.py` tinham hashes de senha de algumas contas, e o
+repositório é público. O script abaixo lê esses hashes do histórico, mostra
+quais contas ainda usam a senha exposta e, com `--aplicar`, registra cada um
+como senha proibida e exige troca no próximo login:
+
+```
+python revogar_senhas_expostas.py            # só mostra, não grava nada
+python revogar_senhas_expostas.py --aplicar  # grava no usuarios.json
+```
+
+Rodar numa máquina com acesso à pasta do cadastro (X:). Apagar os hashes do
+histórico público (reescrever o histórico do git) não substitui a troca das
+senhas: cópias do repositório podem já existir.
+
+### Assinatura do cadastro (opcional)
+
+1. Gere uma chave longa (ex.: `python -c "import secrets; print(secrets.token_urlsafe(48))"`)
+   e grave-a num arquivo **fora** da pasta compartilhada e fora do git, em cada
+   máquina que faz login; aponte `CGAPE_CHAVE_INTEGRIDADE_ARQUIVO` para ele.
+2. Numa dessas máquinas, assine o cadastro atual: `python acesso.py --assinar`.
+3. A partir daí, máquina sem a chave não consegue gravar (login, troca de
+   senha); arquivo editado à mão é recusado e o evento `integridade_violada`
+   aparece no Painel do Administrador.
+
+Independente disso, peça à TI que a pasta `X:\...\SISTEMA CGAPE` tenha
+permissão de escrita só para quem precisa.
+
+## HTTPS na rede local
+
+`COMPARTILHAR_NA_REDE.bat` publica o painel na rede por HTTP simples; assim o
+login pela rede fica desativado. Para liberar o login, ponha um proxy HTTPS
+na frente. Exemplo com o [Caddy](https://caddyserver.com) (um executável só),
+na mesma máquina do servidor:
+
+`Caddyfile`:
+```
+https://NOME-DA-MAQUINA {
+    tls internal
+    reverse_proxy 127.0.0.1:5000
+}
+```
+
+E, no `COMPARTILHAR_NA_REDE.bat`, tire o `REM` das linhas:
+```
+set CGAPE_HTTPS=1
+set CGAPE_SECRET_KEY=<chave longa, a mesma a cada reinício>
+```
+
+Com `tls internal` o Caddy cria um certificado próprio; cada computador que
+for acessar precisa confiar na autoridade dele (`caddy trust`, ou a TI
+distribui o certificado). Se a TI tiver um certificado da instituição, use-o
+no lugar do `tls internal`.
+
+## Testes de segurança
+
+```
+$env:PYTHONUTF8 = "1"
+python -m unittest discover -s tests -t .
+```
+
+`tests/test_seguranca_acesso.py` (rápido) e `tests/test_seguranca_web.py`
+(carrega o painel, ~1 min) conferem cada correção da auditoria.

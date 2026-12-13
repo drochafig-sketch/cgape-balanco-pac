@@ -31,6 +31,7 @@ import config
 import identidade_visual as iv
 import registro
 import relogio
+import seguranca
 
 _NEGADO = {"ok": False, "mensagem": "Acesso restrito exclusivamente ao administrador do sistema."}
 
@@ -200,7 +201,8 @@ def _ler_linhas_log_vigia(pasta_base: str, limite: int = 250) -> tuple[list[dict
     arq_trava = os.path.join(pasta_base, "_vigia_ativo.trava")
     if os.path.isfile(arq_trava):
         try:
-            bruto = open(arq_trava, encoding="utf-8", errors="replace").read().strip()
+            with open(arq_trava, encoding="utf-8", errors="replace") as f_trava:
+                bruto = f_trava.read().strip()
             p = bruto.split("|")
             if len(p) >= 2:
                 ticks = int(p[1])
@@ -319,7 +321,9 @@ def api_dados(sessao: dict | None, pasta_base: str) -> dict:
 
     logins_hoje = sum(1 for e in eventos if e.get("tipo") == "login_ok" and str(e.get("quando") or "").startswith(hoje_prefix))
     logins_7d = sum(1 for e in eventos if e.get("tipo") == "login_ok" and str(e.get("quando") or "") >= sete_dias)
-    falhas_7d = sum(1 for e in eventos if str(e.get("tipo") or "") in ("login_recusado", "login_senha_incorreta", "conta_bloqueada", "acesso_admin_negado") and str(e.get("quando") or "") >= sete_dias)
+    falhas_7d = sum(1 for e in eventos if str(e.get("tipo") or "") in ("login_recusado", "login_senha_incorreta", "conta_bloqueada", "acesso_admin_negado",
+                                                                 "login_bloqueado", "troca_senha_falha", "troca_senha_bloqueado",
+                                                                 "integridade_violada") and str(e.get("quando") or "") >= sete_dias)
     edicoes_total = sum(1 for e in eventos if e.get("categoria") in ("edicao", "admin"))
     avisos_log = sum(1 for l in logs_app if l.get("nivel") in ("WARNING", "ERROR", "CRITICAL"))
 
@@ -626,6 +630,9 @@ def gerar_relatorio_xlsx_bytes(sessao: dict | None, pasta_base: str) -> tuple[by
         ws_l.append(["vigia_sync", lg.get("quando") or "", lg.get("nivel") or "", lg.get("modulo") or "", lg.get("mensagem") or ""])
     estilizar(ws_l, [14, 22, 12, 16, 85])
 
+    # O login digitado numa tentativa recusada (e outros textos de usuário)
+    # chega aqui: nada que comece com "=" vira fórmula (achado M2).
+    seguranca.neutralizar_planilha(wb)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue(), nome_arq
@@ -801,12 +808,12 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
         <button type="button" class="adm-btn-topo adm-btn-fechar" id="admBtnFechar">← Voltar ao Início</button>
       </div>
     </div>
-    <nav class="adm-abas" id="admAbas">
-      <button type="button" class="adm-aba ativa" data-aba="visao">1. Visão Geral</button>
-      <button type="button" class="adm-aba" data-aba="usuarios">2. Usuários & Permissões</button>
-      <button type="button" class="adm-aba" data-aba="politicas">3. Políticas & Credenciais</button>
-      <button type="button" class="adm-aba" data-aba="auditoria">4. Acessos & Edições</button>
-      <button type="button" class="adm-aba" data-aba="logs">5. Relatórios de Log</button>
+    <nav class="adm-abas" id="admAbas" role="tablist" aria-label="Seções do Painel do Administrador">
+      <button type="button" class="adm-aba ativa" role="tab" aria-selected="true" data-aba="visao">1. Visão Geral</button>
+      <button type="button" class="adm-aba" role="tab" aria-selected="false" tabindex="-1" data-aba="usuarios">2. Usuários & Permissões</button>
+      <button type="button" class="adm-aba" role="tab" aria-selected="false" tabindex="-1" data-aba="politicas">3. Políticas & Credenciais</button>
+      <button type="button" class="adm-aba" role="tab" aria-selected="false" tabindex="-1" data-aba="auditoria">4. Acessos & Edições</button>
+      <button type="button" class="adm-aba" role="tab" aria-selected="false" tabindex="-1" data-aba="logs">5. Relatórios de Log</button>
     </nav>
   </header>
 
@@ -872,7 +879,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
             <button type="button" class="adm-pilula" data-f="PROVISORIA">Senha Provisória</button>
             <button type="button" class="adm-pilula" data-f="BLOQUEADOS">Bloqueados / Expirados</button>
             <button type="button" class="adm-pilula" data-f="INATIVOS">Inativos</button>
-            <input type="search" id="admBuscaUsuario" class="adm-input" style="margin-left:auto;min-width:240px" placeholder="Buscar nome, login ou cargo...">
+            <input type="search" id="admBuscaUsuario" class="adm-input" aria-label="Buscar usuário por nome, login ou cargo" style="margin-left:auto;min-width:240px" placeholder="Buscar nome, login ou cargo...">
           </div>
           <div class="adm-tabela-wrap">
             <table class="adm-tb">
@@ -926,7 +933,10 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
               </div>
             </div>
             <div class="adm-campo">
-              <label>Seções Disponíveis no Botão "ACESSO LIVRE" (Sem Login)</label>
+              <label>Modo "ACESSO LIVRE" (Sem Login) e Seções Liberadas</label>
+              <div class="adm-checks" style="margin-bottom:8px">
+                <label class="adm-check-item"><input type="checkbox" id="polAcessoLivreAtivo" checked> Habilitar botão "ACESSO LIVRE" na tela de login</label>
+              </div>
               <div class="adm-checks">
                 <label class="adm-check-item"><input type="checkbox" name="polSecLivre" value="PAC"> Balanço PAC</label>
                 <label class="adm-check-item"><input type="checkbox" name="polSecLivre" value="MON"> Monitoramento</label>
@@ -983,8 +993,8 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
             <button type="button" class="adm-pilula" data-c="SYNC">Sincronizações (Git/Vigia)</button>
           </div>
           <div class="adm-barra-filtros">
-            <select id="admFiltroEvUsuario" class="adm-select"><option value="">Todos os usuários</option></select>
-            <input type="search" id="admBuscaEventos" class="adm-input" style="flex:1;min-width:220px" placeholder="Pesquisar por usuário, ação, detalhe, IP/máquina ou ID de registro...">
+            <select id="admFiltroEvUsuario" class="adm-select" aria-label="Filtrar eventos por usuário"><option value="">Todos os usuários</option></select>
+            <input type="search" id="admBuscaEventos" class="adm-input" aria-label="Pesquisar nos eventos de auditoria" style="flex:1;min-width:220px" placeholder="Pesquisar por usuário, ação, detalhe, IP/máquina ou ID de registro...">
           </div>
           <div class="adm-tabela-wrap" style="max-height:560px;overflow-y:auto">
             <table class="adm-tb">
@@ -1017,12 +1027,12 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
             <button type="button" class="adm-pilula ativa" data-fonte="APP">Log da Aplicação (cgape.log)</button>
             <button type="button" class="adm-pilula" data-fonte="VIGIA">Log do Vigia de Sincronização</button>
             <button type="button" class="adm-pilula" data-fonte="BACKUPS">Backups de Usuários</button>
-            <select id="admFiltroNivelLog" class="adm-select" style="margin-left:auto">
+            <select id="admFiltroNivelLog" class="adm-select" aria-label="Filtrar nível de severidade do log" style="margin-left:auto">
               <option value="TODOS">Todos os níveis</option>
               <option value="WARN">Avisos e Erros (WARNING+)</option>
               <option value="ERROR">Apenas Erros (ERROR/CRITICAL)</option>
             </select>
-            <input type="search" id="admBuscaLogs" class="adm-input" style="min-width:240px" placeholder="Filtrar texto no log...">
+            <input type="search" id="admBuscaLogs" class="adm-input" aria-label="Filtrar texto no log técnico" style="min-width:240px" placeholder="Filtrar texto no log...">
           </div>
           <div class="adm-tabela-wrap" style="max-height:540px;overflow-y:auto">
             <table class="adm-tb">
@@ -1038,7 +1048,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
 
   <!-- MODAL: CRIAR / EDITAR USUÁRIO -->
   <div class="adm-modal-bg" id="admModalUsuario" hidden>
-    <form class="adm-modal" id="admFormUsuario">
+    <form class="adm-modal" id="admFormUsuario" role="dialog" aria-modal="true" aria-labelledby="admModalUsrTit">
       <h3 id="admModalUsrTit">Novo Usuário</h3>
       <p class="adm-modal-sub" id="admModalUsrSub">Defina a credencial de acesso, perfil, seções e permissões granulares.</p>
       <input type="hidden" id="usrModo" value="criar">
@@ -1067,12 +1077,12 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
       </div>
 
       <div class="adm-campo">
-        <label>Seções Liberadas na Tela Inicial</label>
+        <label>Seções Liberadas na Tela Inicial (privilégio mínimo por padrão)</label>
         <div class="adm-checks">
           <label class="adm-check-item"><input type="checkbox" name="usrSec" value="PAC" checked> Balanço PAC</label>
           <label class="adm-check-item"><input type="checkbox" name="usrSec" value="MON" checked> Monitoramento</label>
-          <label class="adm-check-item"><input type="checkbox" name="usrSec" value="PRZ" checked> Controle de Prazos</label>
-          <label class="adm-check-item"><input type="checkbox" name="usrSec" value="DOE" checked> Diário Oficial (DOE)</label>
+          <label class="adm-check-item"><input type="checkbox" name="usrSec" value="PRZ"> Controle de Prazos</label>
+          <label class="adm-check-item"><input type="checkbox" name="usrSec" value="DOE"> Diário Oficial (DOE)</label>
         </div>
       </div>
 
@@ -1128,8 +1138,8 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
 
   <!-- MODAL: REDEFINIR SENHA -->
   <div class="adm-modal-bg" id="admModalSenha" hidden>
-    <form class="adm-modal" id="admFormSenha" style="width:460px">
-      <h3>Gestão de Senha do Usuário</h3>
+    <form class="adm-modal" id="admFormSenha" role="dialog" aria-modal="true" aria-labelledby="admModalSenTit" style="width:460px">
+      <h3 id="admModalSenTit">Gestão de Senha do Usuário</h3>
       <p class="adm-modal-sub" id="senSubUsuario"></p>
       <input type="hidden" id="senUsuario" value="">
       <div class="adm-campo">
@@ -1156,7 +1166,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
 
   <!-- MODAL: CREDENCIAIS PRONTAS / DETALHE DE EVENTO -->
   <div class="adm-modal-bg" id="admModalInfo" hidden>
-    <div class="adm-modal" style="width:520px">
+    <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="admInfoTit" style="width:520px">
       <h3 id="admInfoTit">Credenciais Atualizadas</h3>
       <p class="adm-modal-sub" id="admInfoSub"></p>
       <div class="adm-cred-box" id="admInfoConteudo"></div>
@@ -1211,8 +1221,22 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
 
   function esc(s) {
     return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
+
+  // Botões da tabela de usuários: o login vai em data-usuario e um único
+  // ouvinte chama a ação — nada de onclick="...('login')" montado em texto
+  // (auditoria de segurança, achado B3).
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest("#admTbUsuarios button[data-acao]") : null;
+    if (!btn) return;
+    var login = btn.getAttribute("data-usuario") || "";
+    var acoes = { editar: window.admAbrirEditar, senha: window.admAbrirSenha,
+                  desbloquear: window.admDesbloquear, excluir: window.admExcluir };
+    var fn = acoes[btn.getAttribute("data-acao")];
+    if (typeof fn === "function") fn(login);
+  });
 
   function fmtData(iso) {
     if (!iso) return "—";
@@ -1237,9 +1261,13 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
     if (el) el.value = "Cg" + chars.join("");
   };
 
-  window.admTrocarAba = function (aba) {
+  window.admTrocarAba = function (aba, focarAba) {
     document.querySelectorAll("#admAbas .adm-aba").forEach(function (b) {
-      b.classList.toggle("ativa", b.dataset.aba === aba);
+      var ativa = b.dataset.aba === aba;
+      b.classList.toggle("ativa", ativa);
+      b.setAttribute("aria-selected", ativa ? "true" : "false");
+      b.setAttribute("tabindex", ativa ? "0" : "-1");
+      if (ativa && focarAba) b.focus();
     });
     document.querySelectorAll("#adm-overlay .adm-secao").forEach(function (s) {
       s.classList.toggle("ativa", s.id === "adm-sec-" + aba);
@@ -1360,6 +1388,8 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
     document.getElementById("polNumero").checked = !!pol.exigir_numero;
     document.getElementById("polEspecial").checked = !!pol.exigir_especial;
     document.getElementById("polSemLogin").checked = !!pol.bloquear_nome_usuario;
+    var elLivreAtivo = document.getElementById("polAcessoLivreAtivo");
+    if (elLivreAtivo) elLivreAtivo.checked = pol.acesso_livre_ativo !== false;
     document.querySelectorAll('input[name="polSecLivre"]').forEach(function (ck) {
       ck.checked = (pol.secoes_livre || []).indexOf(ck.value) !== -1;
     });
@@ -1417,11 +1447,12 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
       else if (u.trocar_senha) stHtml = '<span class="adm-tag adm-tag-laranja">Provisória (até ' + esc(fmtData(u.provisoria_expira_em).slice(0, 10)) + ")</span>";
       else stHtml = '<span class="adm-tag adm-tag-verde">Ativa · Regular</span>';
 
+      var dataU = ' data-usuario="' + esc(u.usuario) + '"';
       var btnDesbloq = (u.bloqueado_ativo || u.tentativas_falhas > 0)
-        ? '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" onclick="admDesbloquear(\'' + esc(u.usuario) + '\')">🔓 Desbloquear</button> '
+        ? '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" data-acao="desbloquear"' + dataU + '>🔓 Desbloquear</button> '
         : "";
       var btnExcl = !ehProprio
-        ? '<button type="button" class="adm-btn adm-btn-perigo adm-btn-mini" onclick="admExcluir(\'' + esc(u.usuario) + '\')">Excluir</button>'
+        ? '<button type="button" class="adm-btn adm-btn-perigo adm-btn-mini" data-acao="excluir"' + dataU + '>Excluir</button>'
         : "";
 
       return "<tr>" +
@@ -1433,8 +1464,8 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
         "<td>" + stHtml + "</td>" +
         "<td>" + esc(fmtData(u.ultimo_login)) + (u.total_logins ? "<br><small style='color:var(--adm-muted)'>" + u.total_logins + " acesso(s)</small>" : "") + "</td>" +
         "<td style='white-space:nowrap'>" +
-          '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" onclick="admAbrirEditar(\'' + esc(u.usuario) + '\')">✏ Editar</button> ' +
-          '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" onclick="admAbrirSenha(\'' + esc(u.usuario) + '\')">🔑 Senha</button> ' +
+          '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" data-acao="editar"' + dataU + '>✏ Editar</button> ' +
+          '<button type="button" class="adm-btn adm-btn-sec adm-btn-mini" data-acao="senha"' + dataU + '>🔑 Senha</button> ' +
           btnDesbloq + btnExcl +
         "</td></tr>";
     }).join("") || '<tr><td colspan="7" style="color:var(--adm-muted)">Nenhum usuário encontrado para este filtro.</td></tr>';
@@ -1538,7 +1569,9 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
     document.getElementById("usrPerfil").value = "usuario";
     document.getElementById("usrCargo").value = "";
     document.getElementById("usrObs").value = "";
-    document.querySelectorAll('input[name="usrSec"]').forEach(function (c) { c.checked = true; });
+    document.querySelectorAll('input[name="usrSec"]').forEach(function (c) {
+      c.checked = (c.value === "PAC" || c.value === "MON");
+    });
     document.getElementById("usrPermPrazos").checked = false;
     document.getElementById("usrPermDoe").checked = false;
     document.getElementById("usrPermPrisional").checked = false;
@@ -1683,9 +1716,10 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
   document.getElementById("admFormPoliticas").addEventListener("submit", async function (ev) {
     ev.preventDefault();
     var fb = document.getElementById("polFeedback");
+    var livreAtivo = document.getElementById("polAcessoLivreAtivo") ? document.getElementById("polAcessoLivreAtivo").checked : true;
     var livres = [];
     document.querySelectorAll('input[name="polSecLivre"]:checked').forEach(function (c) { livres.push(c.value); });
-    if (!livres.length) { fb.style.color = "#EF5350"; fb.textContent = "Mantenha ao menos uma seção no Acesso Livre."; return; }
+    if (livreAtivo && !livres.length) { fb.style.color = "#EF5350"; fb.textContent = "Selecione ao menos uma seção ou desmarque o Acesso Livre."; return; }
     var r = await chamarAdmin("admin_salvar_politicas", {
       dias_provisoria: Number(document.getElementById("polDiasProv").value),
       tamanho_minimo: Number(document.getElementById("polTamMin").value),
@@ -1695,6 +1729,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
       exigir_numero: document.getElementById("polNumero").checked,
       exigir_especial: document.getElementById("polEspecial").checked,
       bloquear_nome_usuario: document.getElementById("polSemLogin").checked,
+      acesso_livre_ativo: livreAtivo,
       secoes_livre: livres
     });
     if (r && r.ok) {
@@ -1729,8 +1764,16 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
   });
 
   // Eventos de abas e filtros
-  document.querySelectorAll("#admAbas .adm-aba").forEach(function (b) {
-    b.onclick = function () { admTrocarAba(b.dataset.aba); };
+  var admAbasLista = Array.prototype.slice.call(document.querySelectorAll("#admAbas .adm-aba"));
+  admAbasLista.forEach(function (b, idx) {
+    b.onclick = function () { admTrocarAba(b.dataset.aba, false); };
+    b.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        var prox = ev.key === "ArrowRight" ? (idx + 1) % admAbasLista.length : (idx - 1 + admAbasLista.length) % admAbasLista.length;
+        admTrocarAba(admAbasLista[prox].dataset.aba, true);
+      }
+    });
   });
   document.querySelectorAll("#admPilulasUsuarios .adm-pilula").forEach(function (b) {
     b.onclick = function () {
@@ -1765,25 +1808,45 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
   document.getElementById("admBtnRelHtml").onclick = function () { baixarRelatorioAdmin("admin_relatorio_html"); };
   document.getElementById("admBtnRelXlsx").onclick = function () { baixarRelatorioAdmin("admin_relatorio_xlsx"); };
 
+  var admOrigemFoco = null;
   function fecharPainelAdmin() {
     admFecharModais();
     document.getElementById("adm-overlay").hidden = true;
+    if (admOrigemFoco && typeof admOrigemFoco.focus === "function") {
+      try { admOrigemFoco.focus(); } catch (e) {}
+    }
   }
   document.getElementById("admBtnFechar").onclick = fecharPainelAdmin;
 
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && !document.getElementById("adm-overlay").hidden) {
-      var temModal = ["admModalUsuario", "admModalSenha", "admModalInfo"].some(function (id) {
-        return !document.getElementById(id).hidden;
-      });
-      if (temModal) admFecharModais();
+    var ov = document.getElementById("adm-overlay");
+    if (!ov || ov.hidden) return;
+    var modalAbertoId = ["admModalUsuario", "admModalSenha", "admModalInfo"].find(function (id) {
+      return !document.getElementById(id).hidden;
+    });
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      if (modalAbertoId) admFecharModais();
       else fecharPainelAdmin();
+      return;
+    }
+    if (ev.key === "Tab") {
+      var escopo = modalAbertoId ? document.getElementById(modalAbertoId) : ov;
+      var focaveis = Array.prototype.slice.call(
+        escopo.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      ).filter(function (el) { return !el.closest("[hidden]") && el.offsetParent !== null; });
+      if (!focaveis.length) return;
+      var pri = focaveis[0], ult = focaveis[focaveis.length - 1];
+      if (ev.shiftKey && document.activeElement === pri) { ev.preventDefault(); ult.focus(); }
+      else if (!ev.shiftKey && document.activeElement === ult) { ev.preventDefault(); pri.focus(); }
     }
   });
 
   window.admAbrir = function () {
+    admOrigemFoco = document.activeElement;
     document.getElementById("adm-overlay").hidden = false;
     carregarTudo();
+    document.getElementById("admBtnFechar").focus();
   };
 })();
 </script>

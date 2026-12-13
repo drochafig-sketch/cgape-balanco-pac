@@ -38,6 +38,25 @@ _CONFLITO_SINCRONIZACAO.txt
 # Trava do vigia (qual maquina esta trabalhando agora) -- 02/12/2026
 _vigia_ativo.trava
 
+# Segredos e dados locais (auditoria de seguranca de 13/12/2026): o repositorio
+# e publico. Variaveis de ambiente, chaves, cadastro de usuarios e inventarios
+# da maquina (caminhos e nomes de usuario do Windows) nunca vao para o GitHub.
+.env
+.env.*
+*.pem
+*.key
+chave_integridade*.txt
+usuarios.json
+usuarios_reserva*.json
+auditoria_acessos*.jsonl*
+# (requirements-travado.txt e AMBIENTE_PYTHON.txt continuam versionados:
+#  2_INSTALAR_maquina_nova.bat e verificar_ambiente.py usam os dois)
+_EXPORTADO/python_localizacao.txt
+_EXPORTADO/INVENTARIO_ARQUIVOS.txt
+_EXPORTADO/HASH_SCRIPTS.txt
+_EXPORTADO/versao_pip.txt
+.claude/settings.local.json
+
 # Paineis HTML de documentacao regenerados automaticamente por gerar_paineis_documentacao.py
 INFOGRAFICO_ARQUITETURA_CGAPE.html
 ANALISE_COMPARATIVA_PAC_X_MONITORAMENTO.html

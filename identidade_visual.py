@@ -36,6 +36,7 @@ NAVY = "0B1F3F"
 AZUL = "0B5CAD"
 TEAL = "2F7F92"
 LARANJA = "E68A00"
+LARANJA_TEXTO = "A65E00"  # contraste WCAG AA >= 4.5:1 com branco (#FFFFFF)
 VERDE = "2E7D32"
 VERMELHO = "C62828"
 CINZA_TEXTO = "5B6576"
@@ -45,7 +46,7 @@ BRANCO = "FFFFFF"
 AZUL_CLARO_TEXTO = "C9D6EA"   # subtítulo do cabeçalho, texto claro sobre navy
 AZUL_CLARO_MARCA = "4FA3E0"   # "GOVERNO DO ESTADO DA BAHIA" no cabeçalho
 PENDENCIA_FUNDO = "FDECEC"
-COR_NAO_DISCRIMINADO = "8C8C8C"
+COR_NAO_DISCRIMINADO = "6E7683"  # contraste WCAG AA 4.63:1 sobre fundo branco
 
 # Cores semânticas por fonte de recurso — IDÊNTICAS em todas as saídas
 # (painel, apresentação, resumo de ações, relatório).
@@ -137,6 +138,7 @@ CSS_TOKENS = f"""
     --ivp-azul: #{AZUL};
     --ivp-teal: #{TEAL};
     --ivp-laranja: #{LARANJA};
+    --ivp-laranja-texto: #{LARANJA_TEXTO};
     --ivp-verde: #{VERDE};
     --ivp-vermelho: #{VERMELHO};
     --ivp-cinza-texto: #{CINZA_TEXTO};
@@ -159,7 +161,8 @@ CSS_TOKENS = f"""
   .ivp-cabecalho .ivp-governo {{ position:absolute; top:14px; right:40px; text-align:right; font-weight:700;
     font-size:17px; color:var(--ivp-azul-claro-marca); line-height:1.7; }}
   .ivp-card {{ background:#fff; border:1px solid var(--ivp-cinza-borda); border-radius:var(--ivp-raio-card); }}
-  .ivp-card:hover, .ivp-card:focus {{ border-color:var(--ivp-navy); box-shadow:var(--ivp-sombra-hover); outline:none; }}
+  .ivp-card:hover {{ border-color:var(--ivp-navy); box-shadow:var(--ivp-sombra-hover); }}
+  .ivp-card:focus-visible {{ border-color:var(--ivp-azul); box-shadow:var(--ivp-sombra-hover); outline:2px solid var(--ivp-azul); outline-offset:2px; }}
   .ivp-chip {{ font-size:11px; font-weight:700; color:var(--ivp-cinza-texto); background:var(--ivp-cinza-claro);
     border-radius:var(--ivp-raio-chip); padding:3px 9px; text-transform:uppercase; }}
   .ivp-botao {{ font-weight:700; color:#fff; background:var(--ivp-azul); border:none; border-radius:8px;

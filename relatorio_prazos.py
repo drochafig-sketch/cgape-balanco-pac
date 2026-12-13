@@ -320,7 +320,7 @@ td.z { color:var(--txt3); font-weight:400; } td.tot { color:var(--txt); } td.r {
 .ferramentas h2 { margin:0 auto 0 0; font-size:15px; letter-spacing:.5px; color:var(--txt2); }
 #busca { font:inherit; font-size:16px; padding:9px 14px; border-radius:10px; border:1px solid var(--borda); background:var(--card);
   color:var(--txt); width:340px; max-width:100%; min-height:42px; }
-#busca:focus { outline:none; border-color:var(--acento); }
+#busca:focus-visible { outline:2px solid var(--acento); outline-offset:1px; border-color:var(--acento); }
 .filtros { display:flex; gap:6px; flex-wrap:wrap; }
 .filtros button { font:inherit; cursor:pointer; min-height:36px; }
 .filtros button.chip[aria-pressed="false"] { opacity:.4; filter:grayscale(.6); }
@@ -463,7 +463,13 @@ _JS_HTML = r"""
     el.dataset.busca = el.dataset.bbase + " " + norm(a);
     var cab = "*CONTROLE DE PRAZOS · CGAPE*\n" + C.simbolo[a] + " *" + a.toUpperCase() + "* — " + sit;
     var w = el.querySelector(".whats a");
-    if (w) w.href = "https://wa.me/?text=" + encodeURIComponent(cab + "\n\n" + el.dataset.wcorpo);
+    if (w) {
+      w.href = "https://wa.me/?text=" + encodeURIComponent(cab + "\n\n" + el.dataset.wcorpo);
+      w.rel = "noopener noreferrer";
+      w.onclick = function (ev) {
+        if (!window.confirm("Você está prestes a abrir o WhatsApp (serviço externo de terceiros) com os dados desta ação. Deseja continuar?")) ev.preventDefault();
+      };
+    }
     cont[a]++;
     var o = porOrg[el.dataset.org] = porOrg[el.dataset.org] || {};
     o[a] = (o[a] || 0) + 1;

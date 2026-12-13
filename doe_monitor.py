@@ -31,6 +31,7 @@ ARQUIVO_DADOS = "doe_dados.json"
 ARQUIVO_MANUAL = "manual.json"
 ARQUIVO_NOMES = "alerta_nomes.json"   # alerta de nomes (03/12/2026), fora do Git
 DIAS_ATUALIZAR = 7
+DIAS_MAXIMO = 30   # teto do botão ATUALIZAR DOE (auditoria de segurança, achado M6)
 DOE_SITE = "https://dool.egba.ba.gov.br"
 
 
@@ -100,12 +101,13 @@ def _para_usuario(dados, ver_alertas):
 def api_dados(ver_alertas=False):
     try:
         if not os.path.isdir(pasta_doe()):
-            return {"ok": False, "mensagem": f"Pasta do DOE não encontrada: {pasta_doe()} (rede desconectada?)."}
+            return {"ok": False, "mensagem": "Pasta do DOE não encontrada (rede desconectada?)."}
         dados = carregar()
         if not dados:
             return {"ok": False, "mensagem": "Ainda não há diários na pasta do DOE. Use ATUALIZAR DOE para baixar os "
                                              f"últimos {DIAS_ATUALIZAR} dias do site oficial."}
-        return {"ok": True, "doe": _para_usuario(dados, ver_alertas), "pasta": pasta_doe()}
+        # sem o caminho da pasta de rede na resposta (auditoria, achado B7)
+        return {"ok": True, "doe": _para_usuario(dados, ver_alertas)}
     except Exception as exc:
         return {"ok": False, "mensagem": f"Erro ao ler os dados do DOE: {exc}"}
 
@@ -130,7 +132,16 @@ def api_atualizar(dias=None, ver_alertas=False):
     estão na pasta e, havendo novidade, refaz a análise. Devolve
     {"ok", "mensagem", "doe"}."""
     from datetime import timedelta
-    dias = int(dias or DIAS_ATUALIZAR)
+    # 1 a DIAS_MAXIMO dias (auditoria de segurança, achado M6): sem teto, um
+    # pedido de 100.000 dias faria o CGAPE consultar o site do DOE por horas.
+    try:
+        if isinstance(dias, bool):
+            raise TypeError
+        dias = DIAS_ATUALIZAR if dias is None else int(dias)
+    except (TypeError, ValueError):
+        return {"ok": False, "mensagem": "Número de dias inválido."}
+    if not 1 <= dias <= DIAS_MAXIMO:
+        return {"ok": False, "mensagem": f"Escolha de 1 a {DIAS_MAXIMO} dias para atualizar o DOE."}
     if not _TRAVA.acquire(blocking=False):
         return {"ok": False, "mensagem": "Já existe uma atualização do DOE em andamento."}
     try:
@@ -474,22 +485,22 @@ def _doe_montar_md(edicao):
 # Tokens de cor do painel (--cor-card etc.), tema claro/escuro incluso.
 HTML_JANELA = r"""
 <div id="doe-overlay" aria-hidden="true">
-  <div id="doe-janela" role="dialog" aria-label="Diário Oficial do Estado">
-    <div class="doe-cabecalho">
-      <div class="doe-titulo">DIÁRIO OFICIAL DO ESTADO (DOE)
-        <small id="doeMeta">Publicações de todas as secretarias</small></div>
+  <div id="doe-janela" role="dialog" aria-modal="true" aria-labelledby="doeTituloPrincipal">
+    <header class="doe-cabecalho">
+      <h2 class="doe-titulo" id="doeTituloPrincipal" style="margin:0">DIÁRIO OFICIAL DO ESTADO (DOE)
+        <small id="doeMeta">Publicações de todas as secretarias</small></h2>
       <div class="doe-botoes">
         <button type="button" id="doeAtualizar" title="Baixa do site oficial (dool.egba.ba.gov.br) os diários dos últimos 7 dias que ainda não estão na pasta e refaz a análise">ATUALIZAR DOE</button>
         <button type="button" id="doeFechar" class="doe-fechar" title="Fechar (Esc)" aria-label="Fechar">×</button>
       </div>
-    </div>
-    <div class="doe-status" id="doeStatus" hidden></div>
+    </header>
+    <div class="doe-status" id="doeStatus" role="status" aria-live="polite" hidden></div>
     <div class="doe-controles">
       <div class="doe-ctl doe-sec">
         <span>Diário</span>
         <button type="button" id="doeDiaBtn" aria-haspopup="true" aria-expanded="false">Todos os diários</button>
         <div class="doe-sec-menu doe-dia-menu" id="doeDiaMenu" hidden>
-          <input type="search" id="doeDiaBusca" placeholder="Procurar data… (ex.: 11/2026)" autocomplete="off">
+          <input type="search" id="doeDiaBusca" aria-label="Procurar data do diário oficial" placeholder="Procurar data… (ex.: 11/2026)" autocomplete="off">
           <div class="doe-sec-acoes"><button type="button" id="doeDiaTodos">Marcar todos</button><button type="button" id="doeDiaLimpar">Limpar (todos)</button></div>
           <div class="doe-sec-lista" id="doeDiaLista"></div>
         </div>
@@ -498,7 +509,7 @@ HTML_JANELA = r"""
         <span>Secretarias</span>
         <button type="button" id="doeSecBtn" aria-haspopup="true" aria-expanded="false">Todas as secretarias</button>
         <div class="doe-sec-menu" id="doeSecMenu" hidden>
-          <input type="search" id="doeSecBusca" placeholder="Procurar secretaria…" autocomplete="off">
+          <input type="search" id="doeSecBusca" aria-label="Procurar secretaria no filtro" placeholder="Procurar secretaria…" autocomplete="off">
           <div class="doe-sec-acoes"><button type="button" id="doeSecTodas">Marcar todas</button><button type="button" id="doeSecLimpar">Limpar (todas)</button></div>
           <div class="doe-sec-lista" id="doeSecLista"></div>
         </div>
@@ -506,7 +517,7 @@ HTML_JANELA = r"""
       <label class="doe-ctl doe-ctl-busca"><span>Buscar</span><input type="search" id="doeBusca" autocomplete="off"
         placeholder="Nome, cargo, objeto, empresa, processo, ementa…"></label>
     </div>
-    <div class="doe-alerta" id="doeAlerta" hidden></div>
+    <div class="doe-alerta" id="doeAlerta" role="button" tabindex="0" hidden></div>
     <div class="doe-kpis" id="doeKpis"></div>
     <div class="doe-abas" id="doeAbas" role="tablist"></div>
     <div class="doe-conteudo" id="doeConteudo"><div class="doe-vazio">Carregando o Diário Oficial…</div></div>
@@ -532,7 +543,7 @@ HTML_JANELA = r"""
   .doe-fechar:hover { color:var(--cor-texto-primario); }
   .doe-status { margin:10px 20px 0; padding:10px 14px; border-radius:8px; font-size:12.5px; white-space:pre-line;
     background:var(--cor-card); border-left:4px solid var(--cor-acento-teal); }
-  .doe-status.erro { border-left-color:#D64545; }
+  .doe-status.erro { border-left-color:#C62828; }
   .doe-controles { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; padding:12px 20px 4px; }
   .doe-ctl { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; text-transform:uppercase;
     letter-spacing:.4px; color:var(--cor-texto-secundario); position:relative; }
@@ -545,7 +556,10 @@ HTML_JANELA = r"""
   #doeDiaBtn.ativo { border-color:var(--cor-acento-teal); }
   .doe-dia-menu { width:300px; }
   #doeSecBtn { cursor:pointer; text-align:left; min-width:320px; max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #doeSecBtn.ativo, .doe-ctl select:focus, .doe-ctl input[type=search]:focus { border-color:var(--cor-acento-teal); outline:none; }
+  #doeSecBtn.ativo { border-color:var(--cor-acento-teal); }
+  .doe-ctl select:focus-visible, .doe-ctl input[type=search]:focus-visible, #doeSecBtn:focus-visible, #doeDiaBtn:focus-visible, .doe-alerta:focus-visible {
+    border-color:var(--cor-acento-teal); outline:2px solid var(--cor-acento-teal); outline-offset:1px;
+  }
   .doe-sec-menu { position:absolute; top:100%; left:0; margin-top:4px; z-index:5; width:460px; max-width:90vw;
     background:var(--cor-card); border:1px solid var(--cor-card-elevado); border-radius:10px; box-shadow:0 12px 32px rgba(0,0,0,.25);
     padding:10px; text-transform:none; letter-spacing:0; font-weight:400; }
@@ -592,17 +606,19 @@ HTML_JANELA = r"""
   .doe-tabela tr.grupo td { background:var(--cor-fundo); font-weight:800; color:var(--cor-acento-teal-texto); font-size:13px; padding-top:14px; }
   .doe-tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
   .doe-tag.nom { background:rgba(46,125,50,.15); color:#2E7D32; }
-  .doe-tag.exo { background:rgba(214,69,69,.15); color:#D64545; }
+  .doe-tag.exo { background:rgba(198,40,40,.14); color:#C62828; }
   html[data-tema="escuro"] .doe-tag.nom { color:#81C784; }
   html[data-tema="escuro"] .doe-tag.exo { color:#FF8A80; }
-  /* alerta de nomes (03/12/2026): só chega para quem pode ver (servidor) */
+  /* alerta de nomes (03/12/2026): só chega para quem pode ver (servidor) — contraste WCAG AA 5.62:1 */
   .doe-alerta { margin:10px 20px 0; padding:10px 14px; border-radius:8px; font-size:13.5px; cursor:pointer;
-    background:rgba(214,69,69,.12); border-left:5px solid #D64545; color:var(--cor-texto-primario); }
-  .doe-alerta b { color:#D64545; }
+    background:rgba(198,40,40,.12); border-left:5px solid #C62828; color:var(--cor-texto-primario); }
+  .doe-alerta b { color:#C62828; }
   html[data-tema="escuro"] .doe-alerta b { color:#FF8A80; }
-  .doe-alerta:hover { background:rgba(214,69,69,.2); }
-  .doe-abas button.alerta { color:#D64545; }
-  .doe-abas button.alerta.ativa { border-bottom-color:#D64545; }
+  .doe-alerta:hover { background:rgba(198,40,40,.2); }
+  .doe-abas button.alerta { color:#C62828; }
+  .doe-abas button.alerta.ativa { border-bottom-color:#C62828; }
+  html[data-tema="escuro"] .doe-abas button.alerta { color:#FF8A80; }
+  html[data-tema="escuro"] .doe-abas button.alerta.ativa { border-bottom-color:#FF8A80; }
   .doe-tag.cit { background:rgba(120,120,120,.15); color:var(--cor-texto-secundario); }
   .doe-tabela td.trecho { min-width:28em; }
   .doe-tabela mark { background:#FFE082; color:#000; font-weight:700; padding:0 2px; border-radius:3px; }
@@ -873,7 +889,11 @@ HTML_JANELA = r"""
   function ondeDia(fim) {
     return (E.dias.length === 1 ? " neste diário" : E.dias.length ? " nos " + E.dias.length + " diários selecionados" : " no período") + fim;
   }
-  document.getElementById("doeAlerta").onclick = function () { E.aba = "alertas"; render(); };
+  var elDoeAlerta = document.getElementById("doeAlerta");
+  elDoeAlerta.onclick = function () { E.aba = "alertas"; render(); };
+  elDoeAlerta.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); E.aba = "alertas"; render(); }
+  });
 
   // ---- eventos
   var menuDia = document.getElementById("doeDiaMenu"), diaBtn = document.getElementById("doeDiaBtn");

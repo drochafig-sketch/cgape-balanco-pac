@@ -16,9 +16,19 @@ Em 11/12/2026 (Painel de Gestão do Administrador): acrescentadas permissões
 granulares por usuário (com fallback automático pros padrões históricos),
 customização das políticas de credenciais/bloqueio/acesso livre, renomeação e
 exclusão segura de usuários e trilha de auditoria JSONL de acessos e ações.
+
+Em 13/12/2026 (auditoria de segurança): a troca de senha passou a respeitar o
+bloqueio por tentativas; cada conta tem um "versao_sessao" que invalida as
+sessões web abertas quando a senha, o perfil, as seções ou o status mudam;
+histórico de senhas (sem repetir as últimas nem as expostas); PBKDF2 com
+600.000 iterações (re-hash no login); senha fixa definida pelo administrador
+segue a política; mensagem de recusa única (não revela quem existe); trilha de
+auditoria com texto limpo e rodízio de arquivo; e assinatura HMAC opcional do
+usuarios.json (variável CGAPE_CHAVE_INTEGRIDADE).
 """
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import hashlib
 import hmac
@@ -27,14 +37,23 @@ import os
 import re
 import shutil
 import socket
+import sys
 import tempfile
+import threading
 import time
 
 import config
 import relogio
+import seguranca
 from registro import log
 
-ITERACOES = 310_000
+ITERACOES = 600_000          # OWASP 2023 para PBKDF2-HMAC-SHA256 (era 310.000)
+MAX_HISTORICO_SENHAS = 5     # senhas anteriores que não podem ser repetidas
+MAX_BYTES_AUDITORIA = 5 * 1024 * 1024
+MAX_ARQUIVOS_AUDITORIA = 3   # auditoria_acessos.jsonl.1 .. .3
+CAMPO_ASSINATURA = "assinatura_hmac"
+MENSAGEM_RECUSA = ("Usuário ou senha incorretos. Após várias tentativas erradas, "
+                   "o acesso fica bloqueado por alguns minutos.")
 SECOES_TODAS = ("PAC", "MON", "PRZ", "DOE")
 SECOES_LIVRE = ("PAC", "MON")
 PERFIS = ("admin", "usuario")
@@ -52,28 +71,20 @@ MAX_TENTATIVAS = 5
 MINUTOS_BLOQUEIO = 15
 TAMANHO_MINIMO = 8
 
-# Padrões históricos para registros antigos que ainda não têm a chave
-# "permissoes" gravada no JSON:
-# - Quem pode criar/editar/excluir ações do CONTROLE DE PRAZOS (25/11/2026):
-#   Silvana e Diego.
-EDITORES_PRAZOS = ("silvana.silva", "diego.figueiredo")
-# - Gerador de gráficos do SISTEMA PRISIONAL (sistema_prisional.py, 27/11/2026):
-#   Silvana e Diego.
-ACESSO_SISTEMA_PRISIONAL = ("silvana.silva", "diego.figueiredo")
-# - Alerta de nomes no painel do DOE (doe_monitor.py, 03/12/2026):
-#   Diego e Henrique.
-ACESSO_ALERTA_DOE = ("diego.figueiredo", "henrique.santana")
-
+# As permissões granulares por usuário ("editar_prazos", "alerta_doe",
+# "sistema_prisional") ficam gravadas exclusivamente em SISTEMA CGAPE\usuarios.json
+# (fora do código-fonte e do repositório público). Para contas novas sem
+# dicionário explícito, o padrão segue apenas o perfil ("admin" vs. "usuario").
 PERMISSOES_TODAS = ("editar_prazos", "alerta_doe", "sistema_prisional")
 
 
 def _permissoes_padrao_legado(chave: str, perfil: str = "usuario") -> dict[str, bool]:
-    u = str(chave or "").strip().lower()
+    _ = chave
     eh_adm = (perfil == "admin")
     return {
-        "editar_prazos": eh_adm or (u in EDITORES_PRAZOS),
-        "alerta_doe": eh_adm or (u in ACESSO_ALERTA_DOE),
-        "sistema_prisional": u in ACESSO_SISTEMA_PRISIONAL,
+        "editar_prazos": eh_adm,
+        "alerta_doe": eh_adm,
+        "sistema_prisional": False,
     }
 
 
@@ -94,7 +105,7 @@ def pode_editar_prazos(sessao) -> bool:
     perms = s.get("permissoes")
     if isinstance(perms, dict) and "editar_prazos" in perms:
         return bool(perms["editar_prazos"])
-    return eh_admin(s) or (u in EDITORES_PRAZOS)
+    return eh_admin(s)
 
 
 def pode_sistema_prisional(sessao) -> bool:
@@ -107,7 +118,7 @@ def pode_sistema_prisional(sessao) -> bool:
     perms = s.get("permissoes")
     if isinstance(perms, dict) and "sistema_prisional" in perms:
         return bool(perms["sistema_prisional"])
-    return u in ACESSO_SISTEMA_PRISIONAL
+    return False
 
 
 def pode_alerta_doe(sessao) -> bool:
@@ -120,7 +131,7 @@ def pode_alerta_doe(sessao) -> bool:
     perms = s.get("permissoes")
     if isinstance(perms, dict) and "alerta_doe" in perms:
         return bool(perms["alerta_doe"])
-    return eh_admin(s) or (u in ACESSO_ALERTA_DOE)
+    return eh_admin(s)
 
 
 def eh_admin(sessao) -> bool:
@@ -213,6 +224,56 @@ def _ler_json(caminho):
         return json.load(f)
 
 
+# ------------------------------------------- integridade (achado M8) ------
+# Com CGAPE_CHAVE_INTEGRIDADE (ou CGAPE_CHAVE_INTEGRIDADE_ARQUIVO, caminho de
+# um arquivo com a chave) definida, o usuarios.json é assinado com HMAC-SHA256
+# a cada gravação e recusado na leitura se a assinatura não conferir — quem
+# editar o arquivo à mão na pasta da rede (ex.: trocar o próprio perfil para
+# "admin") deixa de ser aceito. A chave precisa estar em TODAS as máquinas
+# onde alguém faz login (o login também grava no arquivo). Sem a chave, o
+# comportamento é o de antes. Para assinar o arquivo atual uma primeira vez:
+#     python acesso.py --assinar
+def _chave_integridade() -> bytes | None:
+    valor = os.environ.get("CGAPE_CHAVE_INTEGRIDADE") or ""
+    arquivo = os.environ.get("CGAPE_CHAVE_INTEGRIDADE_ARQUIVO")
+    if not valor and arquivo:
+        try:
+            with open(arquivo, encoding="utf-8") as f:
+                valor = f.read().strip()
+        except OSError as exc:
+            log.error("Chave de integridade não lida (%s): %s", arquivo, exc)
+    return valor.encode("utf-8") if valor else None
+
+
+def _assinatura(dados: dict, chave: bytes) -> str:
+    corpo = {k: v for k, v in dados.items() if k != CAMPO_ASSINATURA}
+    canonico = json.dumps(corpo, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hmac.new(chave, canonico, hashlib.sha256).hexdigest()
+
+
+def _assinar(dados: dict) -> None:
+    chave = _chave_integridade()
+    if chave:
+        dados[CAMPO_ASSINATURA] = _assinatura(dados, chave)
+    else:
+        # Sem a chave não há como produzir uma assinatura válida: não deixa
+        # uma assinatura antiga (que deixaria de conferir) no arquivo.
+        dados.pop(CAMPO_ASSINATURA, None)
+
+
+def _integridade_ok(dados, origem: str) -> bool:
+    chave = _chave_integridade()
+    if not chave:
+        return True
+    assinatura = dados.get(CAMPO_ASSINATURA) if isinstance(dados, dict) else None
+    if isinstance(assinatura, str) and hmac.compare_digest(assinatura, _assinatura(dados, chave)):
+        return True
+    log.error("Cadastro de usuários com assinatura ausente ou inválida (%s) — arquivo recusado", origem)
+    registrar_evento("integridade_violada", categoria="seguranca",
+                     detalhe=f"Assinatura do cadastro de usuários não confere ({origem})")
+    return False
+
+
 def _gravar_json_atomico(caminho, dados):
     os.makedirs(os.path.dirname(caminho), exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".usuarios_", suffix=".tmp", dir=os.path.dirname(caminho))
@@ -286,20 +347,51 @@ class _Trava:
                 pass
 
 
+# Cache da leitura (13/12/2026): desde a auditoria de segurança a sessão web
+# é reconferida no cadastro a cada requisição (achado A2). A leitura só é
+# refeita quando o arquivo muda (data/tamanho), quando esta máquina grava, ou
+# depois de CACHE_SEGUNDOS — e a cópia de reserva só é regravada quando o
+# conteúdo muda (antes era regravada a cada leitura).
+CACHE_SEGUNDOS = 30.0
+_cache_lock = threading.Lock()
+_cache = {"assinatura": None, "quando": 0.0, "dados": None}
+
+
+def _invalidar_cache():
+    with _cache_lock:
+        _cache["assinatura"] = None
+        _cache["dados"] = None
+
+
 def _carregar():
     """(dados, gravavel). Rede/pasta principal primeiro; sem ela, cópia de reserva (só leitura)."""
     principal = caminho_usuarios()
-    if os.path.isfile(principal):
+    try:
+        st = os.stat(principal)
+    except OSError:
+        st = None
+    if st is not None and os.path.isfile(principal):
+        marca = (principal, st.st_mtime_ns, st.st_size, _chave_integridade())
+        with _cache_lock:
+            if (_cache["assinatura"] == marca and _cache["dados"] is not None
+                    and time.monotonic() - _cache["quando"] < CACHE_SEGUNDOS):
+                return copy.deepcopy(_cache["dados"]), True
         try:
             dados = _ler_json(principal)
+            if not _integridade_ok(dados, principal):
+                raise ValueError("assinatura de integridade inválida")
             _espelhar_reserva(dados)
+            with _cache_lock:
+                _cache.update(assinatura=marca, quando=time.monotonic(), dados=copy.deepcopy(dados))
             return dados, True
         except (OSError, ValueError) as exc:
             log.warning("Arquivo de usuários ilegível (%s): %s — usando a cópia de reserva", principal, exc)
     reserva = caminho_reserva()
     if os.path.isfile(reserva):
         try:
-            return _ler_json(reserva), False
+            dados = _ler_json(reserva)
+            if _integridade_ok(dados, reserva):
+                return dados, False
         except (OSError, ValueError) as exc:
             log.warning("Cópia de reserva dos usuários ilegível (%s): %s", reserva, exc)
     return None, False
@@ -310,15 +402,21 @@ def _alterar_raiz(funcao, fazer_backup=True):
     if not os.path.isfile(caminho_usuarios()):
         raise OSError("cadastro de usuários inacessível (pasta da rede fora do ar)")
     with _Trava():
+        _invalidar_cache()
         dados = _ler_json(caminho_usuarios())
+        if not _integridade_ok(dados, caminho_usuarios()):
+            raise OSError("cadastro de usuários com assinatura de integridade inválida — "
+                          "nenhuma alteração foi gravada")
         dados.setdefault("usuarios", {})
         resultado = funcao(dados)
         if fazer_backup:
             _backup()
             dados["revisao"] = int(dados.get("revisao") or 0) + 1
             dados["alterado_em"] = _agora().strftime("%d/%m/%Y %H:%M")
+        _assinar(dados)
         _gravar_json_atomico(caminho_usuarios(), dados)
         _espelhar_reserva(dados)
+        _invalidar_cache()
     return resultado
 
 
@@ -337,8 +435,10 @@ def _origem_execucao() -> str:
         try:
             from flask import has_request_context, request
             if has_request_context():
-                ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
-                return ip or "web"
+                # remote_addr já é o IP real quando há proxy confiável
+                # (ProxyFix em servidor_web.py); X-Forwarded-For direto do
+                # cliente não é usado, pois pode ser forjado (achado B1).
+                return seguranca.texto_para_log(request.remote_addr or "", 64) or "web"
         except Exception:
             pass
         return "web"
@@ -356,16 +456,18 @@ def registrar_evento(
     categoria: str = "acesso",
     extra: dict | None = None,
 ) -> None:
-    """Registra evento estruturado na trilha de auditoria (rede + reserva local)."""
+    """Registra evento estruturado na trilha de auditoria (rede + reserva local).
+    Texto vindo do usuário (ex.: o login digitado numa tentativa recusada) é
+    limpo e encurtado (seguranca.texto_para_log)."""
     evento = {
         "quando": _iso(_agora()),
-        "categoria": categoria,
-        "tipo": str(tipo or ""),
-        "usuario": str(usuario or "").strip().lower(),
-        "alvo": str(alvo or "").strip(),
+        "categoria": seguranca.texto_para_log(categoria, 40),
+        "tipo": seguranca.texto_para_log(tipo, 60),
+        "usuario": seguranca.texto_para_log(usuario, 80).lower(),
+        "alvo": seguranca.texto_para_log(alvo, 120),
         "modo": _modo_execucao(),
         "origem": _origem_execucao(),
-        "detalhe": str(detalhe or "").strip(),
+        "detalhe": seguranca.texto_para_log(detalhe, 1000),
     }
     if extra:
         evento["extra"] = extra
@@ -374,20 +476,34 @@ def registrar_evento(
     try:
         pasta_sis = pasta_sistema()
         if os.path.isdir(pasta_sis):
-            arq_rede = os.path.join(pasta_sis, NOME_AUDITORIA)
-            with open(arq_rede, "a", encoding="utf-8") as f:
-                f.write(linha)
+            _anexar_com_rodizio(os.path.join(pasta_sis, NOME_AUDITORIA), linha)
             gravou_rede = True
     except OSError:
         pass
     try:
         arq_loc = caminho_auditoria_local()
         os.makedirs(os.path.dirname(arq_loc), exist_ok=True)
-        with open(arq_loc, "a", encoding="utf-8") as f:
-            f.write(linha)
+        _anexar_com_rodizio(arq_loc, linha)
     except OSError as exc:
         if not gravou_rede:
             log.warning("Auditoria de acesso não gravada (%s): %s", tipo, exc)
+
+
+def _anexar_com_rodizio(caminho: str, linha: str) -> None:
+    """Acrescenta a linha; passando de MAX_BYTES_AUDITORIA, o arquivo vira
+    .1 (o .1 vira .2, ...), guardando no máximo MAX_ARQUIVOS_AUDITORIA antigos —
+    a trilha não cresce sem limite com tentativas automáticas (achado M1)."""
+    try:
+        if os.path.getsize(caminho) > MAX_BYTES_AUDITORIA:
+            for n in range(MAX_ARQUIVOS_AUDITORIA - 1, 0, -1):
+                antigo = f"{caminho}.{n}"
+                if os.path.exists(antigo):
+                    os.replace(antigo, f"{caminho}.{n + 1}")
+            os.replace(caminho, f"{caminho}.1")
+    except OSError:
+        pass
+    with open(caminho, "a", encoding="utf-8") as f:
+        f.write(linha)
 
 
 def ler_eventos_auditoria(limite: int = 1000) -> list[dict]:
@@ -429,6 +545,7 @@ def politicas_padrao() -> dict:
         "exigir_numero": True,
         "exigir_especial": True,
         "bloquear_nome_usuario": True,
+        "acesso_livre_ativo": True,
         "secoes_livre": list(SECOES_LIVRE),
     }
 
@@ -452,14 +569,18 @@ def obter_politicas(dados: dict | None = None) -> dict:
                 saida[ch] = max(mn, min(mx, int(cfg[ch])))
             except (TypeError, ValueError):
                 pass
-    for ch_b in ("exigir_letra", "exigir_numero", "exigir_especial", "bloquear_nome_usuario"):
+    for ch_b in ("exigir_letra", "exigir_numero", "exigir_especial", "bloquear_nome_usuario", "acesso_livre_ativo"):
         if ch_b in cfg:
             saida[ch_b] = bool(cfg[ch_b])
     if "secoes_livre" in cfg and isinstance(cfg["secoes_livre"], list):
         livres = [str(s).upper() for s in cfg["secoes_livre"] if str(s).upper() in SECOES_TODAS]
-        if livres:
-            saida["secoes_livre"] = livres
+        saida["secoes_livre"] = livres
     return saida
+
+
+def acesso_livre_permitido(dados: dict | None = None) -> bool:
+    pol = obter_politicas(dados)
+    return bool(pol.get("acesso_livre_ativo", True) and pol.get("secoes_livre"))
 
 
 def salvar_politicas(novas: dict, por: str = "admin") -> dict:
@@ -496,13 +617,67 @@ def _novo_hash(senha):
     return {"sal": sal, "hash": _hash(senha, sal), "iteracoes": ITERACOES}
 
 
+ITERACOES_LEGADO = 310_000   # registros gravados antes de existir o campo "iteracoes"
+
+
+def _iteracoes_de(registro) -> int:
+    try:
+        n = int(registro.get("iteracoes") or ITERACOES_LEGADO)
+    except (TypeError, ValueError):
+        n = ITERACOES_LEGADO
+    return max(1_000, min(n, 5_000_000))
+
+
 def _confere(registro, senha) -> bool:
     try:
         esperado = registro["hash"]
-        calculado = _hash(str(senha), registro["sal"], int(registro.get("iteracoes") or ITERACOES))
-    except (KeyError, ValueError, TypeError):
+        calculado = _hash(str(senha), registro["sal"], _iteracoes_de(registro))
+    except (KeyError, ValueError, TypeError, AttributeError):
         return False
     return hmac.compare_digest(calculado, esperado)
+
+
+def _precisa_rehash(registro) -> bool:
+    return _iteracoes_de(registro) < ITERACOES
+
+
+def _senha_repetida(registro, nova) -> bool:
+    """A senha nova já foi usada (histórico) ou está entre as expostas?"""
+    return any(isinstance(h, dict) and _confere(h, nova) for h in (registro.get("historico_senhas") or []))
+
+
+def _acrescentar_historico(registro, item: dict, exposta: bool = False) -> bool:
+    """Guarda {sal, hash, iteracoes} no histórico (as expostas nunca saem;
+    das demais, ficam as MAX_HISTORICO_SENHAS mais recentes). True se mudou."""
+    if not item.get("sal") or not item.get("hash"):
+        return False
+    historico = [h for h in (registro.get("historico_senhas") or []) if isinstance(h, dict)]
+    for h in historico:
+        if h.get("sal") == item["sal"] and h.get("hash") == item["hash"]:
+            if exposta and not h.get("exposta"):
+                h["exposta"] = True
+                registro["historico_senhas"] = historico
+                return True
+            return False
+    novo = {"sal": item["sal"], "hash": item["hash"], "iteracoes": _iteracoes_de(item)}
+    if exposta:
+        novo["exposta"] = True
+    historico.append(novo)
+    expostas = [h for h in historico if h.get("exposta")]
+    comuns = [h for h in historico if not h.get("exposta")][-MAX_HISTORICO_SENHAS:]
+    registro["historico_senhas"] = expostas + comuns
+    return True
+
+
+def _empilhar_senha_atual(registro) -> None:
+    _acrescentar_historico(registro, {"sal": registro.get("sal"), "hash": registro.get("hash"),
+                                      "iteracoes": _iteracoes_de(registro)})
+
+
+def _nova_versao_sessao(registro) -> None:
+    # Sessões web guardam a versão do cadastro; mudou aqui, elas caem na
+    # próxima requisição (achado A2).
+    registro["versao_sessao"] = int(registro.get("versao_sessao") or 0) + 1
 
 
 def problemas_senha(nova, usuario="", atual=None, politicas: dict | None = None):
@@ -539,12 +714,21 @@ def _sessao_de(chave, reg, liberar=True):
         "perfil": reg.get("perfil") or "usuario",
         "secoes": [s for s in (reg.get("secoes") or SECOES_TODAS) if s in SECOES_TODAS] if liberar else [],
         "permissoes": permissoes_de_registro(chave, reg) if liberar else {},
+        "versao": int(reg.get("versao_sessao") or 0),
     }
 
 
+def _login_digitado(usuario) -> str:
+    # O login vem do formulário: sem caracteres de controle e com teto de
+    # tamanho (os logins válidos têm no máximo 41 caracteres).
+    return seguranca.texto_para_log(usuario, 64).lower()
+
+
 def sessao_usuario(chave):
-    """Sessão de um usuário já autenticado (relançamento do programa).
-    Senha pendente de troca ou usuário inativo -> sem seções."""
+    """Sessão de um usuário já autenticado, montada do cadastro ATUAL
+    (relançamento do programa e reconferência da sessão web a cada
+    requisição). Senha pendente de troca -> sem seções; inativo, excluído ou
+    cadastro inacessível -> None."""
     chave = str(chave or "").strip().lower()
     dados, _g = _carregar()
     reg = ((dados or {}).get("usuarios") or {}).get(chave)
@@ -555,7 +739,11 @@ def sessao_usuario(chave):
 
 def sessao_livre():
     pol = obter_politicas()
-    return {"usuario": "", "nome": "Acesso livre", "perfil": "", "secoes": list(pol.get("secoes_livre") or SECOES_LIVRE), "permissoes": {}}
+    if not pol.get("acesso_livre_ativo", True):
+        secoes = []
+    else:
+        secoes = list(pol["secoes_livre"]) if "secoes_livre" in pol else list(SECOES_LIVRE)
+    return {"usuario": "", "nome": "Acesso livre", "perfil": "", "secoes": secoes, "permissoes": {}}
 
 
 def entrar(usuario, senha):
@@ -564,7 +752,7 @@ def entrar(usuario, senha):
       {"ok": False, "trocar_senha": True, "usuario", "nome"} -> senha certa, mas provisória
       {"ok": False, "mensagem": "..."}                       -> recusado
     """
-    chave = str(usuario or "").strip().lower()
+    chave = _login_digitado(usuario)
     dados, gravavel = _carregar()
     if dados is None:
         _hash(str(senha or "x"), "00" * 16)
@@ -572,40 +760,17 @@ def entrar(usuario, senha):
         return {"ok": False, "mensagem": "Cadastro de usuários inacessível (pasta da rede fora do ar). "
                                          "Use o ACESSO LIVRE ou tente de novo dentro da rede."}
     pol = obter_politicas(dados)
-    max_tent = int(pol.get("max_tentativas") or MAX_TENTATIVAS)
-    min_bloq = int(pol.get("minutos_bloqueio") or MINUTOS_BLOQUEIO)
 
     reg = (dados.get("usuarios") or {}).get(chave)
     if not reg or not senha or not reg.get("ativo", True):
         _hash(str(senha or "x"), "00" * 16)   # mesmo custo: não revela quem existe
         mot = "conta inativa" if (reg and not reg.get("ativo", True)) else "usuário inexistente ou senha vazia"
         registrar_evento("login_recusado", usuario=chave, detalhe=f"Tentativa recusada ({mot})")
-        return {"ok": False, "mensagem": "Usuário ou senha incorretos."}
-    bloqueio = _de_iso(reg.get("bloqueado_ate"))
-    if bloqueio and bloqueio > _agora():
-        minutos = max(1, int((bloqueio - _agora()).total_seconds() // 60) + 1)
-        registrar_evento("login_bloqueado", usuario=chave, detalhe=f"Conta bloqueada ({minutos} min restantes)")
-        return {"ok": False, "mensagem": f"Acesso bloqueado por excesso de tentativas. Tente de novo em {minutos} min "
-                                         "ou peça ao administrador para desbloquear."}
-    if not _confere(reg, senha):
-        if gravavel:
-            try:
-                def falha(us):
-                    r = us[chave]
-                    r["tentativas_falhas"] = int(r.get("tentativas_falhas") or 0) + 1
-                    if r["tentativas_falhas"] >= max_tent:
-                        r["bloqueado_ate"] = _iso(_agora() + dt.timedelta(minutes=min_bloq))
-                        r["tentativas_falhas"] = 0
-                        return True
-                    return False
-                if _alterar(falha, fazer_backup=False):
-                    registrar_evento("conta_bloqueada", usuario=chave, detalhe=f"Bloqueado por {min_bloq} min após {max_tent} tentativas falhas")
-                    return {"ok": False, "mensagem": f"Senha incorreta {max_tent} vezes seguidas: acesso "
-                                                     f"bloqueado por {min_bloq} minutos."}
-            except (OSError, TimeoutError, ValueError) as exc:
-                log.warning("Tentativa de senha errada não registrada (bloqueio por tentativas): %s", exc)
-        registrar_evento("login_senha_incorreta", usuario=chave, detalhe="Senha incorreta")
-        return {"ok": False, "mensagem": "Usuário ou senha incorretos."}
+        return {"ok": False, "mensagem": MENSAGEM_RECUSA}
+    if _conferir_com_bloqueio(chave, reg, senha, gravavel, pol, "login") is not None:
+        # Mesma mensagem para senha errada, conta bloqueada e usuário
+        # inexistente: a resposta não revela quais logins existem (achado B6).
+        return {"ok": False, "mensagem": MENSAGEM_RECUSA}
     # senha certa
     if reg.get("trocar_senha"):
         expira = _de_iso(reg.get("provisoria_expira_em"))
@@ -617,19 +782,63 @@ def entrar(usuario, senha):
                                              "da rede (pasta X:). Conecte-se e tente de novo."}
         registrar_evento("login_provisoria", usuario=chave, detalhe="Autenticado com senha provisória (aguardando troca)")
         return {"ok": False, "trocar_senha": True, "usuario": chave, "nome": reg.get("nome") or chave}
+    sess = _sessao_de(chave, reg)
     if gravavel:
         try:
             def registra_login(us):
-                us[chave]["tentativas_falhas"] = 0
-                us[chave].pop("bloqueado_ate", None)
-                us[chave]["ultimo_login"] = _iso(_agora())
-                us[chave]["total_logins"] = int(us[chave].get("total_logins") or 0) + 1
+                r = us[chave]
+                r["tentativas_falhas"] = 0
+                r.pop("bloqueado_ate", None)
+                r["ultimo_login"] = _iso(_agora())
+                r["total_logins"] = int(r.get("total_logins") or 0) + 1
+                if _precisa_rehash(r) and _confere(r, senha):
+                    # hash antigo (310.000 iterações): refeito com ITERACOES,
+                    # agora que a senha está em mãos (achado B4)
+                    r.update(_novo_hash(senha))
             _alterar(registra_login, fazer_backup=False)
-        except (OSError, TimeoutError, ValueError) as exc:
+        except (OSError, TimeoutError, ValueError, KeyError) as exc:
             log.warning("Registro de último login não gravado: %s", exc)
-    sess = _sessao_de(chave, reg)
     registrar_evento("login_ok", usuario=chave, detalhe=f"Login realizado ({sess['nome']} · perfil {sess['perfil']})")
     return {"ok": True, "sessao": sess}
+
+
+def _conferir_com_bloqueio(chave, reg, senha, gravavel, pol, contexto):
+    """Confere a senha respeitando e alimentando o bloqueio por tentativas.
+    Usada pelo login E pela troca de senha (achado A1: antes a troca conferia
+    a senha atual sem bloqueio nenhum). None = senha certa; senão o motivo
+    ("bloqueado", "bloqueou" ou "incorreta")."""
+    max_tent = int(pol.get("max_tentativas") or MAX_TENTATIVAS)
+    min_bloq = int(pol.get("minutos_bloqueio") or MINUTOS_BLOQUEIO)
+    bloqueio = _de_iso(reg.get("bloqueado_ate"))
+    if bloqueio and bloqueio > _agora():
+        _hash(str(senha or "x"), "00" * 16)   # mesmo custo de uma conferência
+        minutos = max(1, int((bloqueio - _agora()).total_seconds() // 60) + 1)
+        registrar_evento(f"{contexto}_bloqueado", usuario=chave, categoria="seguranca",
+                         detalhe=f"Tentativa com a conta bloqueada ({minutos} min restantes)")
+        return "bloqueado"
+    if _confere(reg, senha):
+        return None
+    if gravavel:
+        try:
+            def falha(us):
+                r = us[chave]
+                r["tentativas_falhas"] = int(r.get("tentativas_falhas") or 0) + 1
+                if r["tentativas_falhas"] >= max_tent:
+                    r["bloqueado_ate"] = _iso(_agora() + dt.timedelta(minutes=min_bloq))
+                    r["tentativas_falhas"] = 0
+                    return True
+                return False
+            if _alterar(falha, fazer_backup=False):
+                registrar_evento("conta_bloqueada", usuario=chave, categoria="seguranca",
+                                 detalhe=f"Bloqueado por {min_bloq} min após {max_tent} tentativas falhas ({contexto})")
+                return "bloqueou"
+        except (OSError, TimeoutError, ValueError, KeyError) as exc:
+            log.warning("Tentativa de senha errada não registrada (bloqueio por tentativas): %s", exc)
+    if contexto == "login":
+        registrar_evento("login_senha_incorreta", usuario=chave, detalhe="Senha incorreta")
+    else:
+        registrar_evento("troca_senha_falha", usuario=chave, detalhe="Senha atual incorreta na tentativa de troca")
+    return "incorreta"
 
 
 def autenticar(usuario, senha):
@@ -640,30 +849,39 @@ def autenticar(usuario, senha):
 
 def trocar_senha(usuario, atual, nova, confirmacao):
     """Troca obrigatória (senha provisória) ou voluntária. Confere a senha
-    atual de novo no servidor. Devolve {"ok", "mensagem", "sessao"?}."""
-    chave = str(usuario or "").strip().lower()
+    atual de novo no servidor, com o MESMO bloqueio por tentativas do login.
+    Devolve {"ok", "mensagem", "sessao"?}."""
+    chave = _login_digitado(usuario)
     if str(nova or "") != str(confirmacao or ""):
         return {"ok": False, "mensagem": "A confirmação não é igual à senha nova."}
     dados, gravavel = _carregar()
-    reg = ((dados or {}).get("usuarios") or {}).get(chave)
-    if not reg or not reg.get("ativo", True) or not _confere(reg, atual):
-        _hash(str(atual or "x"), "00" * 16)
-        registrar_evento("troca_senha_falha", usuario=chave, detalhe="Senha atual incorreta na tentativa de troca")
-        return {"ok": False, "mensagem": "Usuário ou senha atual incorretos."}
     if not gravavel:
+        # antes de olhar o usuário: a resposta não depende de ele existir
         return {"ok": False, "mensagem": "Troca de senha indisponível fora da rede (pasta X:)."}
+    reg = ((dados or {}).get("usuarios") or {}).get(chave)
+    if not reg or not reg.get("ativo", True) or not atual:
+        _hash(str(atual or "x"), "00" * 16)
+        registrar_evento("troca_senha_falha", usuario=chave,
+                         detalhe="Tentativa de troca recusada (usuário inexistente/inativo ou senha atual vazia)")
+        return {"ok": False, "mensagem": MENSAGEM_RECUSA}
+    pol = obter_politicas(dados)
+    if _conferir_com_bloqueio(chave, reg, atual, gravavel, pol, "troca_senha") is not None:
+        return {"ok": False, "mensagem": MENSAGEM_RECUSA}
     if reg.get("trocar_senha"):
         expira = _de_iso(reg.get("provisoria_expira_em"))
         if expira and expira < _agora():
             return {"ok": False, "mensagem": "Sua senha provisória expirou. Peça ao administrador uma nova."}
-    pol = obter_politicas(dados)
     erros = problemas_senha(nova, chave, atual, politicas=pol)
+    if not erros and _senha_repetida(reg, nova):
+        erros.append("ser diferente das senhas usadas anteriormente")
     if erros:
         return {"ok": False, "mensagem": "A senha nova precisa " + "; ".join(erros) + "."}
 
     def aplicar(us):
         r = us[chave]
+        _empilhar_senha_atual(r)
         r.update(_novo_hash(nova))
+        _nova_versao_sessao(r)
         r["trocar_senha"] = False
         r.pop("provisoria_expira_em", None)
         r["senha_alterada_em"] = _iso(_agora())
@@ -680,7 +898,7 @@ def trocar_senha(usuario, atual, nova, confirmacao):
     return {"ok": True, "mensagem": "Senha alterada.", "sessao": _sessao_de(chave, novo)}
 
 
-# ------------------------------------------------- administração (Diego) ----
+# ------------------------------------------------- administração (painel) ----
 def _validar_secoes(secoes):
     secoes = [str(s).upper() for s in (secoes or SECOES_TODAS)]
     ruins = [s for s in secoes if s not in SECOES_TODAS]
@@ -695,6 +913,25 @@ def _validar_login(chave: str) -> str:
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,40}", chave):
         raise ValueError("identificador de usuário inválido (use letras minúsculas, números, ponto, hífen ou sublinhado, 3 a 41 caracteres)")
     return chave
+
+
+TAMANHO_MINIMO_PROVISORIA = 8
+
+
+def _validar_senha_definida_pelo_admin(senha, chave, exigir_troca) -> None:
+    """Senha provisória (troca obrigatória no 1º login): mínimo de 8
+    caracteres, sem espaços. Senha definitiva escolhida pelo administrador:
+    a MESMA política das senhas pessoais (achado B5)."""
+    senha = str(senha or "")
+    if exigir_troca:
+        if len(senha) < TAMANHO_MINIMO_PROVISORIA:
+            raise ValueError(f"senha provisória muito curta (mínimo {TAMANHO_MINIMO_PROVISORIA} caracteres)")
+        if re.search(r"\s", senha):
+            raise ValueError("a senha provisória não pode ter espaços")
+        return
+    erros = problemas_senha(senha, chave)
+    if erros:
+        raise ValueError("a senha definitiva precisa " + "; ".join(erros))
 
 
 def _normalizar_permissoes(perms, chave: str, perfil: str) -> dict[str, bool]:
@@ -720,8 +957,7 @@ def criar_usuario(
     chave = _validar_login(usuario)
     if perfil not in PERFIS:
         raise ValueError("perfil inválido")
-    if not senha_provisoria or len(str(senha_provisoria)) < 6:
-        raise ValueError("senha inicial muito curta (mínimo 6 caracteres)")
+    _validar_senha_definida_pelo_admin(senha_provisoria, chave, exigir_troca)
     secoes = _validar_secoes(secoes)
 
     def aplicar(dados):
@@ -767,8 +1003,7 @@ def criar_usuario(
 def redefinir_senha(usuario, senha_provisoria, por="admin", exigir_troca=True, dias_validade=None):
     """Define nova senha pelo administrador (provisória c/ troca obrigatória por padrão, ou fixa) e desbloqueia."""
     chave = str(usuario or "").strip().lower()
-    if not senha_provisoria or len(str(senha_provisoria)) < 6:
-        raise ValueError("senha muito curta (mínimo 6 caracteres)")
+    _validar_senha_definida_pelo_admin(senha_provisoria, chave, exigir_troca)
 
     def aplicar(dados):
         us = dados.setdefault("usuarios", {})
@@ -778,7 +1013,9 @@ def redefinir_senha(usuario, senha_provisoria, por="admin", exigir_troca=True, d
         dias = int(dias_validade) if dias_validade is not None else int(pol.get("dias_provisoria") or DIAS_PROVISORIA)
         dias = max(1, min(90, dias))
         r = us[chave]
+        _empilhar_senha_atual(r)            # a pessoa não volta à senha anterior
         r.update(_novo_hash(senha_provisoria))
+        _nova_versao_sessao(r)              # sessões abertas caem (achado A2)
         r["trocar_senha"] = bool(exigir_troca)
         if exigir_troca:
             r["provisoria_expira_em"] = _iso(_agora() + dt.timedelta(days=dias))
@@ -883,6 +1120,11 @@ def alterar_usuario(
             us[nova_chave] = us.pop(chave)
             destino_chave = nova_chave
             mudancas.append(f"login renomeado '{chave}' -> '{nova_chave}'")
+        # Mudou o que a sessão autoriza (perfil, seções, permissões, status,
+        # troca obrigatória ou login): sessões web abertas caem (achado A2).
+        sensiveis = ("perfil=", "seções=", "permissões=", "ativado", "desativado", "troca obrigatória", "login renomeado")
+        if any(m.startswith(sensiveis) for m in mudancas):
+            _nova_versao_sessao(r)
         r["alterado_em"] = _iso(_agora())
         r["alterado_por"] = por
         return destino_chave, mudancas
@@ -971,3 +1213,62 @@ def listar_usuarios():
             "redefinida_por": r.get("redefinida_por") or "",
         })
     return saida
+
+
+# ------------------------------------------- senhas expostas (achado A4) ----
+def marcar_senha_exposta(usuario, sal_hex, hash_hex, iteracoes, por="seguranca", forcar_troca=True) -> dict:
+    """Registra um hash que vazou (ex.: no histórico público do git) como
+    senha proibida para a conta e, por padrão, exige troca de senha no
+    próximo login (a pessoa entra com a senha atual e define uma nova, que
+    não pode ser a exposta). Devolve {"usuario", "historico", "troca"}."""
+    chave = str(usuario or "").strip().lower()
+    item = {"sal": str(sal_hex or ""), "hash": str(hash_hex or ""), "iteracoes": int(iteracoes or ITERACOES_LEGADO)}
+    if not re.fullmatch(r"[0-9a-f]{32}", item["sal"]) or not re.fullmatch(r"[0-9a-f]{64}", item["hash"]):
+        raise ValueError("sal/hash em formato inesperado")
+
+    def aplicar(dados):
+        us = dados.setdefault("usuarios", {})
+        if chave not in us:
+            raise ValueError("usuário não encontrado")
+        r = us[chave]
+        mudou_hist = _acrescentar_historico(r, item, exposta=True)
+        mesma_senha = r.get("sal") == item["sal"] and r.get("hash") == item["hash"]
+        troca = False
+        if (forcar_troca or mesma_senha) and not r.get("trocar_senha"):
+            pol = obter_politicas(dados)
+            r["trocar_senha"] = True
+            r["provisoria_expira_em"] = _iso(_agora() + dt.timedelta(days=int(pol.get("dias_provisoria") or DIAS_PROVISORIA)))
+            _nova_versao_sessao(r)
+            troca = True
+        return {"usuario": chave, "historico": mudou_hist, "troca": troca, "mesma_senha": mesma_senha}
+
+    res = _alterar_raiz(aplicar)
+    registrar_evento("senha_exposta_bloqueada", usuario=por, alvo=chave, categoria="seguranca",
+                     detalhe=("Hash exposto registrado como senha proibida"
+                              + ("; troca de senha exigida no próximo login" if res["troca"] else "")))
+    return res
+
+
+def assinar_cadastro() -> str:
+    """Assina (HMAC) o usuarios.json atual com a chave de integridade."""
+    if not _chave_integridade():
+        raise RuntimeError("defina CGAPE_CHAVE_INTEGRIDADE (ou CGAPE_CHAVE_INTEGRIDADE_ARQUIVO) antes de assinar")
+    caminho = caminho_usuarios()
+    if not os.path.isfile(caminho):
+        raise OSError(f"cadastro não encontrado: {caminho}")
+    with _Trava():
+        dados = _ler_json(caminho)
+        _backup()
+        _assinar(dados)
+        _gravar_json_atomico(caminho, dados)
+        _espelhar_reserva(dados)
+        _invalidar_cache()
+    registrar_evento("cadastro_assinado", categoria="seguranca", detalhe="Cadastro de usuários assinado (HMAC)")
+    return caminho
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--assinar"]:
+        print("Cadastro assinado:", assinar_cadastro())
+    else:
+        print("Uso: python acesso.py --assinar   (com CGAPE_CHAVE_INTEGRIDADE definida)")

@@ -2861,7 +2861,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
     D=el?JSON.parse(el.textContent):{{campos:[],acoes:[]}};C={{}};
     (D.campos||[]).forEach(function(k,i){{C[k]=i;}});
   }}
-  function esc(t){{var d=document.createElement("div");d.textContent=t==null?"":String(t);return d.innerHTML;}}
+  function esc(t){{var d=document.createElement("div");d.textContent=t==null?"":String(t);return d.innerHTML.replace(/"/g,"&quot;").replace(/'/g,"&#39;");}}
   // velocímetro igual ao do PAC (arco de 250°, 76px; ver #pac-gauge em
   // gerar_pptx_pac.py), desenhado aqui mesmo (sem <use>)
   var ARCO='M 11.74 56.39 A 32.06 32.06 0 1 1 64.26 56.39';

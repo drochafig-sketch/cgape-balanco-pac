@@ -1056,6 +1056,13 @@ def _normalizar_link_ficha(texto):
     return texto
 
 
+def _link_http_ou_vazio(texto):
+    # Só endereços http(s) viram href (auditoria de segurança, achado B2):
+    # "javascript:..." ou "data:..." digitado na planilha fica de fora.
+    link = _normalizar_link_ficha(texto)
+    return link if re.match(r"^https?://", link, re.IGNORECASE) else ""
+
+
 # --- Controle de Qualidade do campo LINK LOCALIZAÇÃO ---
 # O campo existe para guardar o link do Google Maps do ponto da obra, e é
 # comum vir preenchido com o endereço escrito ("Rua Dr. Rodrigues Lima,
@@ -1648,7 +1655,7 @@ JS_FICHA_VISUAL = r"""
 
   function esc(t) {
     return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   function link(v) {
     v = String(v || "").trim();
@@ -7129,6 +7136,9 @@ def _api_tabela_dash_xlsx(filtros):
         # Descrição fixa na rolagem, como na tela (Item, Tipo e Descrição)
         ws.freeze_panes = "D2"
         ws.auto_filter.ref = ws.dimensions
+        # texto da planilha iniciado por "=" não vira fórmula (achado M2)
+        import seguranca
+        seguranca.neutralizar_planilha(wb)
         nome = f"Detalhamento das Ações PAC - {agora_bahia():%d-%m-%Y %Hh%M}.xlsx"
         pasta = os.path.join(os.path.expanduser("~"), "Downloads")
         os.makedirs(pasta, exist_ok=True)
@@ -10044,13 +10054,54 @@ import acesso
 
 _SESSAO_DESKTOP = {}
 
+# Sessão web (auditoria de segurança de 13/12/2026, achado A2): o cookie
+# assinado guarda SÓ o login, a versão da conta e os horários — nunca perfil,
+# seções ou permissões. A cada requisição a sessão é remontada do cadastro
+# atual (acesso.sessao_usuario): conta desativada, excluída, rebaixada, com
+# seções mudadas ou senha trocada perde o acesso já na requisição seguinte
+# (acesso.py incrementa "versao_sessao"). Validade: 8 h desde o login e 30 min
+# sem uso. O Acesso Livre também segue a política atual a cada requisição.
+SESSAO_VALIDADE_MAXIMA_S = 8 * 3600
+SESSAO_OCIOSA_S = 30 * 60
+_SESSAO_RENOVA_S = 60   # "ultimo uso" regravado no cookie no máximo 1x/min
+
+
+def _sessao_web_resolvida(session):
+    bruto = session.get("cgape_sessao")
+    if not isinstance(bruto, dict):
+        return {}
+    agora = time.time()
+    try:
+        emitido = float(bruto.get("emitido") or 0)
+        ultimo = float(bruto.get("ultimo") or 0)
+    except (TypeError, ValueError):
+        emitido = ultimo = 0
+    if (not emitido or emitido > agora + 60 or agora - emitido > SESSAO_VALIDADE_MAXIMA_S
+            or agora - ultimo > SESSAO_OCIOSA_S):
+        session.pop("cgape_sessao", None)
+        return {}
+    if bruto.get("livre"):
+        sessao = acesso.sessao_livre()
+    else:
+        sessao = acesso.sessao_usuario(bruto.get("usuario"))
+        if (not sessao or not sessao.get("secoes")
+                or int(sessao.get("versao") or 0) != int(bruto.get("versao") or 0)):
+            session.pop("cgape_sessao", None)
+            return {}
+    if agora - ultimo > _SESSAO_RENOVA_S:
+        bruto = dict(bruto, ultimo=agora)
+        session["cgape_sessao"] = bruto
+    return sessao
+
 
 def _sessao_atual():
     if MODO_WEB:
         try:
-            from flask import has_request_context, session
+            from flask import g, has_request_context, session
             if has_request_context():
-                return dict(session.get("cgape_sessao") or {})
+                if "cgape_sessao" not in g:
+                    g.cgape_sessao = _sessao_web_resolvida(session)
+                return dict(g.cgape_sessao)
         except Exception as exc:
             log.warning("Sessão web não lida: %s", exc)
         return {}
@@ -10060,12 +10111,21 @@ def _sessao_atual():
 def _gravar_sessao(dados):
     if MODO_WEB:
         try:
-            from flask import session
-            if dados:
-                session["cgape_sessao"] = dados
-            else:
-                session.pop("cgape_sessao", None)
-            return
+            from flask import g, has_request_context, session
+            if has_request_context():
+                # sessão nova a cada login/saída (descarta o que havia no cookie)
+                session.clear()
+                if dados:
+                    agora = time.time()
+                    compacto = {"emitido": agora, "ultimo": agora}
+                    if dados.get("usuario"):
+                        compacto.update(usuario=dados["usuario"], versao=int(dados.get("versao") or 0))
+                    else:
+                        compacto["livre"] = True
+                    session["cgape_sessao"] = compacto
+                    session.permanent = True   # cookie expira junto (PERMANENT_SESSION_LIFETIME)
+                g.cgape_sessao = dict(dados or {})
+                return
         except Exception as exc:
             log.warning("Sessão web não gravada: %s", exc)
     _SESSAO_DESKTOP.clear()
@@ -10109,6 +10169,9 @@ def _api_trocar_senha(usuario=None, atual=None, nova=None, confirmacao=None):
 
 
 def _api_acesso_livre():
+    if not acesso.acesso_livre_permitido():
+        acesso.registrar_evento("acesso_livre_recusado", usuario="", detalhe="Tentativa com Acesso Livre desativado nas políticas")
+        return {"ok": False, "mensagem": "O Acesso Livre está desativado pelo administrador. Entre com seu usuário e senha."}
     _gravar_sessao(acesso.sessao_livre())
     acesso.registrar_evento("acesso_livre", usuario="", detalhe="Entrada pelo botão Acesso Livre")
     return {"ok": True, "nome": "Acesso livre"}
@@ -10176,7 +10239,10 @@ def _tela_inicial():
 
 def montar_html_login():
     # Tela de acesso (25/11/2026): mesmo cabeçalho e tokens da HOME.
+    import paginas_legais
     logo_governo = iv.data_uri_logo("GOVERNO.png")
+    livre_permitido = acesso.acesso_livre_permitido()
+    rodape_e_modais = paginas_legais.bloco_rodape_e_modais_legais(MODO_WEB)
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10185,24 +10251,29 @@ def montar_html_login():
 <style>
 {iv.CSS_TOKENS}
 * {{ box-sizing:border-box; }}
-body {{ margin:0; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS}; color:{iv.hex_css(iv.NAVY)}; }}
+body {{ margin:0; min-height:100vh; display:flex; flex-direction:column; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS}; color:{iv.hex_css(iv.NAVY)}; }}
+.ivp-cabecalho h1.ivp-titulo {{ margin:0; font-size:30px; font-weight:700; line-height:1.15; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
-button:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
-html[data-tema="escuro"] button:focus-visible {{ outline-color:#7DBBF3; }}
+button:focus-visible, a:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
+html[data-tema="escuro"] button:focus-visible, html[data-tema="escuro"] a:focus-visible {{ outline-color:#7DBBF3; }}
 @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
-.login-corpo {{ min-height:calc(100vh - 96px); display:flex; align-items:center; justify-content:center; padding:40px 20px; }}
-.login-cartao {{ background:#fff; border:1px solid {iv.hex_css(iv.CINZA_BORDA)}; border-radius:14px; width:400px; max-width:100%;
-  padding:34px 32px 28px; box-shadow:{iv.SOMBRA_HOVER}; }}
-.login-cartao h1 {{ margin:0; font-size:20px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; }}
-.login-cartao .sub {{ margin:6px 0 22px; font-size:13px; color:{iv.hex_css(iv.CINZA_TEXTO)}; }}
+.login-corpo {{ flex:1 0 auto; display:flex; align-items:center; justify-content:center; padding:34px 20px; }}
+.login-cartao {{ background:#fff; border:1px solid #8A94A6; border-radius:14px; width:412px; max-width:100%;
+  padding:32px 30px 24px; box-shadow:{iv.SOMBRA_HOVER}; }}
+.login-cartao h2 {{ margin:0; font-size:20px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; }}
+.login-cartao .sub {{ margin:6px 0 20px; font-size:13px; color:{iv.hex_css(iv.CINZA_TEXTO)}; }}
 .login-campo {{ display:block; margin-bottom:14px; }}
 .login-campo .rot {{ display:block; font-size:12px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
   color:{iv.hex_css(iv.CINZA_TEXTO)}; margin-bottom:6px; }}
 .login-campo .caixa {{ position:relative; display:block; }}
 .login-campo input {{ width:100%; padding:11px 12px; font:inherit; font-size:14px; color:inherit; background:#fff;
-  border:1px solid {iv.hex_css(iv.CINZA_BORDA)}; border-radius:8px; outline:none; }}
-.login-campo input:focus {{ border-color:{iv.hex_css(iv.AZUL)}; box-shadow:0 0 0 3px rgba(11,92,173,.15); }}
+  border:1px solid #8A94A6; border-radius:8px; outline:none; }}
+.login-campo input:focus {{ border-color:{iv.hex_css(iv.AZUL)}; box-shadow:0 0 0 3px rgba(11,92,173,.22); }}
 .login-campo input.senha {{ padding-right:44px; }}
+.login-lembrar {{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:{iv.hex_css(iv.CINZA_TEXTO)}; margin:-2px 0 10px; cursor:pointer; }}
+.login-lembrar input {{ width:15px; height:15px; margin:0; accent-color:{iv.hex_css(iv.AZUL)}; }}
+.login-lgpd {{ margin:14px 0 0; padding-top:12px; border-top:1px solid {iv.hex_css(iv.CINZA_BORDA)}; font-size:11.5px; line-height:1.45; color:{iv.hex_css(iv.CINZA_TEXTO)}; text-align:center; }}
+.login-lgpd a {{ color:{iv.hex_css(iv.AZUL)}; font-weight:700; text-decoration:underline; }}
 .login-olho {{ position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:none;
   color:{iv.hex_css(iv.CINZA_TEXTO)}; cursor:pointer; padding:6px; border-radius:6px; display:flex; }}
 .login-olho:hover {{ color:{iv.hex_css(iv.AZUL)}; }}
@@ -10217,10 +10288,13 @@ html[data-tema="escuro"] button:focus-visible {{ outline-color:#7DBBF3; }}
 .login-livre small {{ display:block; font-weight:400; font-size:12px; color:{iv.hex_css(iv.CINZA_TEXTO)}; margin-top:2px; }}
 html[data-tema="escuro"] {{ color-scheme:dark; }}
 html[data-tema="escuro"] body {{ background:#0A1628; color:#EAF0F7; }}
-html[data-tema="escuro"] .login-cartao {{ background:#13233B; border-color:#1C304D; box-shadow:0 4px 16px rgba(0,0,0,.45); }}
+html[data-tema="escuro"] .login-cartao {{ background:#13233B; border-color:#4A6382; box-shadow:0 4px 16px rgba(0,0,0,.45); }}
 html[data-tema="escuro"] .login-cartao .sub, html[data-tema="escuro"] .login-campo .rot,
-html[data-tema="escuro"] .login-ou, html[data-tema="escuro"] .login-livre small {{ color:#AEBBCD; }}
-html[data-tema="escuro"] .login-campo input {{ background:#0A1628; border-color:#1C304D; color:#EAF0F7; }}
+html[data-tema="escuro"] .login-ou, html[data-tema="escuro"] .login-livre small,
+html[data-tema="escuro"] .login-lembrar, html[data-tema="escuro"] .login-lgpd {{ color:#AEBBCD; }}
+html[data-tema="escuro"] .login-lgpd {{ border-top-color:#2A4365; }}
+html[data-tema="escuro"] .login-lgpd a {{ color:#7DBBF3; }}
+html[data-tema="escuro"] .login-campo input {{ background:#0A1628; border-color:#4A6382; color:#EAF0F7; }}
 html[data-tema="escuro"] .login-campo input:focus {{ border-color:#7DBBF3; box-shadow:0 0 0 3px rgba(125,187,243,.18); }}
 html[data-tema="escuro"] .login-ou::before, html[data-tema="escuro"] .login-ou::after {{ background:#1C304D; }}
 html[data-tema="escuro"] .login-livre {{ color:#EAF0F7; border-color:#1C304D; }}
@@ -10237,7 +10311,7 @@ html[data-tema="escuro"] .login-olho {{ color:#AEBBCD; }}
 .troca-regras li::before {{ content:"○"; position:absolute; left:4px; }}
 .troca-regras li.ok {{ color:{iv.hex_css(iv.VERDE)}; }}
 .troca-regras li.ok::before {{ content:"✓"; font-weight:800; }}
-.login-campo[hidden], .login-cartao[hidden], .troca-aviso[hidden] {{ display:none; }}
+.login-campo[hidden], .login-cartao[hidden], .troca-aviso[hidden], .login-ou[hidden], .login-livre[hidden] {{ display:none; }}
 html[data-tema="escuro"] .login-link {{ color:#7DBBF3; }}
 html[data-tema="escuro"] .troca-aviso {{ background:rgba(125,187,243,.08); border-color:rgba(125,187,243,.3); }}
 html[data-tema="escuro"] .troca-regras {{ color:#AEBBCD; }}
@@ -10246,14 +10320,14 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
 <script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");else{{var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="{iv.hex_css(iv.CINZA_CLARO)}";}}}})();</script>
 </head>
 <body>
-<div class="ivp-cabecalho">
-  <div class="ivp-titulo">CGAPE</div>
+<header class="ivp-cabecalho" role="banner">
+  <h1 class="ivp-titulo">CGAPE</h1>
   <div class="ivp-subtitulo">COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</div>
   <img class="ivp-governo-logo" src="{logo_governo}" alt="Governo do Estado da Bahia">
-</div>
-<div class="login-corpo">
-  <form class="login-cartao" id="login-form" novalidate>
-    <h1>Acesso ao painel</h1>
+</header>
+<main class="login-corpo" id="conteudo-principal">
+  <form class="login-cartao" id="login-form" novalidate aria-labelledby="login-titulo">
+    <h2 id="login-titulo">Acesso ao painel</h2>
     <p class="sub">Entre com seu usuário e senha para ver todas as seções.</p>
     <label class="login-campo"><span class="rot">Usuário</span>
       <span class="caixa"><input type="text" id="login-usuario" name="usuario" autocomplete="username" placeholder="nome.sobrenome…" autocapitalize="off" spellcheck="false"></span></label>
@@ -10262,17 +10336,19 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
       <button type="button" class="login-olho" id="login-olho" title="Mostrar a senha" aria-label="Mostrar a senha" aria-pressed="false">
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button></span></label>
+    <label class="login-lembrar"><input type="checkbox" id="login-lembrar"> <span>Lembrar meu usuário neste dispositivo</span></label>
     <div class="login-erro" id="login-erro" role="alert"></div>
     <button type="submit" class="ivp-botao login-entrar" id="login-entrar">ENTRAR</button>
-    <div class="login-ou">ou</div>
-    <button type="button" class="login-livre" id="login-livre">ACESSO LIVRE
+    <div class="login-ou" id="login-ou"{'' if livre_permitido else ' hidden'}>ou</div>
+    <button type="button" class="login-livre" id="login-livre"{'' if livre_permitido else ' hidden'}>ACESSO LIVRE
       <small>Balanço PAC e Ações em Monitoramento</small></button>
     <button type="button" class="login-link" id="login-ir-troca">Trocar minha senha</button>
+    <p class="login-lgpd">Acesso institucional monitorado para fins de segurança e auditoria (LGPD, art. 23). Consulte a <a href="/privacidade" data-cgape-legal="privacidade">Política de Privacidade</a> e os <a href="/termos" data-cgape-legal="termos">Termos de Uso</a>.</p>
   </form>
   <!-- Gestão de senhas (27/11/2026): troca obrigatória (senha provisória)
        ou voluntária. As regras são conferidas de novo no Python (acesso.py). -->
-  <form class="login-cartao" id="troca-form" novalidate hidden>
-    <h1 id="troca-titulo">Defina sua nova senha</h1>
+  <form class="login-cartao" id="troca-form" novalidate hidden aria-labelledby="troca-titulo">
+    <h2 id="troca-titulo">Defina sua nova senha</h2>
     <p class="sub" id="troca-sub">Primeiro acesso: troque a senha provisória por uma de seu conhecimento.</p>
     <div class="troca-aviso" id="troca-aviso" hidden></div>
     <label class="login-campo" id="troca-campo-usuario"><span class="rot">Usuário</span>
@@ -10296,8 +10372,10 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
     <div class="login-erro" id="troca-erro" role="alert"></div>
     <button type="submit" class="ivp-botao login-entrar" id="troca-salvar">SALVAR NOVA SENHA E ENTRAR</button>
     <button type="button" class="login-link" id="troca-voltar">Voltar</button>
+    <p class="login-lgpd">Sua senha é protegida por hash criptográfico irreversível. Veja a <a href="/privacidade" data-cgape-legal="privacidade">Política de Privacidade</a>.</p>
   </form>
-</div>
+</main>
+{rodape_e_modais}
 <script>
   function apiDesktop() {{ return !!(window.pywebview && window.pywebview.api); }}
   async function chamar(nome) {{
@@ -10312,9 +10390,23 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
   }}
   var campoUsuario = document.getElementById("login-usuario");
   var campoSenha = document.getElementById("login-senha");
+  var chkLembrar = document.getElementById("login-lembrar");
   var erro = document.getElementById("login-erro");
   var entrar = document.getElementById("login-entrar");
-  try {{ campoUsuario.value = localStorage.getItem("cgapeUltimoUsuario") || ""; }} catch (e) {{}}
+  function persistirUsuarioOpcional(u) {{
+    try {{
+      var permitido = !window.cgapePodeSalvarPreferencia || window.cgapePodeSalvarPreferencia();
+      if (chkLembrar && chkLembrar.checked && permitido) {{
+        localStorage.setItem("cgapeUltimoUsuario", (u || "").trim().toLowerCase());
+      }} else {{
+        localStorage.removeItem("cgapeUltimoUsuario");
+      }}
+    }} catch (e) {{}}
+  }}
+  try {{
+    var uSalvo = localStorage.getItem("cgapeUltimoUsuario") || "";
+    if (uSalvo) {{ campoUsuario.value = uSalvo; if (chkLembrar) chkLembrar.checked = true; }}
+  }} catch (e) {{}}
   (campoUsuario.value ? campoSenha : campoUsuario).focus();
   document.getElementById("login-olho").onclick = function () {{
     var mostrar = campoSenha.type === "password";
@@ -10331,12 +10423,12 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
     try {{
       var r = await chamar("login", campoUsuario.value.trim(), campoSenha.value);
       if (r && r.ok) {{
-        try {{ localStorage.setItem("cgapeUltimoUsuario", campoUsuario.value.trim().toLowerCase()); }} catch (e) {{}}
+        persistirUsuarioOpcional(campoUsuario.value);
         await irParaHome();
         return;
       }}
       if (r && r.trocar_senha) {{
-        try {{ localStorage.setItem("cgapeUltimoUsuario", campoUsuario.value.trim().toLowerCase()); }} catch (e) {{}}
+        persistirUsuarioOpcional(campoUsuario.value);
         mostrarTroca(true, campoUsuario.value.trim(), campoSenha.value, r.nome);
         entrar.disabled = false; entrar.textContent = "ENTRAR";
         return;
@@ -10349,8 +10441,10 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
     entrar.disabled = false; entrar.textContent = "ENTRAR";
   }});
   document.getElementById("login-livre").onclick = async function () {{
+    erro.textContent = "";
     var r = await chamar("acesso_livre");
-    if (r && r.ok) await irParaHome();
+    if (r && r.ok) {{ await irParaHome(); return; }}
+    erro.textContent = (r && r.mensagem) || "O Acesso Livre não está disponível.";
   }};
 
   // ---- troca de senha (27/11/2026) ----
@@ -10428,7 +10522,7 @@ html[data-tema="escuro"] .troca-regras li.ok {{ color:#66BB6A; }}
     try {{
       var r = await chamar("trocar_senha", tUsuario.value.trim(), tAtual.value, tNova.value, tConf.value);
       if (r && r.ok) {{
-        try {{ localStorage.setItem("cgapeUltimoUsuario", tUsuario.value.trim().toLowerCase()); }} catch (e) {{}}
+        persistirUsuarioOpcional(tUsuario.value);
         tSalvar.textContent = "SENHA ALTERADA — ENTRANDO…";
         await irParaHome();
         return;
@@ -10479,6 +10573,8 @@ def montar_html_home(abrir_admin=False):
         except Exception:
             atualizacao_doe = "Pasta do DOE inacessível (rede) ou ainda sem dados"
     from html import escape as _escapar_html
+    import paginas_legais
+    rodape_e_modais_home = paginas_legais.bloco_rodape_e_modais_legais(MODO_WEB)
     nome_sessao = _escapar_html(sessao.get("nome") or "")
     rotulo_sair = "Sair" if sessao.get("usuario") else "Entrar com usuário"
     logo_pac = iv.data_uri_logo("PAC.png")
@@ -10512,9 +10608,10 @@ def montar_html_home(abrir_admin=False):
 * {{ box-sizing:border-box; }}
 body {{ margin:0; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS};
   color:{iv.hex_css(iv.NAVY)}; }}
+.ivp-cabecalho h1.ivp-titulo {{ margin:0; font-size:30px; font-weight:700; line-height:1.15; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
-button:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
-html[data-tema="escuro"] button:focus-visible {{ outline-color:#7DBBF3; }}
+button:focus-visible, a:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
+html[data-tema="escuro"] button:focus-visible, html[data-tema="escuro"] a:focus-visible {{ outline-color:#7DBBF3; }}
 @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
 /* Sem barra de rolagem (pedido do usuário em 26/11/2026): a página ocupa
    exatamente a altura da janela — cabeçalho + barra da sessão + corpo
@@ -10580,16 +10677,16 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
 <script>(function(){{var t="escuro";try{{t=localStorage.getItem("cgapeTemaV2")||"escuro";}}catch(e){{}}if(t==="escuro")document.documentElement.setAttribute("data-tema","escuro");else{{var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="{iv.hex_css(iv.CINZA_CLARO)}";}}}})();</script>
 </head>
 <body>
-<div class="ivp-cabecalho">
-  <div class="ivp-titulo">CGAPE</div>
+<header class="ivp-cabecalho" role="banner">
+  <h1 class="ivp-titulo">CGAPE</h1>
   <div class="ivp-subtitulo">COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</div>
   <img class="ivp-governo-logo" src="{logo_governo}" alt="Governo do Estado da Bahia">
-</div>
-<div class="home-sessao"><span>{nome_sessao}</span>{'<button type="button" class="home-btn-admin" id="home-admin" title="Painel de Gestão do Administrador"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>Painel do Administrador</button>' if admin_liberado else ''}<button type="button" id="home-sair">{rotulo_sair}</button></div>
-<div class="home-corpo">
+</header>
+<div class="home-sessao" role="region" aria-label="Sessão do usuário"><span>{nome_sessao}</span>{'<button type="button" class="home-btn-admin" id="home-admin" title="Painel de Gestão do Administrador"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>Painel do Administrador</button>' if admin_liberado else ''}<button type="button" id="home-sair">{rotulo_sair}</button></div>
+<main class="home-corpo" id="conteudo-principal">
   <div class="home-cartoes">
     <button type="button" class="home-cartao" id="home-pac" aria-label="Abrir Balanço PAC - Bahia">
-      <img class="home-cartao-logo" src="{logo_pac}" alt="PAC">
+      <img class="home-cartao-logo" src="{logo_pac}" alt="">
       <span class="home-cartao-rotulo">Balanço PAC - Bahia</span>
       <span class="home-cartao-sub">Painel de filtros, relatório e apresentação</span>
       <span class="home-cartao-data">{atualizacao_pac}</span>
@@ -10634,7 +10731,8 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
       <span class="home-cartao-data">{atualizacao_doe}</span>
     </button>
   </div>
-</div>
+</main>
+{rodape_e_modais_home}
 <script>
   function pacApiDesktopDisponivel() {{ return !!(window.pywebview && window.pywebview.api); }}
   async function irPara(destino) {{
@@ -14367,8 +14465,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   <div id="ficha-multiplos-painel">
     <div class="modal-titulo" id="ficha-multiplos-titulo">Mais de uma ação encontrada — escolha uma</div>
     <div class="ficha-multiplos-busca">
-      <input type="text" id="busca-ficha-descricao" class="ficha-multiplos-busca-input" placeholder="Filtrar por Descrição…" autocomplete="off">
-      <input type="text" id="busca-ficha-municipio" class="ficha-multiplos-busca-input" placeholder="Filtrar por Município…" autocomplete="off">
+      <input type="text" id="busca-ficha-descricao" class="ficha-multiplos-busca-input" placeholder="Filtrar por Descrição…" aria-label="Filtrar ações por descrição" autocomplete="off">
+      <input type="text" id="busca-ficha-municipio" class="ficha-multiplos-busca-input" placeholder="Filtrar por Município…" aria-label="Filtrar ações por município" autocomplete="off">
     </div>
     <div id="ficha-multiplos-lista" class="ficha-multiplos-lista"></div>
     <div class="modal-rodape">
@@ -16197,7 +16295,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   var _cardsFundo = null, _cardsPedido = 0;
   var _GAUGE_ARCO = "M 11.74 56.39 A 32.06 32.06 0 1 1 64.26 56.39";
   var _ICONE_LOCAL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
-  function _escCards(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; }
+  // aspas também (o valor vai dentro de href="..."; innerHTML não as escapa)
+  function _escCards(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
   function _gaugeCards(v) {
     if (v == null) return '<div class="cards-sem-gauge">Avanço<br>não<br>informado</div>';
     v = Math.max(0, Math.min(100, v));
@@ -17847,13 +17946,12 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
   async function compartilharQualidadeWhatsapp() {
     if (!_avisoQualidadeAtual) return;
+    if (!window.confirm("Você está prestes a abrir o WhatsApp (serviço externo de terceiros) com o resumo selecionado. Deseja continuar?")) return;
     var texto = montarTextoCompartilhamentoQualidade(_avisoQualidadeAtual);
     if (pacApiDesktopDisponivel()) {
       await window.pywebview.api.compartilhar_whatsapp(texto);
     } else {
-      // Num navegador comum não precisa passar pelo servidor — o próprio
-      // JS já sabe montar o link do WhatsApp Web.
-      window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank");
+      window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener,noreferrer");
     }
   }
   document.getElementById("modal-btn-whatsapp").onclick = compartilharQualidadeWhatsapp;
@@ -18426,7 +18524,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   function escaparHtmlFicha(texto) {
     var div = document.createElement("div");
     div.textContent = texto == null ? "" : String(texto);
-    return div.innerHTML;
+    // aspas também: o resultado vai dentro de href="..." (innerHTML não as escapa)
+    return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function definicaoSecoesFicha() {
@@ -20214,7 +20313,9 @@ def _acoes_para_cards(df):
             "mu": str(r[col_municipio]) if pd.notna(r[col_municipio]) else "",
             "ex": ficha.get("executor") or "",
             "ds": ficha.get("descricao") or "",
-            "lk": ficha.get("link_localizacao") or "",
+            # só http(s): um "javascript:..." vindo da planilha não vira
+            # link clicável no card (auditoria de segurança, achado B2)
+            "lk": _link_http_ou_vazio(ficha.get("link_localizacao")),
             "av": round(float(avanco), 2) if pd.notna(avanco) else None,
             "dt": data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             "fase": 1 if na_exec else 0,
@@ -20514,7 +20615,7 @@ def _api_prisional_abrir():
     def permitido():
         return acesso.pode_sistema_prisional(_sessao_atual())
     if not permitido():
-        return {"ok": False, "mensagem": "Acesso restrito: o Sistema Prisional é só para Silvana e Diego."}
+        return {"ok": False, "mensagem": "Acesso restrito: o Sistema Prisional é só para usuários com essa permissão."}
     try:
         import sistema_prisional
 
@@ -20558,7 +20659,7 @@ def _api_doe_atualizar(dias=None):
 # Cadastro do Controle de Prazos no próprio sistema (pedido do usuário em
 # 25/11/2026): a permissão é conferida AQUI, no Python — a tela só esconde os
 # botões; quem não é editor (acesso.EDITORES_PRAZOS) nunca grava.
-_SEM_EDICAO_PRAZOS = {"ok": False, "mensagem": "Somente a Silvana e o Diego podem alterar o Controle de Prazos; os demais usuários visualizam."}
+_SEM_EDICAO_PRAZOS = {"ok": False, "mensagem": "Somente usuários com a permissão \"Editar Prazos\" podem alterar o Controle de Prazos; os demais visualizam."}
 
 
 def _api_prazos_salvar(item=None, revisao=None):

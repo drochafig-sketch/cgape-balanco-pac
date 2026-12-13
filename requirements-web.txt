@@ -13,6 +13,9 @@
 # desktop por causa da cadeia pywebview → pythonnet → clr_loader).
 flask==3.1.2
 gunicorn==23.0.0
+# servidor de produção para a rede local no Windows (COMPARTILHAR_NA_REDE.bat),
+# no lugar do servidor de desenvolvimento do Flask — auditoria de 13/12/2026
+waitress==3.0.2
 et_xmlfile==2.0.0
 lxml==6.1.1
 numpy==2.5.1

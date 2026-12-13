@@ -8,8 +8,8 @@ destaques e contornos da seção.
 
 Dados: desde 25/11/2026 as ações são cadastradas no PRÓPRIO SISTEMA (ver
 "CADASTRO NO PRÓPRIO SISTEMA" abaixo): arquivo "Controle de Prazos -
-dados.json" na pasta de rede ...\\PAUTAS REUNIÕES, editado pela tela (só a
-Silvana e o Diego; os demais visualizam). A planilha antiga
+dados.json" na pasta de rede ...\\PAUTAS REUNIÕES, editado pela tela (apenas
+usuários com permissão "editar_prazos" em usuarios.json; os demais visualizam). A planilha antiga
     ...\\PAUTAS REUNIÕES\\Controle de Prazos - Pauta Governador (Portos e Transporte).xlsx
 só serve para a importação inicial. Cópia local de reserva em
 %LOCALAPPDATA%\\CGAPE, usada (só leitura) quando a rede não está acessível.
@@ -187,8 +187,8 @@ def _mtime(caminho):
 # =====================================================================
 # CADASTRO NO PRÓPRIO SISTEMA (pedido do usuário em 25/11/2026): a planilha
 # deixa de ser a fonte — as ações são criadas/editadas/excluídas na tela
-# (só pelo .exe, na rede; só Silvana e Diego editam, os demais visualizam — ver
-# acesso.EDITORES_PRAZOS). Os dados ficam num arquivo JSON na MESMA pasta de
+# (só pelo .exe, na rede; apenas contas com permissão editar_prazos editam, os demais visualizam — ver
+# acesso.pode_editar_prazos). Os dados ficam num arquivo JSON na MESMA pasta de
 # rede da antiga planilha (todas as máquinas veem a mesma versão):
 #   ...\PAUTAS REUNIÕES\Controle de Prazos - dados.json      (dados)
 #   ...\PAUTAS REUNIÕES\Controle de Prazos - historico.jsonl (quem/quando/o quê)
@@ -326,7 +326,7 @@ def api_dados(pode_editar=False, pode_prisional=False):
             "revisao": dados.get("revisao"),
             "pode_editar": bool(pode_editar and editavel),
             "editor_sem_rede": bool(pode_editar and not editavel),
-            # botão SISTEMA PRISIONAL (27/11/2026): só Silvana e Diego
+            # botão de módulo específico (27/11/2026): controlado por permissão em usuarios.json
             "pode_prisional": bool(pode_prisional),
             "opcoes": _opcoes(dados.get("itens", [])),
         }
@@ -558,6 +558,9 @@ def planilha_exportacao_bytes():
         ws.column_dimensions[col].width = larg
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
+    # texto iniciado por "=" (ex.: em Observações) não vira fórmula (achado M2)
+    import seguranca
+    seguranca.neutralizar_planilha(wb)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -594,9 +597,10 @@ HTML_JANELA = r"""
         </div>
         <div class="ra-busca-geral prz-busca-geral">
           <input type="search" id="przBuscaGeral" autocomplete="off"
+            aria-label="Buscar em todas as colunas do Controle de Prazos"
             placeholder="Buscar em todas as colunas (órgão, projeto, ação, responsável…)"
             title="Mostra só as ações que têm TODAS as palavras digitadas em qualquer campo das ações do Controle de Prazos">
-          <button type="button" id="przBuscaGeralLimpar" title="Limpar a busca">×</button>
+          <button type="button" id="przBuscaGeralLimpar" title="Limpar a busca" aria-label="Limpar a busca">×</button>
         </div>
         <button type="button" class="btn-inicio" id="przLimparBase" title="Limpar filtros (PRAZOS)">LIMPAR FILTROS (PRAZOS)</button>
         <!-- cadastro no sistema (25/11/2026): NOVA AÇÃO só para quem edita -->
@@ -612,7 +616,7 @@ HTML_JANELA = r"""
         <div class="ra-menu" id="przMenu">
           <button type="button" class="ra-menu-btn" id="przMenuBtn" aria-haspopup="true" aria-expanded="false" title="Acesso rápido" aria-label="Acesso rápido"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg></button>
           <div class="ra-menu-lista" id="przMenuLista" role="menu" data-doe-menu>
-            <!-- gerador de gráficos semanais (27/11/2026): só Silvana e Diego -->
+            <!-- gerador de gráficos semanais (27/11/2026): restrito por permissão em usuarios.json -->
             <button type="button" id="przPrisional" hidden title="Abre o gerador de gráficos de fluxo semanais (janela própria)">GRÁFICO DE FLUXO</button>
             <button type="button" id="przExportar" title="Baixa um Excel com as ações cadastradas (só para consulta — a fonte é o sistema)">EXPORTAR EXCEL</button>
           </div>
@@ -686,7 +690,8 @@ HTML_JANELA = r"""
         <label>Investimento (R$)
           <span class="prz-moeda"><span aria-hidden="true">R$</span><input name="investimento" inputmode="numeric" autocomplete="off" maxlength="22" placeholder="0,00" title="Digite só os números: a vírgula e os pontos entram sozinhos (ex.: 125000000 → 1.250.000,00)"></span></label>
         <label class="largo">Observações
-          <textarea name="observacoes" rows="4" maxlength="4000"></textarea></label>
+          <textarea name="observacoes" rows="4" maxlength="4000" aria-describedby="przObsLgpdDica"></textarea>
+          <small id="przObsLgpdDica" style="display:block;margin-top:4px;font-size:11.5px;color:var(--cor-texto-secundario)">Minimização de dados (LGPD): registre apenas informações técnicas da pauta; evite inserir CPF ou dados pessoais sensíveis.</small></label>
         <label class="largo">Fonte
           <input name="fonte" maxlength="300" placeholder="ex.: slide da pauta, ofício, reunião de 10/11…"></label>
       </div>
@@ -1898,12 +1903,13 @@ HTML_JANELA = r"""
     return [cab].concat(itens, [rod]).join(NL + NL);
   }
   async function compartilharWhats(d) {
+    if (!window.confirm("Você está prestes a abrir o WhatsApp (serviço externo de terceiros) com os dados desta ação. Deseja continuar?")) return;
     var texto = textoWhats(d);
     try {
       if (window.pywebview && window.pywebview.api && window.pywebview.api.compartilhar_whatsapp) {
         await window.pywebview.api.compartilhar_whatsapp(texto);
       } else {
-        window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+        window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener,noreferrer");
       }
     } catch (e) { console.error(e); }
   }

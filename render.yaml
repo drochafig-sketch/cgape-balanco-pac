@@ -22,3 +22,12 @@ services:
       # a constante MODO_WEB no topo de "CGAPE - BALANÇO PAC.py".
       - key: PAC_WEB_MODE
         value: "1"
+      # Chave que assina o cookie da sessao (auditoria de seguranca de
+      # 13/12/2026, achado M3): o Render gera uma aleatoria, igual para os
+      # 2 workers. Sem ela o servidor_web.py se recusa a subir em producao.
+      - key: CGAPE_SECRET_KEY
+        generateValue: true
+      # O Render fica na frente do app como proxy HTTPS: 1 salto confiavel
+      # para ler o IP real do cliente e o "https" (ProxyFix).
+      - key: CGAPE_PROXIES
+        value: "1"

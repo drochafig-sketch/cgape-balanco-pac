@@ -25,7 +25,7 @@ class TestePainelAdmin(unittest.TestCase):
         with open(caminho, "w", encoding="utf-8") as f:
             json.dump({"revisao": 1, "usuarios": {}}, f)
         acesso.criar_usuario(
-            "diego.admin", "Diego Admin", "Admin@123",
+            "gestor.admin", "Gestor Admin", "Chave#2026x",
             secoes=["PAC", "MON", "PRZ", "DOE"], perfil="admin",
             exigir_troca=False,
         )
@@ -44,7 +44,7 @@ class TestePainelAdmin(unittest.TestCase):
             self.assertFalse(r2["ok"])
 
     def test_crud_completo_permissoes_politicas_e_relatorios(self):
-        login_adm = acesso.entrar("diego.admin", "Admin@123")
+        login_adm = acesso.entrar("gestor.admin", "Chave#2026x")
         self.assertTrue(login_adm["ok"])
         sessao_adm = login_adm["sessao"]
         self.assertTrue(acesso.eh_admin(sessao_adm))
@@ -88,9 +88,9 @@ class TestePainelAdmin(unittest.TestCase):
         self.assertEqual(r_alt["usuario"], "maria.oliveira")
 
         # 3. Proteção contra auto-bloqueio/exclusão do próprio admin
-        r_auto_desat = painel_admin.api_alterar_usuario(sessao_adm, {"usuario": "diego.admin", "ativo": False})
+        r_auto_desat = painel_admin.api_alterar_usuario(sessao_adm, {"usuario": "gestor.admin", "ativo": False})
         self.assertFalse(r_auto_desat["ok"])
-        r_auto_excl = painel_admin.api_excluir_usuario(sessao_adm, "diego.admin")
+        r_auto_excl = painel_admin.api_excluir_usuario(sessao_adm, "gestor.admin")
         self.assertFalse(r_auto_excl["ok"])
 
         # 4. Salvar políticas globais

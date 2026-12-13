@@ -4081,7 +4081,8 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
     .cl-exec { background:#fff; border:1px solid #D8DCE3; border-top:5px solid; border-radius:10px; padding:14px 16px;
       cursor:pointer; user-select:none; display:flex; flex-direction:column; gap:9px;
       transition:box-shadow .15s, border-color .15s; }
-    .cl-exec:hover, .cl-exec:focus { box-shadow:0 4px 14px rgba(11,31,63,.15); outline:none; }
+    .cl-exec:hover { box-shadow:0 4px 14px rgba(11,31,63,.15); }
+    .cl-exec:focus-visible { box-shadow:0 4px 14px rgba(11,31,63,.15); outline:2px solid #0B5CAD; outline-offset:2px; }
     .cl-exec.ativo { box-shadow:0 0 0 2px #0B1F3F; }
     .cl-exec.cl-filtrado { display:none !important; }
     .cl-exec-topo { display:flex; justify-content:space-between; align-items:center; gap:8px; }
@@ -4116,10 +4117,11 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
     .cl-motivo-rotulo { font-size:11px; font-weight:700; color:#5B6576; text-transform:uppercase; margin-top:10px; }
     .cl-motivo { font-size:13px; color:#0B1F3F; margin-top:3px; line-height:1.35; white-space:pre-line;
       display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
-    .cl-sem-motivo { color:#8C8C8C; font-style:italic; margin-top:10px; }
+    .cl-sem-motivo { color:#6E7683; font-style:italic; margin-top:10px; }
     .cl-resumo-prazos { display:flex; flex-wrap:wrap; gap:12px; }
     .cl-card { cursor:pointer; transition:box-shadow .15s, border-color .15s; }
-    .cl-card:hover, .cl-card:focus { border-color:#0B1F3F; box-shadow:0 4px 14px rgba(11,31,63,.15); outline:none; }
+    .cl-card:hover { border-color:#0B1F3F; box-shadow:0 4px 14px rgba(11,31,63,.15); }
+    .cl-card:focus-visible { border-color:#0B5CAD; box-shadow:0 4px 14px rgba(11,31,63,.15); outline:2px solid #0B5CAD; outline-offset:2px; }
     .cl-card.cl-filtrado, .cl-eixo.cl-filtrado { display:none !important; }
     /* filtro de fase (seleção múltipla; nenhuma marcada = todas) */
     .cl-filtro { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 4px; }
@@ -5752,7 +5754,7 @@ JS_CARDS_OBJETO = r"""
   // campo de busca nos cards (24/11/2026) — resumo_acoes.JS_CARDS_BUSCA
   if (window.cardsBusca) window.cardsBusca(fundo, {fechar: '.cl-ficha-fechar', corpo: '#oc-corpo', card: '.entrega-card'});
   var ICONE = __ICONE__;
-  function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+  function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function gauge(v) {
     if (v == null) return '<div class="entrega-sem-gauge">Avanço<br>não<br>informado</div>';
     v = Math.max(0, Math.min(100, v));
@@ -5763,7 +5765,8 @@ JS_CARDS_OBJETO = r"""
       + (v >= 100 ? "100" : v > 99 ? (Math.floor(v * 10) / 10).toFixed(1).replace(".", ",") : (v > 0 && v < 1) ? String(Math.round(v * 100) / 100).replace(".", ",") : String(Math.round(v))) + '%</text></svg>';
   }
   function card(a) {
-    var local = a[C.lk] ? '<a href="' + esc(a[C.lk]) + '" target="_blank" rel="noopener" class="entrega-icone-local" '
+    // só http(s) vira link (auditoria de segurança, achado B2)
+    var local = /^https?:\/\//i.test(String(a[C.lk] || "")) ? '<a href="' + esc(a[C.lk]) + '" target="_blank" rel="noopener" class="entrega-icone-local" '
       + 'title="Ver localização" onclick="event.stopPropagation()">' + ICONE + '</a>' : '';
     // data-oi/od/oa: investimento, conclusão e avanço pra ordenar (JS_CARDS_BUSCA, 02/12/2026)
     return '<div class="entrega-card" role="button" tabindex="0" data-oc-ficha="' + a[C.fi] + '" '
@@ -5946,7 +5949,8 @@ JS_CLAUSULAS = r"""
   function esc(t) {
     var d = document.createElement('div');
     d.textContent = t == null ? '' : String(t);
-    return d.innerHTML;
+    // aspas também: há valores usados dentro de href="..." (innerHTML não as escapa)
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function abrirFicha(indice) {
