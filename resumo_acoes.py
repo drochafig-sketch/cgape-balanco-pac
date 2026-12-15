@@ -3229,6 +3229,7 @@ RA_JS_FICHA = r"""
       corpo.scrollTop=0;
     });
   }
+  window.raAbrirFicha=abrir;   // busca geral da Apresentação (interface_mobile.py)
   document.addEventListener("click",function(ev){
     var c=ev.target.closest&&ev.target.closest("#ra-oc-fundo .ra-oc-card[data-fi]");
     if(c&&c.dataset.fi!=="")abrir(c.dataset.fi);
@@ -4005,12 +4006,18 @@ HTML_JANELA = r"""
             title="Mostra só as ações que têm TODAS as palavras digitadas em qualquer coluna da planilha Ações do Cronograma">
           <button type="button" id="raBuscaGeralLimpar" title="Limpar a busca">×</button>
         </div>
-        <button type="button" class="btn-inicio" id="raLimparBase" title="Limpar filtros (MONITORAMENTO) — Shift+clique limpa PAC e MONITORAMENTO">LIMPAR FILTROS</button>
+        <!-- GERENCIAL, como no dash do PAC: seleciona os status de
+             relatorio_monitoramento.STATUS_GERENCIAL — pedido do usuário em
+             15/12/2026. -->
+        <button type="button" class="btn-inicio" id="raGerencial" title="Seleciona os status: concluídas, inauguradas, em andamento, ordem de serviço e em licitação/contratação">GERENCIAL</button>
         <!-- "PAINEL DE FILTROS" saiu daqui: virou o botão flutuante
              #fab-filtros (ícone de funil, canto inferior direito), comum aos
              dashes do PAC e do MONITORAMENTO e definido em "CGAPE - BALANÇO
              PAC.py" — pedido do usuário em 20/11/2026. -->
         <button type="button" class="btn-inicio" id="ra-gerar-relatorio" data-botao-gerar title="Gerar relatório gerencial (PDF) ou Apresentação CGAPE (HTML/PPTX) com os filtros selecionados (o mesmo relatório do PAC, que já traz as duas bases)">GERAR RELATÓRIO</button>
+        <!-- LIMPAR FILTROS em ícone, à direita do GERAR RELATÓRIO (classe
+             ra-botao-icone) — pedido do usuário em 15/12/2026. -->
+        <button type="button" class="ra-botao-icone" id="raLimparBase" title="Limpar filtros (MONITORAMENTO) — Shift+clique limpa PAC e MONITORAMENTO" aria-label="Limpar filtros (MONITORAMENTO)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14v6a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34l.43-.47"></path><path d="M16.5 3.5l5 5M21.5 3.5l-5 5"></path></svg></button>
         <!-- Tema claro/escuro, mesma posição do dash do PAC (depois do
              GERAR RELATÓRIO, antes do menu de grade) — pedido do usuário em
              21/11/2026. Ligado a window.alternarTema (definida em "CGAPE -
@@ -4072,7 +4079,8 @@ HTML_JANELA = r"""
   .ra-cabecalho h2 { flex-basis:100%; }
   /* Desde 21/11/2026 (sem GERAR HTML / INCLUIR NA APRESENTAÇÃO) os botões
      seguem logo depois da chave, com o mesmo espaço (16px) e a mesma ordem
-     do dash do PAC: busca, LIMPAR, GERAR RELATÓRIO, sol/lua, grade. */
+     do dash do PAC: busca, GERENCIAL, GERAR RELATÓRIO, limpar (ícone),
+     sol/lua, grade. */
   .ra-botoes { justify-content:flex-start; }
   .ra-botoes .seletor-secao.troca-base { margin-right:8px; }
   .ra-cabecalho { flex-wrap:wrap; }
@@ -4124,7 +4132,7 @@ HTML_JANELA = r"""
   .ra-menu { position:relative; display:inline-flex; }
   .ra-botoes .ra-menu-btn { padding:5px 9px; display:inline-flex; align-items:center; }
   /* Botão sol/lua: mesmo tamanho do botão do menu de grade ao lado. */
-  .ra-botoes .ra-botao-tema { padding:5px 9px; display:inline-flex; align-items:center; }
+  .ra-botoes .ra-botao-tema, .ra-botoes .ra-botao-icone { padding:5px 9px; display:inline-flex; align-items:center; }
   .ra-menu-btn svg { fill:currentColor; }
   .ra-menu.aberto .ra-menu-btn { border-color:var(--cor-acento-teal); color:var(--cor-acento-teal-texto); }
   .ra-menu-lista { display:none; position:absolute; top:calc(100% + 6px); right:0;
@@ -4152,12 +4160,13 @@ HTML_JANELA = r"""
     background:var(--cor-acento-secundario-hover); color:#fff; }
   .ra-botoes > button:active:not(:disabled), .ra-botoes .ra-menu-btn:active { transform:scale(0.97); }
   .ra-botoes > button:disabled { opacity:.6; cursor:default; }
-  .ra-botoes .ra-botao-tema, .ra-botoes .ra-menu-btn {
+  .ra-botoes .ra-botao-tema, .ra-botoes .ra-botao-icone, .ra-botoes .ra-menu-btn {
     width:32px; padding:0; justify-content:center; border-radius:var(--raio-sm); }
-  .ra-botoes > .ra-botao-tema:hover:not(:disabled), .ra-botoes .ra-menu-btn:hover,
+  .ra-botoes > .ra-botao-tema:hover:not(:disabled), .ra-botoes > .ra-botao-icone:hover:not(:disabled),
+  .ra-botoes .ra-menu-btn:hover,
   .ra-botoes .ra-menu.aberto .ra-menu-btn { background:var(--cor-acento-secundario); color:#fff; }
   @media (min-width:769px) and (max-width:1500px) {
-    .ra-botoes > button:not(.ra-botao-tema) { padding-left:10px; padding-right:10px; }
+    .ra-botoes > button:not(.ra-botao-tema):not(.ra-botao-icone) { padding-left:10px; padding-right:10px; }
   }
   .ra-area { flex:1; min-height:0; position:relative; display:flex; flex-direction:column; }
   /* Topo 62px: espaço do botão flutuante do painel de filtros (#fab-filtros,
@@ -5598,6 +5607,9 @@ HTML_JANELA = r"""
       if (window.mostrarDashDaBaseAtiva) window.mostrarDashDaBaseAtiva();
     };
   }
+  document.getElementById("raGerencial").onclick = function () {
+    if (window.monSelecionarGerencial) window.monSelecionarGerencial();
+  };
   var btnRaGerarRelatorio = document.getElementById("ra-gerar-relatorio");
   if (btnRaGerarRelatorio) {
     btnRaGerarRelatorio.onclick = function () {

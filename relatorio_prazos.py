@@ -23,6 +23,7 @@ import re
 import unicodedata
 
 import identidade_visual as iv
+import interface_mobile
 import relogio
 
 ALERTAS = ["Vencido", "Crítico", "Atenção", "OK", "Sem data", "Concluído"]
@@ -424,6 +425,17 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   .filtros { width:auto; flex-wrap:wrap; }
   .lista { grid-template-columns:repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
 }
+/* celular em pé: a busca flutua embaixo, ao lado do botão de voltar ao topo
+   (o desfoque da barra prenderia o campo nela, por isso sai) */
+@media screen and (max-width:768px) and (orientation:portrait), screen and (max-width:768px) and (min-height:541px) {
+  .ferramentas { -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--fundo); }
+  #nada { scroll-margin-top:calc(var(--topo-h, 0px) + 120px); }
+  #busca { position:fixed; z-index:7; width:auto; max-width:none; height:48px; padding:0 18px; border-radius:24px; border-color:var(--txt3);
+    left:max(12px, env(safe-area-inset-left)); right:calc(70px + env(safe-area-inset-right));
+    bottom:calc(12px + env(safe-area-inset-bottom) + var(--teclado, 0px)); box-shadow:0 6px 20px rgba(11,31,63,.35); -webkit-appearance:none; appearance:none; }
+  #topo { right:calc(12px + env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom) + var(--teclado, 0px)); width:48px; height:48px; }
+  footer { padding-bottom:calc(80px + env(safe-area-inset-bottom)); }
+}
 @media print {
   html { zoom:1 !important; } body { background:#fff; } #tema, #topo, .fonte, .filtros, #busca, .whats { display:none !important; }
   .ferramentas { position:static; background:none; }
@@ -556,7 +568,13 @@ _JS_HTML = r"""
     contador.textContent = vis === total ? "" : vis + " de " + total + " ações";
     document.getElementById("nada").style.display = vis || !total ? "none" : "block";
   }
-  caixa.addEventListener("input", aplicar);
+  caixa.addEventListener("input", function () {
+    aplicar();
+    // celular em pé: o campo flutua embaixo, então o resultado precisa vir para a tela
+    if (!caixa.value.trim() || getComputedStyle(caixa).position !== "fixed") return;
+    var alvo = [].slice.call(document.querySelectorAll(".grupo, #nada")).filter(function (g) { return g.offsetHeight; })[0];
+    if (alvo) alvo.scrollIntoView({block: "start"});
+  });
   botoes.forEach(function (b) {
     b.addEventListener("click", function () {
       b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); aplicar();
@@ -686,6 +704,7 @@ def _html(linhas, res, info):
 <button type="button" id="topo" aria-label="Voltar ao topo">↑</button>
 <script>window.PRZ_CFG = {cfg};</script>
 <script>{_JS_HTML}</script>
+<script>{interface_mobile.JS_TECLADO}</script>
 <script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>'''.encode("utf-8")
 
@@ -1047,3 +1066,221 @@ def _pptx(linhas, res, info):
     buf = io.BytesIO()
     prs.save(buf)
     return buf.getvalue()
+
+
+# ------------------------------------------------- Apresentação CGAPE (HTML) ----
+# Página CONTROLE DE PRAZOS da Apresentação CGAPE (15/12/2026), no lugar do
+# Organograma e do Fluxo de Trabalho. Mesmos dados do relatório HTML, no desenho
+# dos slides. Os dados vão uma vez no documento e o JS desenha a página: assim o
+# alerta é sempre o do dia em que o arquivo é aberto, como no relatório.
+def partes_apresentacao(itens, recorte="", atualizado_em=""):
+    linhas = preparar(itens)
+    dados = {
+        "alertas": ALERTAS, "cor": ALERTA_COR, "desc": ALERTA_DESC,
+        "itens": [{"id": x["id"], "d": x["descricao"], "p": x["projeto"], "m": x["ministerio"] or "Não informado",
+                   "e": x["eixo"], "s": x["status"], "r": x["responsavel"], "o": x["observacoes"],
+                   "z": x["data"].isoformat() if x["data"] else "", "c": int(x["alerta"] == "Concluído"),
+                   "v": x["investimento"]} for x in linhas],
+    }
+    js = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return {"html": '<div id="pz-corpo" class="pz"></div>', "css": _CSS_APRESENTACAO,
+            "js": f'<script type="application/json" id="pz-dados">{js}</script>\n<script>{_JS_APRESENTACAO}</script>',
+            "recorte": str(recorte or "").strip(), "atualizado": str(atualizado_em or "").strip()}
+
+
+_CSS_APRESENTACAO = """
+    .slide-prazos .cabecalho { border-bottom:5px solid #C62828; }
+    .chip-prz-alerta { background:#C62828; color:#fff; border-color:#C62828; }
+    .chip-prz-orgao { background:transparent; color:#fff; border-color:#fff; }
+    #seletor-prz-alerta, #seletor-prz-orgao { display:flex; flex-direction:column; gap:2px; }
+    #seletor-prz-alerta button, #seletor-prz-orgao button { background:transparent; color:#C9D6EA; border:none; border-radius:7px;
+      padding:9px 12px; font:700 13px 'Roboto','Segoe UI',Arial,sans-serif; letter-spacing:.3px; cursor:pointer; text-align:left; }
+    #seletor-prz-alerta button:hover, #seletor-prz-orgao button:hover { background:rgba(255,255,255,.12); color:#fff; }
+    #seletor-prz-alerta button.ativo, #seletor-prz-orgao button.ativo { background:#C62828; color:#fff; }
+    .pz h2 { margin:26px 0 12px; font-size:17px; font-weight:800; letter-spacing:.3px; color:#5B6576; }
+    .pz-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:14px; }
+    .pz-kpi { font:inherit; text-align:left; background:#fff; border:1px solid #D8DCE3; border-left:6px solid var(--c); border-radius:10px;
+      padding:12px 14px; color:#5B6576; min-width:0;
+      display:flex; flex-direction:column; justify-content:flex-start; align-items:flex-start; }
+    button.pz-kpi { cursor:pointer; }
+    button.pz-kpi:hover { border-color:var(--c); box-shadow:0 4px 14px rgba(11,31,63,.15); }
+    .pz-kpi.ativo { background:#F2F4F7; box-shadow:inset 0 0 0 2px var(--c); }
+    .pz button:focus-visible, .pz tr:focus-visible { outline:2px solid #0B5CAD; outline-offset:2px; }
+    .pz-kpi span { display:block; font-size:12px; font-weight:800; letter-spacing:.3px; }
+    .pz-kpi b { display:block; font-size:34px; line-height:1.15; font-weight:900; color:var(--t); white-space:nowrap; }
+    .pz-kpi small { display:block; font-size:12px; }
+    .pz-kpi.inv b { font-size:24px; line-height:1.65; }
+    .pz-rolagem { overflow-x:auto; }
+    .pz-tab { width:100%; min-width:640px; border-collapse:collapse; font-size:14px; }
+    .pz-tab th { background:#0B1F3F; color:#fff; font-size:12.5px; padding:9px 10px; border-bottom:4px solid var(--c, #C62828); }
+    .pz-tab td { padding:8px 10px; text-align:center; border-bottom:1px solid #D8DCE3; color:#0B1F3F; }
+    .pz-tab th:first-child, .pz-tab td:first-child { text-align:left; font-weight:700; }
+    .pz-tab td.n { font-weight:800; color:var(--t); } .pz-tab td.z { color:#8A93A3; font-weight:400; }
+    .pz-tab td:last-child, .pz-tab th:last-child { text-align:right; white-space:nowrap; }
+    .pz-tab tbody tr { cursor:pointer; } .pz-tab tbody tr:hover, .pz-tab tr.ativo { background:#F2F4F7; }
+    .pz-grupo { margin-top:22px; }
+    .pz-grupo h3 { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 12px; font-size:16px; color:#0B1F3F; }
+    .pz-selo { background:var(--t); color:#fff; border-radius:12px; padding:4px 12px; font-size:13px; font-weight:800; text-transform:uppercase; }
+    .pz-grupo h3 small { font-size:13px; font-weight:400; color:#5B6576; }
+    .pz-lista { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(430px, 100%), 1fr)); gap:14px; }
+    .pz-acao { background:#fff; border:1px solid #D8DCE3; border-left:6px solid var(--c); border-radius:10px; padding:14px 16px;
+      display:flex; flex-direction:column; min-width:0; scroll-margin-top:150px; }
+    .pz-acao.achada { box-shadow:0 0 0 3px #0B5CAD; }
+    .pz-trilha { font-size:12px; font-weight:700; color:#5B6576; text-transform:uppercase; letter-spacing:.2px; }
+    .pz-acao h4 { margin:3px 0 6px; font-size:16px; line-height:1.3; color:#0B1F3F; overflow-wrap:anywhere; }
+    .pz-meta { font-size:13px; color:#5B6576; display:flex; flex-wrap:wrap; gap:2px 16px; } .pz-meta b { color:#0B1F3F; }
+    .pz-obs { margin-top:8px; font-size:13px; line-height:1.45; color:#3B4658; white-space:pre-line; overflow-wrap:anywhere; }
+    .pz-obs a { color:#0B5CAD; }
+    .pz-pe { margin-top:auto; padding-top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; font-size:13px; color:#5B6576; }
+    .pz-pe .sit { font-size:17px; font-weight:900; color:var(--t); } .pz-pe b { color:#0B1F3F; }
+    .pz-vazio { color:#5B6576; padding:30px 0; text-align:center; }
+    @media screen and (max-width:768px) { .pz-kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+      .pz-kpi { padding:9px 10px; border-left-width:4px; } .pz-kpi span { font-size:10.5px; } .pz-kpi b { font-size:25px; }
+      .pz-kpi small { display:none; } .pz-kpi.total, .pz-kpi.inv { grid-column:1 / -1; } .pz-kpi.inv b { font-size:22px; line-height:1.3; } }
+    @media screen and (orientation:landscape) and (max-height:540px) { .pz-kpis { grid-template-columns:repeat(auto-fit, minmax(88px, 1fr)); gap:8px; }
+      .pz-kpi { padding:7px 9px; border-left-width:4px; } .pz-kpi span { font-size:10.5px; } .pz-kpi b { font-size:24px; } .pz-kpi small { display:none; }
+      .pz-kpi.inv b { font-size:17px; line-height:1.6; } .pz h2 { margin:16px 0 8px; } }
+    @media print { .pz-kpi, .pz-acao, .pz-tab tr { break-inside:avoid; } .pz-grupo h3 { break-after:avoid; } .pz-rolagem { overflow:visible; }
+      .pz-kpi, .pz-selo, .pz-tab th { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+"""
+
+_JS_APRESENTACAO = r"""
+(function () {
+  var el = document.getElementById('pz-dados'), raiz = document.getElementById('pz-corpo');
+  if (!el || !raiz) return;
+  var D = JSON.parse(el.textContent), sel = {a: '', o: ''};
+  // amarelo e cinza escurecidos quando viram texto (contraste)
+  var TEXTO = {'Atenção': '8A6500', 'Sem data': '5B6576'};
+  function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function links(t) {
+    return esc(t).replace(/\b(?:https?:\/\/|www\.)(?:(?!&quot;|&#39;|&lt;|&gt;)[^\s])+/gi, function (u) {
+      var fim = (u.match(/[.,;:!?)\]]+$/) || [''])[0], end = u.slice(0, u.length - fim.length);
+      return '<a href="' + (/^www/i.test(end) ? 'https://' : '') + end + '" target="_blank" rel="noopener noreferrer">' + end + '</a>' + fim;
+    });
+  }
+  function cores(a) { return '--c:#' + D.cor[a] + ';--t:#' + (TEXTO[a] || D.cor[a]); }
+  function moeda(v) {
+    function f(x) { return x.toFixed(1).replace('.', ','); }
+    return v >= 1e9 ? 'R$ ' + f(v / 1e9) + ' BI' : v >= 1e6 ? 'R$ ' + f(v / 1e6) + ' MI' : v >= 1e3 ? 'R$ ' + f(v / 1e3) + ' MIL'
+      : 'R$ ' + v.toFixed(2).replace('.', ',');
+  }
+  function plural(n) { return n + (n === 1 ? ' ação' : ' ações'); }
+  function soma(l) {
+    var c = l.filter(function (i) { return i.v != null; });
+    return {n: c.length, txt: c.length ? moeda(c.reduce(function (s, i) { return s + i.v; }, 0)) : ''};
+  }
+
+  // alerta pela data de HOJE (o arquivo pode ser aberto dias depois)
+  var agora = new Date(), hoje = Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  D.itens.forEach(function (i) {
+    var q = i.z ? i.z.split('-') : null;
+    i.dias = q ? Math.round((Date.UTC(+q[0], +q[1] - 1, +q[2]) - hoje) / 864e5) : null;
+    i.data = q ? q[2] + '/' + q[1] + '/' + q[0] : 'a definir';
+    if (i.c) { i.a = 'Concluído'; i.sit = 'concluído'; }
+    else if (i.dias === null) { i.a = 'Sem data'; i.sit = 'sem prazo definido'; }
+    else {
+      i.a = i.dias < 0 ? 'Vencido' : i.dias <= 7 ? 'Crítico' : i.dias <= 30 ? 'Atenção' : 'OK';
+      i.sit = i.dias < 0 ? (-i.dias) + (i.dias === -1 ? ' dia' : ' dias') + ' de atraso'
+        : i.dias === 0 ? 'vence hoje' : (i.dias === 1 ? 'falta 1 dia' : 'faltam ' + i.dias + ' dias');
+    }
+  });
+  D.itens.sort(function (x, y) {
+    return D.alertas.indexOf(x.a) - D.alertas.indexOf(y.a) || (x.z || '9999').localeCompare(y.z || '9999') || x.d.localeCompare(y.d, 'pt-BR');
+  });
+  var orgaos = {};
+  D.itens.forEach(function (i) { (orgaos[i.m] = orgaos[i.m] || []).push(i); });
+  var nomes = Object.keys(orgaos).sort(function (x, y) { return orgaos[y].length - orgaos[x].length || x.localeCompare(y, 'pt-BR'); });
+  var existentes = D.alertas.filter(function (a) { return D.itens.some(function (i) { return i.a === a; }); });
+
+  function passa(i) { return (!sel.a || i.a === sel.a) && (!sel.o || i.m === sel.o); }
+  function doAlerta(l, a) { return l.filter(function (i) { return i.a === a; }); }
+
+  function acao(i) {
+    var trilha = [i.m, i.e, i.p].filter(Boolean).join(' · ');
+    return '<article class="pz-acao" data-pz-id="' + esc(i.id) + '" style="' + cores(i.a) + '"><div class="pz-trilha">' + esc(trilha) + '</div>'
+      + '<h4>' + esc(i.d) + '</h4><div class="pz-meta"><span><b>Status:</b> ' + esc(i.s || '—') + '</span><span><b>Responsável:</b> ' + esc(i.r) + '</span></div>'
+      + (i.o ? '<div class="pz-obs"><b>Observações:</b> ' + links(i.o) + '</div>' : '')
+      + '<div class="pz-pe"><span class="sit">' + esc(i.sit) + '</span><span>Prazo: <b>' + esc(i.data) + '</b></span>'
+      + (i.v != null ? '<span>Investimento: <b>' + moeda(i.v) + '</b></span>' : '') + '</div></article>';
+  }
+  function desenhar() {
+    var doOrgao = D.itens.filter(function (i) { return !sel.o || i.m === sel.o; }), vis = D.itens.filter(passa), inv = soma(vis);
+    raiz.innerHTML = '<div class="pz-kpis"><div class="pz-kpi total" style="--c:#0B1F3F;--t:#0B1F3F"><span>AÇÕES</span><b>' + vis.length + '</b>'
+      + '<small>no recorte</small></div>'
+      + existentes.map(function (a) {
+          return '<button type="button" class="pz-kpi' + (sel.a === a ? ' ativo' : '') + '" data-pz-a="' + esc(a) + '" aria-pressed="' + (sel.a === a) + '" style="'
+            + cores(a) + '" title="Mostrar só estas ações"><span>' + esc(a.toUpperCase()) + '</span><b>' + doAlerta(doOrgao, a).length + '</b><small>' + esc(D.desc[a]) + '</small></button>';
+        }).join('')
+      + '<div class="pz-kpi inv" style="--c:#0B5CAD;--t:#0B5CAD"><span>INVESTIMENTO</span><b>' + (inv.txt || '—') + '</b><small>'
+      + (inv.n ? inv.n + ' de ' + plural(vis.length) + ' com valor' : 'não informado') + '</small></div></div>'
+      + (nomes.length ? '<h2>RESUMO POR ÓRGÃO / MINISTÉRIO</h2><div class="pz-rolagem"><table class="pz-tab"><thead><tr><th>Órgão / Ministério</th>'
+      + existentes.map(function (a) { return '<th style="--c:#' + D.cor[a] + '">' + esc(a) + '</th>'; }).join('') + '<th>Total</th><th>Investimento</th></tr></thead><tbody>'
+      + nomes.map(function (o) {
+          return '<tr tabindex="0" data-pz-o="' + esc(o) + '"' + (sel.o === o ? ' class="ativo"' : '') + ' title="Mostrar só este órgão"><td>' + esc(o) + '</td>'
+            + existentes.map(function (a) { var n = doAlerta(orgaos[o], a).length; return '<td class="n' + (n ? '' : ' z') + '" style="' + cores(a) + '">' + (n || '–') + '</td>'; }).join('')
+            + '<td><b>' + orgaos[o].length + '</b></td><td>' + (soma(orgaos[o]).txt || '–') + '</td></tr>';
+        }).join('') + '</tbody></table></div><h2>AÇÕES POR ALERTA DE PRAZO</h2>' : '')
+      + D.alertas.map(function (a) {
+          var l = doAlerta(vis, a);
+          return l.length ? '<section class="pz-grupo" style="' + cores(a) + '"><h3><span class="pz-selo">' + esc(a) + '</span>' + plural(l.length)
+            + ' <small>' + esc(D.desc[a]) + '</small></h3><div class="pz-lista">' + l.map(acao).join('') + '</div></section>' : '';
+        }).join('')
+      + (vis.length ? '' : '<p class="pz-vazio">Nenhuma ação neste recorte.</p>');
+    grupo('seletor-prz-alerta', 'a', 'Todos os alertas', existentes);
+    grupo('seletor-prz-orgao', 'o', 'Todos os órgãos', nomes);
+    chip('.chip-prz-alerta', sel.a, 'Alerta'); chip('.chip-prz-orgao', sel.o, 'Órgão');
+  }
+  function grupo(id, k, todos, lista) {
+    var g = document.getElementById(id);
+    if (!g) return;
+    g.innerHTML = [''].concat(lista).map(function (v) {
+      return '<button type="button" data-pz-' + k + '="' + esc(v) + '"' + (sel[k] === v ? ' class="ativo"' : '') + '>' + esc(v || todos) + '</button>';
+    }).join('');
+    var atual = g.parentNode.querySelector('.sel-atual');
+    if (atual) atual.textContent = sel[k] || todos;
+  }
+  function chip(s, txt, rot) {
+    document.querySelectorAll(s).forEach(function (c) { c.textContent = txt; c.hidden = !txt; c.title = txt ? rot + ': ' + txt : ''; });
+  }
+  function escolher(k, v, alterna) { sel[k] = alterna && sel[k] === v ? '' : v; desenhar(); }
+
+  raiz.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-pz-a]'), t = ev.target.closest('[data-pz-o]');
+    if (b) { escolher('a', b.dataset.pzA, true); }
+    else if (t) { escolher('o', t.dataset.pzO, true); }
+  });
+  raiz.addEventListener('keydown', function (ev) {
+    var t = ev.target.closest('tr[data-pz-o]');
+    if (!t || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    ev.preventDefault();
+    var o = t.dataset.pzO; escolher('o', o, true);
+    raiz.querySelectorAll('tr[data-pz-o]').forEach(function (x) { if (x.dataset.pzO === o) x.focus(); });
+  });
+  // o clique redesenha os botões: parar aqui evita que o painel se feche
+  // (o ouvinte do documento não acharia mais o botão dentro dele)
+  ['seletor-prz-alerta', 'seletor-prz-orgao'].forEach(function (id) {
+    var g = document.getElementById(id);
+    if (g) g.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      ev.stopPropagation();
+      if (b.dataset.pzA !== undefined) escolher('a', b.dataset.pzA); else escolher('o', b.dataset.pzO);
+    });
+  });
+  desenhar();
+
+  // usado pela busca geral (interface_mobile.py)
+  window.PRZ_APRESENTACAO = {
+    itens: D.itens, passa: passa,
+    rotulo: function () { return [sel.a, sel.o].filter(Boolean).join(' · '); },
+    ir: function (id) {
+      if (window.mostrarPorId) window.mostrarPorId('slide-prazos');
+      raiz.querySelectorAll('.pz-acao').forEach(function (c) {
+        var ela = c.dataset.pzId === String(id);
+        c.classList.toggle('achada', ela);
+        if (ela) setTimeout(function () { c.scrollIntoView({block: 'center'}); }, 60);
+      });
+    }
+  };
+})();
+"""

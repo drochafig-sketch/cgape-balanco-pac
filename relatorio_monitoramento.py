@@ -115,6 +115,12 @@ ORDEM_GRUPOS = [n for _c, n, _h in GRUPOS_STATUS]
 CODIGOS_LICITACAO = {"03", "04"}   # layout de seção em licitação
 GRUPO_ANDAMENTO = "OBRAS/SERVIÇOS EM ANDAMENTO"
 GRUPOS_CONCLUIDOS = {"OBRAS CONCLUÍDAS", "OBRAS INAUGURADAS"}
+# Seleção do botão GERENCIAL do dash do MONITORAMENTO: concluídas,
+# inauguradas, em andamento, ordem de serviço e em licitação/contratação
+# (o "04 - Em processamento de licitação" fica de fora) — pedido do
+# usuário em 15/12/2026.
+CODIGOS_GERENCIAL = ("01", "10", "02", "09", "03")
+STATUS_GERENCIAL = [NOME_POR_CODIGO[c] for c in CODIGOS_GERENCIAL]
 
 SEM_INFO = "NÃO INFORMADO"
 SEM_PRAZO = "SEM PRAZO DEFINIDO"
@@ -535,6 +541,7 @@ def dados_painel():
         "colunas": [{"chave": r, "padrao": r in COLUNAS_PADRAO}
                     for r, _p, _a in COLUNAS_DETALHAMENTO],
         "limiteColunas": LIMITE_COLUNAS,
+        "statusGerencial": STATUS_GERENCIAL,
         "atualizacao": texto_atualizacao(),
         # Só data/hora, no formato do carimbo do PAC no topo do painel de
         # filtros ("... atualizada em 19/11/2026 às 17h34min") — usado quando a

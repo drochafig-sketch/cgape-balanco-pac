@@ -566,11 +566,9 @@ def planilha_exportacao_bytes():
     return buf.getvalue()
 
 
-def relatorio_bytes(formato, ids=None, recorte=""):
-    """GERAR RELATÓRIO (26/11/2026): HTML, PDF ou PPTX das ações do recorte
-    atual do dash — `ids` vem da tela (filtros + busca); None = todas.
-    Devolve (bytes, extensão, mimetype). Ver relatorio_prazos.py."""
-    import relatorio_prazos
+def itens_do_recorte(ids=None):
+    """(ações, "dd/mm/aaaa às hh" do cadastro). `ids` vem da tela (filtros +
+    busca do dash); None = todas."""
     dados, caminho, _a, _e = _carregar()
     itens = dados.get("itens", [])
     if ids is not None:
@@ -578,6 +576,14 @@ def relatorio_bytes(formato, ids=None, recorte=""):
         itens = [r for r in itens if str(r.get("id")) in quero]
     m = _mtime(caminho) if caminho else None
     atualizado = dt.datetime.fromtimestamp(m).strftime("%d/%m/%Y às %Hh%M") if m else ""
+    return itens, atualizado
+
+
+def relatorio_bytes(formato, ids=None, recorte=""):
+    """GERAR RELATÓRIO (26/11/2026): HTML, PDF ou PPTX das ações do recorte
+    atual do dash. Devolve (bytes, extensão, mimetype). Ver relatorio_prazos.py."""
+    import relatorio_prazos
+    itens, atualizado = itens_do_recorte(ids)
     return relatorio_prazos.montar(itens, formato, recorte, atualizado)
 
 
@@ -602,10 +608,12 @@ HTML_JANELA = r"""
             title="Mostra só as ações que têm TODAS as palavras digitadas em qualquer campo das ações do Controle de Prazos">
           <button type="button" id="przBuscaGeralLimpar" title="Limpar a busca" aria-label="Limpar a busca">×</button>
         </div>
-        <button type="button" class="btn-inicio" id="przLimparBase" title="Limpar filtros (PRAZOS)">LIMPAR FILTROS (PRAZOS)</button>
         <!-- cadastro no sistema (25/11/2026): NOVA AÇÃO só para quem edita -->
         <button type="button" class="prz-btn-nova" id="przNova" hidden title="Cadastrar uma nova ação no Controle de Prazos">+ NOVA AÇÃO</button>
         <button type="button" id="przRelatorio" title="Gerar relatório (HTML, PDF ou PowerPoint) com as ações do recorte atual — filtros e busca">GERAR RELATÓRIO</button>
+        <!-- LIMPAR FILTROS em ícone, à direita do GERAR RELATÓRIO, como nos
+             outros dashes — pedido do usuário em 15/12/2026. -->
+        <button type="button" class="ra-botao-icone" id="przLimparBase" title="Limpar filtros (PRAZOS)" aria-label="Limpar filtros (PRAZOS)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14v6a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34l.43-.47"></path><path d="M16.5 3.5l5 5M21.5 3.5l-5 5"></path></svg></button>
         <button type="button" class="botao-tema ra-botao-tema" id="przTema" title="Tema escuro" aria-label="Ativar tema escuro" aria-pressed="false"><span class="icone-lua" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span><span class="icone-sol" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></span></button>
         <!-- ACESSO RÁPIDO (01/12/2026, pedido do usuário): DOE, GRÁFICO DE
              FLUXO (era "SISTEMA PRISIONAL") e EXPORTAR EXCEL saíram do
@@ -738,7 +746,8 @@ HTML_JANELA = r"""
   #prz-janela { display:flex; flex-direction:column; width:100%; height:100%; }
   #prz-overlay .ra-cabecalho { border-bottom-color:var(--cor-acento-prazos); }
   #prz-overlay .ra-botoes > button:hover:not(:disabled) { background:var(--cor-acento-prazos-hover); color:#fff; }
-  #prz-overlay .ra-botoes > .ra-botao-tema:hover:not(:disabled) { background:var(--cor-acento-prazos); color:#fff; }
+  #prz-overlay .ra-botoes > .ra-botao-tema:hover:not(:disabled),
+  #prz-overlay .ra-botoes > .ra-botao-icone:hover:not(:disabled) { background:var(--cor-acento-prazos); color:#fff; }
   #prz-overlay .ra-botoes .seletor-secao.troca-base button.ativo { background:var(--cor-acento-prazos); color:#fff; }
   /* ACESSO RÁPIDO na cor do PRAZOS (01/12/2026) */
   #prz-overlay .ra-botoes .ra-menu-btn:hover,
@@ -1511,7 +1520,9 @@ HTML_JANELA = r"""
     var el = document.getElementById("przVisTempo");
     var itens = itensFiltrados();
     if (!itens.length) { el.innerHTML = '<div class="prz-vazio">Nenhuma ação corresponde aos filtros.</div>'; return; }
-    var larguraRot = window.innerWidth <= 900 ? 220 : LARG_ROT;
+    // celular em pé: 150px (mesma medida do CSS em interface_mobile.py)
+    var emPe = window.innerWidth <= 768 && (window.innerHeight > 540 || window.innerHeight >= window.innerWidth);
+    var larguraRot = emPe ? 150 : window.innerWidth <= 900 ? 220 : LARG_ROT;
     var hoje = hoje0();
     var comData = itens.filter(function (d) { return d.data_prazo; })
       .sort(function (a, b) { return a.data_prazo.localeCompare(b.data_prazo); });
@@ -2205,7 +2216,7 @@ HTML_JANELA = r"""
   }
 
   // ---------------- ganchos usados por trocarBase() e cia. ("CGAPE - BALANÇO PAC.py") ----------------
-  window.przGarantirCarga = function () { if (!PRZ.carregado && !PRZ.carregando) carregar(false); };
+  window.przGarantirCarga = function () { return !PRZ.carregado && !PRZ.carregando ? carregar(false) : Promise.resolve(); };
   window.przAbrirDash = function () {
     PRZ.visao = "quadro";   // ao abrir, sempre o Quadro de alertas (pedido do usuário em 03/12/2026)
     overlay.classList.add("aberto");
@@ -2220,6 +2231,11 @@ HTML_JANELA = r"""
     fecharPainel();
   };
   window.przContarFiltros = nFiltros;
+  // recorte do dash para a página CONTROLE DE PRAZOS da Apresentação HTML (15/12/2026)
+  window.przRecorteRelatorio = function () {
+    if (!PRZ.carregado || !nFiltros()) return null;
+    return {ids: itensFiltrados().map(function (d) { return String(d.id); }), recorte: textoRecorte(), filtros: nFiltros()};
+  };
   window.przLimpar = limpar;
   window.przBuscaAtual = function () { return PRZ.busca; };
   window.przDefinirBusca = function (t) { caixaBusca.value = String(t || ""); definirBusca(t); };

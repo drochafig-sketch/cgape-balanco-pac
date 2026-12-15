@@ -53,6 +53,7 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
 import identidade_visual as iv
+import interface_mobile
 import relogio
 
 # ---------------------------------------------------------------------------
@@ -3262,7 +3263,8 @@ def _html_entregas_execucao(m, fichas_cartoes):
 
 def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_gestao="",
                           chave_gestao="todas", metricas_saida=None, secretaria=None,
-                          partes_monitoramento=None, panorama_saida=None, fase=None, status=None):
+                          partes_monitoramento=None, panorama_saida=None, fase=None, status=None,
+                          partes_prazos=None):
     """Slides de UMA gestão (ou de todas), já numerados. Slides que não
     dependem dos dados (institucionais, páginas do Canva) entram uma vez só
     em `comuns` e aqui viram só um marcador (.slide-ref). Devolve
@@ -3316,6 +3318,9 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
         # explícita, nem pelo "nada escolhido = tudo" de _preparar_plano —
         # pedido do usuário em 15/11/2026 ("sem as páginas MON_*").
         chaves_validas_html = chaves_validas_html - CHAVES_MONITORAMENTO
+    if not partes_prazos:
+        chaves_validas_html = chaves_validas_html - {"PRAZOS"}   # sem acesso, ou página não escolhida
+    chaves_validas_html = chaves_validas_html - SLIDES_INSTITUCIONAIS_SO_PPTX
     escolhidas = _preparar_plano(m, secoes, contagem_paginas=_paginas_por_chave_html(m),
                                  manter_ordem=True, chaves_validas=chaves_validas_html)
     recorte = descrever_filtros(filtros)
@@ -3370,6 +3375,23 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
                           lambda _m: f"<span>Fonte: {_html_esc(fonte_mon)} · posição em {_html_esc(posicao_mon)}",
                           html, count=1)
         return [html]
+
+    # Controle de Prazos (relatorio_prazos.partes_apresentacao) — 15/12/2026:
+    # base e filtros próprios, uma página com rolagem, sem nada do PAC.
+    def _slide_prazos():
+        if not partes_prazos:
+            return []
+        html = _html_cabecalho_rodape_base(
+            "CONTROLE DE PRAZOS", "§PAG§", m["total_slides"], partes_prazos["html"],
+            recorte=partes_prazos["recorte"], classe_extra="slide-continua slide-prazos",
+            chips=("prz-alerta", "prz-orgao"), pac=False, id_html="slide-prazos")
+        texto_pac = texto_base_atualizada()
+        if texto_pac:
+            atual = partes_prazos["atualizado"]
+            html = html.replace(_html_esc(texto_pac), _html_esc(f"Cadastro atualizado em: {atual}" if atual else ""), 1)
+        return [re.sub(r"<span>Fonte: [^<]*? · posição em [0-9/]+",
+                       f"<span>Fonte: Controle de Prazos (Pautas do Gabinete) · posição em {relogio.hoje_bahia():%m/%Y}",
+                       html, count=1)]
 
     total_investimento = m["total_investimento"]
 
@@ -4448,11 +4470,9 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
         css += pac.css_ficha_visual_clara(".cl-ficha-janela")
 
     # só os slides escolhidos, numerados na ordem
+    # (Organograma e Fluxo de Trabalho: só no PPTX — SLIDES_INSTITUCIONAIS_SO_PPTX)
     por_chave = {"CAPA": [_html_capa(m["total_slides"])],
-                 "ORGANOGRAMA": [_html_cabecalho_rodape("ORGANOGRAMA DA CGAPE", _html_organograma(),
-                                                         classe_extra="slide-institucional")],
-                 "FLUXO_TRABALHO": [_html_cabecalho_rodape("FLUXO DE TRABALHO", _html_fluxo_trabalho(),
-                                                           classe_extra="slide-institucional")],
+                 "PRAZOS": _slide_prazos(),
                  # Visão Geral do dash (só HTML) — pedido do usuário em 18/11/2026;
                  # calculada só se a página foi escolhida (roda por gestão/secretaria)
                  "VISAO_DASH": ([_html_cabecalho_rodape("VISÃO GERAL", _html_visao_geral_dash(df, filtro_gestao),
@@ -4525,7 +4545,7 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
 CHAVES_MONITORAMENTO = {"MON_ACOES"}
 
 # Slides que não dependem do recorte nem da gestão (ver _montar_html_variante)
-CHAVES_HTML_SEM_DADOS = {"CAPA", "ORGANOGRAMA", "FLUXO_TRABALHO"} | CHAVES_MONITORAMENTO
+CHAVES_HTML_SEM_DADOS = {"CAPA", "PRAZOS"} | CHAVES_MONITORAMENTO
 
 # Seletor de gestão do HTML (pedido do usuário em 13/11/2026): a Gestão
 # Federal separada das demais ações, com a visão consolidada mantida.
@@ -4819,7 +4839,11 @@ def _compactar_html(html):
     return re.sub(r"\n{2,}", "\n", html)
 
 
-def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
+def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, partes_prazos=None):
+    # partes_prazos: página do Controle de Prazos pronta (ver
+    # _prazos_para_apresentacao no painel, que confere o acesso) — None = sem ela.
+    if secoes and "PRAZOS" not in secoes:
+        partes_prazos = None
     # filtros_mon: filtros do overlay "Ações em Monitoramento" (resumo_acoes.
     # HTML_JANELA, estado raFiltros), TOTALMENTE independentes de `filtros`
     # (painel do PAC) — None = base do Monitoramento inteira. Pedido do
@@ -4858,7 +4882,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
             slides_v, css = _montar_html_variante(df_v, filtros, secoes, fichas_cartoes, comuns,
                                                   rotulo_v if chave_v != "todas" else "",
                                                   chave_gestao=chave_v, metricas_saida=metricas,
-                                                  partes_monitoramento=partes_monitoramento)
+                                                  partes_monitoramento=partes_monitoramento, partes_prazos=partes_prazos)
             slides_v = _sufixar_ids(slides_v, chave_v)
             # o selo de gestão que ficava aqui (fixo, abaixo do subtítulo)
             # virou o chip ao lado do título, atualizado pelo JS dos
@@ -4903,7 +4927,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
                 slides_sec, css = _montar_html_variante(
                     sub_sec, filtros, secoes, fichas_cartoes, comuns,
                     "", chave_gestao="todas", metricas_saida=None, secretaria=nome_sec,
-                    partes_monitoramento=partes_monitoramento)
+                    partes_monitoramento=partes_monitoramento, partes_prazos=partes_prazos)
                 sufixo_sec = "secr-" + re.sub(r"[^a-z0-9]+", "-", pac.remover_acentos(nome_sec).lower()).strip("-")
                 slides_sec = _sufixar_ids(slides_sec, sufixo_sec)
                 blocos_sec.append(f'<div class="variante-secretaria" data-secretaria="{_html_esc(nome_sec)}" '
@@ -4952,7 +4976,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
                         slides_fase, css = _montar_html_variante(
                             sub_fg, filtros, secoes, fichas_cartoes, comuns,
                             rotulo_v if chave_v != "todas" else "", chave_gestao=chave_v,
-                            metricas_saida=None, status=nome_fase, partes_monitoramento=partes_monitoramento)
+                            metricas_saida=None, status=nome_fase, partes_monitoramento=partes_monitoramento, partes_prazos=partes_prazos)
                         slides_fase = _sufixar_ids(slides_fase, f"fase-{_slug(nome_fase)}-{chave_v}")
                         blocos_fase.append(f'<div class="variante-fase" data-fase="{_html_esc(nome_fase)}" '
                                            f'data-secretaria="" data-gestao="{chave_v}">{slides_fase}</div>')
@@ -4964,7 +4988,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
                         slides_fase, css = _montar_html_variante(
                             sub_fs, filtros, secoes, fichas_cartoes, comuns,
                             "", chave_gestao="todas", metricas_saida=None, secretaria=nome_sec,
-                            status=nome_fase, partes_monitoramento=partes_monitoramento)
+                            status=nome_fase, partes_monitoramento=partes_monitoramento, partes_prazos=partes_prazos)
                         slides_fase = _sufixar_ids(slides_fase, f"fase-{_slug(nome_fase)}-secr-{_slug(nome_sec)}")
                         blocos_fase.append(f'<div class="variante-fase" data-fase="{_html_esc(nome_fase)}" '
                                            f'data-secretaria="{_html_esc(nome_sec)}" data-gestao="{gestao_sec}">'
@@ -5005,6 +5029,10 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
                       f'<button type="button" data-secretaria="" class="ativo" onclick="trocarSecretaria(\'\')">'
                       f'Todas as secretarias</button>{"".join(botoes_sec)}</div>')
         if botoes_sec else "")
+    seletor_prazos_html = (
+        _grupo_filtro("Alerta", '<div id="seletor-prz-alerta" role="group" aria-label="Alerta de prazo"></div>', aberto=True)
+        + _grupo_filtro("Órgão", '<div id="seletor-prz-orgao" role="group" aria-label="Órgão / Ministério"></div>')
+        if partes_prazos else "")
     slides_comuns = "".join(h for lista in comuns.values() for h in lista)
     defs_html = _html_defs_compartilhadas(registro)
 
@@ -5060,12 +5088,16 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
     dica_monitoramento_html = partes_monitoramento["dica_html"] if partes_monitoramento else ""
     oc_monitoramento_html = partes_monitoramento["oc_html"] if partes_monitoramento else ""
 
+    css_prazos = partes_prazos["css"] if partes_prazos else ""
+    js_prazos = partes_prazos["js"] if partes_prazos else ""
+
     return _compactar_html(f'''<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Apresentação CGAPE</title>
-<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{css_monitoramento}{_css_logo_pac()}</style>
+<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}</style>
 </head>
 <body>
 <button type="button" class="btn-gerar-pdf" onclick="gerarPdfCompleto()" title="Gerar PDF" aria-label="Gerar PDF">
@@ -5080,10 +5112,11 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
 <button type="button" id="btn-filtros" class="btn-filtros" title="Mostrar/ocultar filtros" aria-expanded="false">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 20 4 14 12 14 19 10 21 10 12 4 4"></polygon></svg>
 </button>
-<div id="painel-filtros-pac" role="group" aria-label="Gestão, secretaria e fase">
+<div id="painel-filtros-pac" role="group" aria-label="Filtros da página">
 {seletor_html}
 {seletor_fase_html}
 {seletor_secretaria_html}
+{seletor_prazos_html}
 </div>
 {defs_html}
 <div id="corpo-gestoes">{corpo}</div>
@@ -5103,6 +5136,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None):
     <div id="oc-corpo" class="grade-entrega"></div>
   </div>
 </div>
+{interface_mobile.HTML_BUSCA_HTML}
 <script>
 function alternarDetalhamento(botao, idAlvo) {{
   var alvo = document.getElementById(idAlvo);
@@ -5262,12 +5296,18 @@ function gerarPdfCompleto() {{
   // deles foi removido a pedido do usuário, no mesmo dia).
   function atualizarSeletoresMonitoramento(slideAtivo) {{
     var ehMonitoramento = !!(slideAtivo && slideAtivo.classList.contains('slide-monitoramento'));
+    var ehPrazos = !!(slideAtivo && slideAtivo.classList.contains('slide-prazos'));
     var seletorGestao = document.getElementById('seletor-gestao');
     var seletorSecretaria = document.getElementById('seletor-secretaria');
     var seletorFase = document.getElementById('seletor-fase');
     // esconde o GRUPO inteiro (título recolhível + botões — 23/11/2026)
     [seletorGestao, seletorSecretaria, seletorFase].forEach(function (s) {{
-      if (s) (s.closest('details') || s).style.display = ehMonitoramento ? 'none' : '';
+      if (s) (s.closest('details') || s).style.display = ehMonitoramento || ehPrazos ? 'none' : '';
+    }});
+    // Controle de Prazos: filtros próprios (alerta e órgão)
+    ['seletor-prz-alerta', 'seletor-prz-orgao'].forEach(function (id) {{
+      var s = document.getElementById(id);
+      if (s) s.closest('details').style.display = ehPrazos ? '' : 'none';
     }});
     // e no lugar entram as barras Eixo x Secretaria do próprio
     // Monitoramento (mesmo desenho — pedido do usuário em 16/11/2026)
@@ -5283,6 +5323,7 @@ function gerarPdfCompleto() {{
     if (contador) contador.textContent = (atual + 1) + '/' + slides.length;
     history.replaceState(null, '', '#' + (atual + 1));
     atualizarSeletoresMonitoramento(slides[atual]);
+    if (window.posicionarBuscaGeral) window.posicionarBuscaGeral();   // interface_mobile.py
     if (window.posicionarBotaoFiltros) window.posicionarBotaoFiltros();
   }}
 
@@ -5547,8 +5588,18 @@ function gerarPdfCompleto() {{
     // arrasto horizontal (não interfere na rolagem vertical de um slide
     // "contínuo" como o Panorama).
     var toqueX = null, toqueY = null;
+    // Com uma janela aberta, ou arrastando uma tabela/gráfico que rola de
+    // lado, o gesto é da janela/tabela: não troca de slide (15/12/2026).
+    function gestoDeOutro(el) {{
+      if (document.querySelector(JANELAS_ESC) || document.body.classList.contains('filtros-abertos')) return true;
+      for (; el && el.nodeType === 1 && !el.classList.contains('slide'); el = el.parentNode) {{
+        if (el.scrollWidth > el.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+      }}
+      return false;
+    }}
     document.addEventListener('touchstart', function (e) {{
-      if (e.touches.length !== 1) return;
+      toqueX = null;
+      if (e.touches.length !== 1 || gestoDeOutro(e.target)) return;
       toqueX = e.touches[0].clientX; toqueY = e.touches[0].clientY;
     }}, {{passive: true}});
     document.addEventListener('touchend', function (e) {{
@@ -5631,6 +5682,8 @@ function gerarPdfCompleto() {{
 <script>{JS_CARDS_OBJETO.replace("__ICONE__", json.dumps(_SVG_ICONE_LOCALIZACAO))}</script>
 <script>{JS_VISAO_GERAL_DASH}</script>
 {js_monitoramento}
+{js_prazos}
+<script>{interface_mobile.JS_BUSCA_HTML}</script>
 </body>
 </html>''')
 
@@ -6036,12 +6089,12 @@ JS_CLAUSULAS = r"""
 """
 
 
-def gerar_html_bytes(df, filtros=None, secoes=None, filtros_mon=None):
+def gerar_html_bytes(df, filtros=None, secoes=None, filtros_mon=None, partes_prazos=None):
     # Mesmo padrão de gerar_pptx_bytes: monta tudo em memória, sem tocar o
     # disco — usado pelo botão "ANÁLISE FINANCEIRA (HTML)" do painel.
     # filtros_mon: filtros do overlay de Monitoramento (ver
     # montar_html_apresentacao) — pedido do usuário em 15/11/2026.
-    html_texto = montar_html_apresentacao(df, filtros, secoes, filtros_mon)
+    html_texto = montar_html_apresentacao(df, filtros, secoes, filtros_mon, partes_prazos)
     return html_texto.encode("utf-8")
 
 
@@ -6089,6 +6142,9 @@ SLIDES_APRESENTACAO = [
     # juntos, igual à página autônoma), não um grupo de 4 — pedido do
     # usuário em 15/11/2026.
     {"chave": "MON_ACOES", "titulo": "Ações em Monitoramento", "layout": "cards_tabela"},
+    # Controle de Prazos, só no HTML e só para quem tem essa seção liberada
+    # — pedido do usuário em 15/12/2026.
+    {"chave": "PRAZOS", "titulo": "Controle de Prazos", "layout": "cards_tabela"},
 ]
 
 # Removidas da apresentação (HTML e PPTX) a pedido do usuário em 10/11/2026.
@@ -6101,12 +6157,14 @@ SLIDES_APRESENTACAO = [s for s in SLIDES_APRESENTACAO if s["chave"] not in SLIDE
 # Chaves que só existem como slide/página no PPTX — no HTML, VISAO_GERAL e
 # COMP_FASE foram mescladas na página do Panorama e as demais saíram da
 # apresentação — pedido do usuário em 08/11/2026.
-SLIDES_OCULTOS_NO_HTML = {"VISAO_GERAL", "COMP_FASE", "TABELA_RESUMO", "QUADRO_FASE", "DETALHE_EIXO",
+# Organograma e Fluxo de Trabalho saíram do HTML em 15/12/2026 (continuam no PPTX).
+SLIDES_INSTITUCIONAIS_SO_PPTX = {"ORGANOGRAMA", "FLUXO_TRABALHO"}
+SLIDES_OCULTOS_NO_HTML = SLIDES_INSTITUCIONAIS_SO_PPTX | {"VISAO_GERAL", "COMP_FASE", "TABELA_RESUMO", "QUADRO_FASE", "DETALHE_EIXO",
                           "MAIORES_ACOES", "PENDENCIAS", "SINTESE"}
 # E o contrário: seções que só existem no HTML (cards de cláusula suspensiva,
 # pedido do usuário em 10/11/2026; e o Monitoramento, pedido do usuário em
 # 15/11/2026) — não entram no PPTX nem no seu catálogo.
-SLIDES_SO_NO_HTML = {"CAPA", "CLAUSULAS", "VISAO_DASH"} | CHAVES_MONITORAMENTO
+SLIDES_SO_NO_HTML = {"CAPA", "CLAUSULAS", "VISAO_DASH", "PRAZOS"} | CHAVES_MONITORAMENTO
 
 
 def _paginas_por_chave(m):
@@ -6185,7 +6243,8 @@ def _resumo_acoes_disponivel():
         return False
 
 
-def listar_slides(df, formato=None):
+def listar_slides(df, formato=None, tem_prazos=False):
+    # tem_prazos: a sessão tem o Controle de Prazos liberado.
     # "Visão Geral da Carteira" e "Composição por Fase" foram mescladas no
     # Panorama, e as páginas de tabela/listas que seguem (Tabela-Resumo,
     # Quadro Resumo por Fase, Detalhe por Eixo, Maiores Ações, Pendências,
@@ -6200,7 +6259,8 @@ def listar_slides(df, formato=None):
     catalogo = [s for s in SLIDES_APRESENTACAO
                 if not (formato == "html" and s["chave"] in SLIDES_OCULTOS_NO_HTML)
                 and not (formato != "html" and s["chave"] in SLIDES_SO_NO_HTML)
-                and not (s["chave"] in CHAVES_MONITORAMENTO and not tem_monitoramento)]
+                and not (s["chave"] in CHAVES_MONITORAMENTO and not tem_monitoramento)
+                and not (s["chave"] == "PRAZOS" and not tem_prazos)]
     if formato == "html":
         # Uma página do catálogo por imagem do Canva disponível em
         # PASTA_SLIDES_CANVA — só existe no HTML (não dá pra desenhar numa

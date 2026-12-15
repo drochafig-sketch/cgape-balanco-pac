@@ -45,6 +45,7 @@ import pandas as pd
 import openpyxl
 
 import identidade_visual as iv
+import interface_mobile
 import conversoes
 import relogio
 from registro import log, avisar_uma_vez
@@ -11597,11 +11598,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     border-radius: 6px; padding: 3px 6px; font-size: 12px; font-family: var(--fonte); }
   html[data-tema="escuro"] .mon-data-campos input { color-scheme: dark; }
   /* DASHBOARD continua visível no MONITORAMENTO (leva ao dash da base
-     ativa — ver trocarBase()); só QC/GERENCIAL são exclusivos do PAC
-     e saem do topo — pedido do usuário em 20/11/2026. (O campo de busca
-     fica nas duas bases: busca a base ativa — 21/11/2026.) */
-  body.secao-mon #filtros-qc-btn,
-  body.secao-mon #btn-gerencial-filtros { display: none !important; }
+     ativa — ver trocarBase()); só o QC é exclusivo do PAC e sai do topo —
+     pedido do usuário em 20/11/2026. (O campo de busca fica nas duas
+     bases: busca a base ativa — 21/11/2026. O GERENCIAL também, desde
+     15/12/2026: cada base tem a sua seleção de status.) */
+  body.secao-mon #filtros-qc-btn { display: none !important; }
   .mon-aviso {
     grid-column: 1 / -1;
     padding: 20px;
@@ -14211,7 +14212,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
      (pizza de 165px não cabe em meia tela de celular), em vez de só
      encolher proporcionalmente como fazia antes (sem viewport, tudo era
      desenhado numa largura de desktop e depois minimizado por igual). */
-  @media (max-width: 768px) {
+  @media (max-width: 768px), (orientation: landscape) and (max-height: 540px) {
     #grade {
       display: flex;
       flex-direction: column;
@@ -14373,12 +14374,14 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         </svg>
         <span class="dash-qc-badge" id="filtros-qc-badge">0</span>
       </button>
-      <button class="btn" id="btn-limpar-tudo">LIMPAR FILTROS</button>
       <button class="btn" id="btn-gerencial-filtros">GERENCIAL</button>
       <!-- GERAR RELATÓRIO saiu do menu de Acesso Rápido e veio pra cá, à
            esquerda do sol/lua (painel do PAC e do MONITORAMENTO) — pedido do
            usuário em 21/11/2026. Mesmo id/data-botao-gerar de antes. -->
       <button class="btn" id="btn-gerar" data-botao-gerar title="Gerar relatório gerencial (PDF) ou Apresentação CGAPE (HTML/PPTX) com os filtros selecionados">GERAR RELATÓRIO</button>
+      <!-- LIMPAR FILTROS em ícone, mesma posição dos dashes — pedido do
+           usuário em 15/12/2026. -->
+      <button type="button" class="botao-icone-topo" id="btn-limpar-tudo" title="Limpar filtros (PAC)" aria-label="Limpar filtros (PAC)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14v6a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34l.43-.47"></path><path d="M16.5 3.5l5 5M21.5 3.5l-5 5"></path></svg></button>
       <button type="button" class="botao-icone-topo botao-tema" title="Alternar tema claro/escuro" aria-label="Ativar tema escuro" aria-pressed="false"><span class="icone-lua" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span><span class="icone-sol" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></span></button>
       <div class="acesso-rapido-wrap" id="acesso-rapido-filtros-wrap">
         <button class="botao-icone-topo" id="acesso-rapido-filtros-btn" title="Acesso rápido" aria-haspopup="true" aria-expanded="false">
@@ -14590,12 +14593,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
             title="Mostra só as ações que têm TODAS as palavras digitadas em qualquer coluna da planilha do PAC">
           <button type="button" id="dash-busca-geral-limpar" class="busca-geral-limpar" title="Limpar a busca" aria-label="Limpar a busca">×</button>
         </div>
-        <button class="btn" id="dash-limpar">LIMPAR FILTROS</button>
         <button class="btn" id="dash-gerencial">GERENCIAL</button>
         <!-- GERAR RELATÓRIO saiu do menu de Acesso Rápido e veio pra cá, à
              direita do GERENCIAL — pedido do usuário em 21/11/2026. Mesmo
              id/data-botao-gerar de antes (ver botoesGerarAtuais/gerarSaida). -->
         <button class="btn" id="preview-gerar-topo" data-botao-gerar title="Gerar relatório gerencial (PDF) ou Apresentação CGAPE (HTML/PPTX) com os filtros selecionados">GERAR RELATÓRIO</button>
+        <!-- LIMPAR FILTROS virou ícone (funil com x), logo à direita do GERAR
+             RELATÓRIO, nos três dashes — pedido do usuário em 15/12/2026. O
+             title/aria-label com a base vem de atualizarRotulosLimpar. -->
+        <button type="button" class="botao-icone-topo" id="dash-limpar" title="Limpar filtros (PAC)" aria-label="Limpar filtros (PAC)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14v6a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34l.43-.47"></path><path d="M16.5 3.5l5 5M21.5 3.5l-5 5"></path></svg></button>
         <button type="button" class="botao-icone-topo botao-tema" title="Alternar tema claro/escuro" aria-label="Ativar tema escuro" aria-pressed="false"><span class="icone-lua" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span><span class="icone-sol" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></span></button>
         <div class="acesso-rapido-wrap" id="acesso-rapido-dash-wrap">
           <button class="botao-icone-topo" id="acesso-rapido-dash-btn" title="Acesso rápido" aria-haspopup="true" aria-expanded="false">
@@ -15510,14 +15516,14 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       seta.setAttribute("aria-hidden", "true");
       titulo.appendChild(seta);
       titulo.addEventListener("click", function () {
-        if (!window.matchMedia("(max-width: 768px)").matches) return;
+        if (!window.matchMedia("(max-width: 768px), (orientation: landscape) and (max-height: 540px)").matches) return;
         titulo.parentElement.classList.toggle("bloco-colapsado");
       });
     });
     // Começa tudo recolhido no celular — só os títulos aparecem, o que é
     // o ganho de espaço que o modo acordeão existe pra dar. No desktop
     // (grade normal) essa classe fica sem efeito nenhum.
-    if (window.matchMedia("(max-width: 768px)").matches) {
+    if (window.matchMedia("(max-width: 768px), (orientation: landscape) and (max-height: 540px)").matches) {
       grade.querySelectorAll(".bloco").forEach(function (blocoEl) {
         blocoEl.classList.add("bloco-colapsado");
       });
@@ -15549,7 +15555,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       if (!titulo) return;
       // Ao abrir, só a Visão geral vem expandida; as demais começam
       // recolhidas (pedido do usuário em 01/12/2026). No celular, todas.
-      var celular = window.matchMedia("(max-width: 768px)").matches;
+      var celular = window.matchMedia("(max-width: 768px), (orientation: landscape) and (max-height: 540px)").matches;
       var recolher = celular || secao.id !== "secao-visao-geral";
       if (recolher) secao.classList.add("secao-colapsada");
       titulo.setAttribute("role", "button");
@@ -16046,6 +16052,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   };
 
   document.getElementById("btn-gerencial-filtros").onclick = function () {
+    if (window.baseAtiva === "MON") { window.monSelecionarGerencial(); return; }
     var blocoStatus = DADOS.blocos.find(b => b.chave === "STATUS");
     estadoSelecao.STATUS = new Set(DADOS.statusPadrao.filter(op => blocoStatus.opcoes.includes(op)));
     renderizarBloco("STATUS");
@@ -17827,6 +17834,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     estadoSelecao.STATUS = new Set(DADOS.statusPadrao.filter(op => blocoStatus.opcoes.includes(op)));
     renderizarBloco("STATUS");
     atualizarDisponibilidade();
+    atualizarContadoresBase();   // "PAC (N)" e selinho do funil — 15/12/2026
     await carregarDashboard();
   };
 
@@ -18077,7 +18085,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   // Monitoramento/resumo_acoes.py desta apresentação). Sem excluir essas
   // três, o resumo mostrava "2 filtros ativos" mesmo com o painel do PAC
   // intocado — bug encontrado na validação em 15/11/2026.
-  var CHAVES_NAO_FILTRO_PAC = {"COLUNAS_DETALHAMENTO": 1, "FINANCEIRO_DETALHADO": 1, "MONITORAMENTO": 1};
+  var CHAVES_NAO_FILTRO_PAC = {"COLUNAS_DETALHAMENTO": 1, "FINANCEIRO_DETALHADO": 1, "MONITORAMENTO": 1, "PRAZOS": 1};
 
   // Resumo compacto de um conjunto de filtros (PAC ou Monitoramento) pra
   // janela de seleção de slides — "nenhum filtro" vira "base completa" em
@@ -18305,7 +18313,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
           resumoFiltrosEl.style.display = "none";
           resumoFiltrosEl.innerHTML = "";
           elAviso.style.display = "";
-          elAviso.textContent = "O PPTX não inclui as páginas de Monitoramento.";
+          elAviso.textContent = "O PPTX não inclui as páginas de Monitoramento e de Prazos.";
         } else {
           elAviso.style.display = "none";
           elAviso.textContent = "";
@@ -18313,6 +18321,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
           resumoFiltrosEl.innerHTML =
             "<span>PAC: <b>" + resumoFiltrosAtivos(filtros, CHAVES_NAO_FILTRO_PAC) + "</b></span>" +
             "<span>Monitoramento: <b>" + resumoFiltrosAtivos(filtros.MONITORAMENTO) + "</b></span>";
+          // Prazos: só quando a página existe na lista (acesso liberado)
+          var st = estados[formato], nPrz = filtros.PRAZOS ? filtros.PRAZOS.filtros : 0;
+          if (st && st.lista && st.lista.secoes.some(function (s) { return s.chave === "PRAZOS"; })) {
+            resumoFiltrosEl.innerHTML += "<span>Prazos: <b>" + (nPrz ? nPrz + (nPrz > 1 ? " filtros ativos" : " filtro ativo") : "base completa") + "</b></span>";
+          }
         }
       }
 
@@ -18359,6 +18372,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         atualizarResumoFiltros();
         grade.innerHTML = '<div class="mon-aviso">Carregando…</div>';
         await carregarFormato(formato);
+        atualizarResumoFiltros();
         desenhar();
       }
 
@@ -18994,6 +19008,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   // (formatoInicial, marcarPadrao) — usado pelo atalho "INCLUIR NA
   // APRESENTAÇÃO".
   async function gerarSaida(opcoesJanela) {
+    // filtros de Prazos guardados de outra vez: as ações precisam estar carregadas
+    if (window.przContarFiltros && window.przContarFiltros()) { try { await window.przGarantirCarga(); } catch (e) {} }
     var filtros = montarFiltrosAtuais();
 
     travarBotaoGerar("Verificando…");
@@ -19192,6 +19208,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   montarFiltrosAtuais = function () {
     var f = _montarFiltrosAtuaisPac();
     f.MONITORAMENTO = monFiltrosAtuais();
+    // recorte do Controle de Prazos (página da Apresentação HTML) — só com filtro ativo
+    var prz = window.przRecorteRelatorio && window.przRecorteRelatorio();
+    if (prz) f.PRAZOS = prz;
     return f;
   };
 
@@ -19372,11 +19391,16 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   window.atualizarCabecalhoFiltros = atualizarCabecalhoFiltros;   // controle_prazos.py
 
   function atualizarRotulosLimpar() {
-    var rotulo = "LIMPAR FILTROS (" + (window.baseAtiva === "MON" ? "MONITORAMENTO"
+    var base = " (" + (window.baseAtiva === "MON" ? "MONITORAMENTO"
       : window.baseAtiva === "PRZ" ? "PRAZOS" : "PAC") + ")";
+    var dica = window.baseAtiva === "PRZ" ? "" : " — Shift+clique limpa PAC e MONITORAMENTO";
+    // O botão é só um ícone: o rótulo vai no title/aria-label (textContent
+    // apagaria o desenho) — 15/12/2026. O do dash do PRAZOS é fixo.
     [document.getElementById("btn-limpar-tudo"), document.getElementById("dash-limpar"),
      document.getElementById("raLimparBase")].forEach(function (b) {
-      if (b) b.textContent = rotulo;
+      if (!b) return;
+      b.title = "Limpar filtros" + base + dica;
+      b.setAttribute("aria-label", "Limpar filtros" + base);
     });
   }
 
@@ -20065,12 +20089,35 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
 
   function monLimpar() {
+    pedidoGerencialMon++;
     if (!MON.dados) return;
     Object.keys(MON.sel).forEach(function (k) { MON.sel[k].clear(); });
     MON.datas = {};
     MON.top30 = false;
     monRenderizar();
   }
+
+  // Botão GERENCIAL do MONITORAMENTO, no dash (#raGerencial, resumo_acoes.py)
+  // e no painel de filtros (#btn-gerencial-filtros, que só marca a grade):
+  // mesma ideia do GERENCIAL do PAC — troca só a seleção de STATUS pela lista
+  // relatorio_monitoramento.STATUS_GERENCIAL e mantém os outros filtros —
+  // pedido do usuário em 15/12/2026.
+  var pedidoGerencialMon = 0;   // LIMPAR durante a carga cancela o GERENCIAL pendente
+  window.monSelecionarGerencial = async function () {
+    var pedido = ++pedidoGerencialMon;
+    if (!MON.dados && !MON.carregando) await monCarregar();
+    while (MON.carregando) await new Promise(function (r) { setTimeout(r, 100); });
+    if (pedido !== pedidoGerencialMon) return;
+    if (!MON.dados) { alert("Não foi possível carregar a base do MONITORAMENTO."); return; }
+    var bloco = MON.dados.blocos.find(function (b) { return b.chave === "SITUACAO"; });
+    MON.sel.SITUACAO = new Set(MON.dados.statusGerencial.filter(function (s) {
+      return bloco.opcoes.indexOf(s) !== -1;
+    }));
+    monRedesenharLista.SITUACAO();
+    monAtualizarDisponibilidade();
+    atualizarContadoresBase();
+    if (window.baseAtiva === "MON" && telaAtualDetectada() === "dash") mostrarDashDaBaseAtiva();
+  };
 
   // A troca PAC | MONITORAMENTO e o LIMPAR FILTROS por base agora vivem em
   // trocarBase()/limparFiltrosBaseAtiva() (ver "ESTADO GLOBAL BASE ATIVA"
@@ -20210,6 +20257,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         # "Sticky nav" (07/12/2026): por último, quando os três dashes já
         # existem na página — ver JS_TOPO_COMPACTO_DASH.
         injetar += "\n<script>" + iv.JS_TOPO_COMPACTO + JS_TOPO_COMPACTO_DASH + "</script>"
+        # Interface mobile (15/12/2026): depois de todos os <style> injetados
+        # acima, para as regras de celular valerem sobre eles.
+        injetar += interface_mobile.CSS_PAINEL + interface_mobile.JS_PAINEL
         html_paginal = html_paginal.replace("</body>", injetar + "\n</body>", 1)
     except Exception:
         import traceback
@@ -20928,7 +20978,8 @@ def _api_listar_slides_apresentacao(filtros=None, formato=None):
     # 08/11/2026.
     try:
         return {"ok": True,
-                "secoes": _modulo_apresentacao().listar_slides(_df_analise_financeira(filtros), formato)}
+                "secoes": _modulo_apresentacao().listar_slides(_df_analise_financeira(filtros), formato,
+                                                               tem_prazos=_secao_liberada("PRZ"))}
     except RecorteVazioErro:
         return {"ok": False, "vazio": True}
     except Exception as erro:
@@ -21012,6 +21063,23 @@ def _filtros_mon_para_apresentacao(filtros):
     return saida
 
 
+def _prazos_para_apresentacao(filtros, secoes):
+    # Página CONTROLE DE PRAZOS da Apresentação HTML (15/12/2026): só para
+    # quem tem a seção PRZ liberada — conferido aqui, no servidor, porque a
+    # rota da apresentação também atende quem só tem PAC/Monitoramento.
+    if not _secao_liberada("PRZ") or (secoes and "PRAZOS" not in secoes):
+        return None
+    try:
+        import relatorio_prazos
+        rec = (filtros or {}).get("PRAZOS") or {}
+        itens, atualizado = _modulo_controle_prazos().itens_do_recorte(rec.get("ids"))
+        return relatorio_prazos.partes_apresentacao(itens, rec.get("recorte"), atualizado)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return None
+
+
 def _construir_html_analise_financeira_bytes(filtros=None, secoes=None, filtros_mon=None):
     # Mesma ideia de _construir_pptx_analise_financeira_bytes, mas pra
     # versão HTML da apresentação (ver montar_html_apresentacao em
@@ -21027,7 +21095,7 @@ def _construir_html_analise_financeira_bytes(filtros=None, secoes=None, filtros_
     # mesma grade usada pela seção MONITORAMENTO do relatório PDF.
     return _modulo_apresentacao().gerar_html_bytes(
         _df_analise_financeira(filtros), filtros, secoes,
-        _filtros_mon_para_apresentacao(filtros))
+        _filtros_mon_para_apresentacao(filtros), _prazos_para_apresentacao(filtros, secoes))
 
 
 def _api_gerar_html_analise_financeira_bytes(filtros=None, secoes=None, filtros_mon=None):
