@@ -41,6 +41,27 @@ class CaminhosIguais(unittest.TestCase):
             self.assertEqual(config.na_rede(r"X:\outra"), r"X:\outra")
             self.assertEqual(config.na_rede(r"C:\local"), r"C:\local")
 
+    def test_na_rede_usa_o_servidor_de_onde_o_programa_foi_aberto(self):
+        # VPN: sem X: e sem o nome "tuba"; o servidor só responde pelo IP (15/12/2026)
+        import config
+        existe = {r"\\192.0.2.1\Coapi\COAPI 2\pasta"}
+        with mock.patch("os.path.exists", side_effect=lambda p: p in existe):
+            for origem, esperado in (
+                    (r"\\192.0.2.1\Coapi\COAPI\venv", r"\\192.0.2.1\Coapi\COAPI 2\pasta"),
+                    (r"\\192.0.2.1\Outro\venv", r"X:\COAPI 2\pasta"),   # outro compartilhamento
+                    (r"C:\projeto\Coapi", r"X:\COAPI 2\pasta"),
+                    ("", r"X:\COAPI 2\pasta")):
+                with mock.patch.dict(os.environ, {"CGAPE_PASTA": origem}):
+                    self.assertEqual(config.na_rede(r"X:\COAPI 2\pasta"), esperado, origem)
+
+    def test_grafico_de_fluxo_nao_depende_dos_dados_dos_prazos(self):
+        import controle_prazos
+        with mock.patch.object(controle_prazos, "_carregar", side_effect=FileNotFoundError("sem rede")):
+            r = controle_prazos.api_dados(pode_editar=True, pode_prisional=True)
+            self.assertFalse(r["ok"])
+            self.assertTrue(r["pode_prisional"])
+            self.assertFalse(controle_prazos.api_dados()["pode_prisional"])
+
 
 if __name__ == "__main__":
     unittest.main()

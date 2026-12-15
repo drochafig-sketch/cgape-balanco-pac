@@ -1847,7 +1847,9 @@ def abrir_janela(permitido, usuario=None):
         except Exception:
             janela = None
     if not os.path.isfile(CAMINHO_DADOS) and not os.path.isfile(CAMINHO_PLANILHA):
-        return {"ok": False, "mensagem": f"Cadastro do Sistema Prisional não encontrado: {CAMINHO_DADOS}"}
+        return {"ok": False, "mensagem": "O Gráfico de Fluxo precisa da pasta da rede, que não está acessível. "
+                                          "Conecte-se à rede (ou à VPN), feche o CGAPE e abra de novo pelo atalho. "
+                                          f"Arquivo procurado: {CAMINHO_DADOS}"}
     _arquivo_html = os.path.join(tempfile.gettempdir(), f"cgape_sistema_prisional_{os.getpid()}.html")
     with open(_arquivo_html, "w", encoding="utf-8") as f:
         f.write(HTML)

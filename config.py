@@ -8,6 +8,11 @@ o caminho (ex.: CGAPE_DOE_PASTA, CGAPE_SISTEMA_PASTA), como já fazia.
 Sem o X: mapeado (outra máquina), na_rede troca "X:" pelo servidor
 "\\tuba\Coapi" — o que antes só o Sistema Prisional e a SEAP faziam; agora
 vale também para login, DOE e Controle de Prazos.
+
+Pela VPN nenhum dos dois existe (o nome "tuba" não é resolvido e o servidor
+só responde pelo IP). Nesse caso vale o servidor de onde o programa foi
+aberto, que o "ABRIR CGAPE - BALANCO PAC.vbs" informa em CGAPE_PASTA —
+sem endereço de servidor escrito no código (15/12/2026).
 """
 from __future__ import annotations
 
@@ -25,10 +30,24 @@ PASTA_PRISIONAL_GRAFICOS = COAPI2_2026 + r"\20. SISTEMA PRISIONAL\GRÁFICOS - SI
 PASTA_SEAP_RELATORIOS = COAPI2_2026 + r"\20. SISTEMA PRISIONAL\SEAP\RELATÓRIOS  ESTATÍSTICOS"
 
 
+def _servidor_de_origem() -> str:
+    r"""\\servidor\Coapi de onde o programa foi aberto (CGAPE_PASTA), ou "".
+    Só vale se for o mesmo compartilhamento que o X: mapeia."""
+    partes = (os.environ.get("CGAPE_PASTA") or "").replace("/", "\\").split("\\")
+    if len(partes) < 4 or partes[0] or partes[1] or not partes[2]:
+        return ""   # não é caminho de rede
+    if partes[3].lower() != SERVIDOR_REDE.rsplit("\\", 1)[1].lower():
+        return ""
+    return "\\\\" + partes[2] + "\\" + partes[3]
+
+
 def na_rede(caminho: str) -> str:
-    r"""X:\... -> \\tuba\Coapi\... quando o X: não existe (outra máquina).
-    Se nenhum dos dois existir, devolve o original (o erro aparece onde for usado)."""
+    r"""X:\... -> \\tuba\Coapi\... (ou o servidor de onde o programa foi aberto,
+    caso da VPN) quando o X: não existe (outra máquina).
+    Se nenhum existir, devolve o original (o erro aparece onde for usado)."""
     if caminho[:2].upper() != "X:" or os.path.exists(caminho):
         return caminho
-    unc = SERVIDOR_REDE + caminho[2:]
-    return unc if os.path.exists(unc) else caminho
+    for servidor in (_servidor_de_origem(), SERVIDOR_REDE):
+        if servidor and os.path.exists(servidor + caminho[2:]):
+            return servidor + caminho[2:]
+    return caminho

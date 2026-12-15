@@ -331,7 +331,10 @@ def api_dados(pode_editar=False, pode_prisional=False):
             "opcoes": _opcoes(dados.get("itens", [])),
         }
     except Exception as exc:
-        return {"ok": False, "mensagem": f"Erro ao ler o Controle de Prazos: {exc}"}
+        # a permissão vai junto: o GRÁFICO DE FLUXO não depende destes dados e
+        # sumia do menu quando eles não carregavam (15/12/2026)
+        return {"ok": False, "mensagem": f"Erro ao ler o Controle de Prazos: {exc}",
+                "pode_prisional": bool(pode_prisional)}
 
 
 def api_assinatura():
@@ -1236,6 +1239,9 @@ HTML_JANELA = r"""
     if (!silencioso) document.getElementById("przMsg").textContent = "Carregando o Controle de Prazos…";
     return api("prazos_dados").then(function (r) {
       PRZ.carregando = false;
+      // GRÁFICO DE FLUXO: só a permissão decide, mesmo se os dados dos Prazos
+      // não carregarem (antes sumia do menu — 15/12/2026)
+      if (r && r.pode_prisional !== undefined) document.getElementById("przPrisional").hidden = !r.pode_prisional;
       if (!r || !r.ok) {
         document.getElementById("przMsg").textContent = (r && (r.mensagem || r.erro)) || "Não foi possível ler o Controle de Prazos.";
         var g = document.getElementById("grade-prz");
@@ -1259,7 +1265,6 @@ HTML_JANELA = r"""
       bNova.disabled = !PRZ.podeEditar;
       bNova.title = PRZ.podeEditar ? "Cadastrar uma nova ação no Controle de Prazos"
         : "Edição indisponível: esta máquina não acessa a pasta da rede (X:) onde fica o cadastro. Conecte-se à rede e abra de novo.";
-      document.getElementById("przPrisional").hidden = !r.pode_prisional;
       PRZ.carregado = true;
       document.getElementById("przMsg").textContent = "";
       document.getElementById("przConteudo").hidden = false;
