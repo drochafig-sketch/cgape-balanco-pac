@@ -2193,8 +2193,8 @@ def _html_card_fase(grafico, id_detalhe=None, detalhe_txt="objeto"):
           <div class="fc-fonte-cab"><span class="fc-fonte-nome">{_html_esc(r)}</span>
             <span class="fc-fonte-total">{_html_esc(abreviar_moeda(c + a))}</span></div>
           <div class="barra-trilho">{_html_segmentos_barra(c, a, c_val + a_val, VERDE, LARANJA)}</div>
-          <div class="fc-fonte-valores"><span style="color:#{VERDE}">{_html_esc(abreviar_moeda(c))}</span>
-            <span style="color:#{LARANJA}">{_html_esc(abreviar_moeda(a))}</span></div>
+          <div class="fc-fonte-valores"><span class="fc-firmado{"" if _linha_com_valor(c, 0) else " fc-zero"}" style="color:#{VERDE}">{_html_esc(abreviar_moeda(c))}</span>
+            <span class="fc-nao-firmado{"" if _linha_com_valor(a, 0) else " fc-zero"}" style="color:#{LARANJA}">{_html_esc(abreviar_moeda(a))}</span></div>
         </div>''' for r, c, a, _, _ in fontes if _linha_com_valor(c, a))
     atributos = (f' role="button" tabindex="0" aria-expanded="false" aria-controls="{id_detalhe}" '
                  f'data-detalhe="{id_detalhe}" title="Ver detalhamento por {detalhe_txt} — {_html_esc(rotulo)}"'
@@ -3806,7 +3806,7 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
       com cláusula suspensiva pendente nas fases selecionadas.</div>
       <div class="nota-rodape">* Valor = investimento total da ação (T.C. firmado + não firmado). Cards ordenados
       pela data de vigência da cláusula (mais urgente primeiro); executores do maior para o menor valor.
-      Clique num card para ver todas as informações da ação.</div>
+      <span class="so-tela">Clique num card para ver todas as informações da ação.</span></div>
     ''', classe_extra="slide-continua")
 
     # --- panorama + visão geral: página única (pedido do usuário em
@@ -4192,7 +4192,7 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
        detalhamento por objeto da fase em largura total, logo abaixo —
        pedido do usuário em 17/11/2026 (ver _html_card_fase e faseCardAlternar). */
     .fase-cards { display:grid; grid-template-columns:repeat(var(--n-fases, 3), minmax(0, 1fr)); gap:18px; }
-    @media (max-width:900px) { .fase-cards { grid-template-columns:1fr; } }
+    @media screen and (max-width:900px) { .fase-cards { grid-template-columns:1fr; } }
     .fase-card { background:#fff; border:1px solid #D8DCE3; border-top:4px solid #0B5CAD; border-radius:10px;
       padding:16px 18px; display:flex; flex-direction:column; gap:10px; transition:box-shadow .15s, border-color .15s; }
     .fase-card.clicavel { cursor:pointer; }
@@ -4741,7 +4741,7 @@ CSS_VISAO_GERAL_DASH = """
     .vgd-leg-item.vgd-clic { border-radius:6px; padding:2px 4px; margin:-2px -4px; }
     .vgd-leg-item.vgd-clic:hover { background:#F2F4F7; }
     .vgd-vazio { color:#5B6576; font-size:14px; padding:30px 0; text-align:center; }
-    @media (max-width:900px) { .vgd-grade, .vgd-kpis { grid-template-columns:1fr; } }
+    @media screen and (max-width:900px) { .vgd-grade, .vgd-kpis { grid-template-columns:1fr; } }
     @media print { .vgd-card, .vgd-kpi, .vgd-destaque { break-inside:avoid; box-shadow:none; } .vgd-chave { display:none; } }
 """
 
@@ -4752,6 +4752,303 @@ document.addEventListener('change', function (ev) {
   var card = chave.closest('.vgd-alterna');
   if (card) card.classList.toggle('vgd-b', ev.target.checked);
 });
+"""
+
+
+# ---------------------------------------------------------------------------
+# PDF da Apresentação HTML ("Gerar PDF" ou Ctrl+P) — pedido do usuário em
+# 15/12/2026 ("melhorar a visualização das informações do pdf"). Só a
+# impressão: nada aqui muda a tela. JS_IMPRESSAO arruma as páginas antes de
+# imprimir (e devolve tudo depois); CSS_IMPRESSAO entra por ÚLTIMO no <style>.
+#  - cada composição do Panorama (Fase, Eixo/Executor, Executor/Objeto) vira
+#    uma página com título próprio, cards lado a lado e legenda das cores;
+#  - as páginas que passam de uma folha entram numa tabela (thead/tfoot), o
+#    que faz o navegador repetir cabeçalho e rodapé em todas as folhas;
+#  - o quadro Status x Objeto do Monitoramento, mais largo que a folha, sai
+#    dividido em partes pelos eixos (antes as colunas da direita sumiam).
+# ---------------------------------------------------------------------------
+CSS_IMPRESSAO = """
+    .imp-legenda, .imp-so { display:none; }
+    /* numeração real das folhas (Chrome/Edge 131+; nos mais antigos sai sem) */
+    @page { size:1480px 833px; margin:0 0 24px;
+      @bottom-right { content:counter(page) " / " counter(pages); font:700 11px 'Segoe UI', Arial, sans-serif; color:#5B6576;
+        padding-right:40px; vertical-align:top; } }
+    @media print {
+      .slide:not(.slide-continua) { height:806px !important; aspect-ratio:auto !important; }
+      .slide:not(.slide-continua) .rodape { bottom:2px; }
+      .slide:not(.slide-continua) .rodape > span:last-child { display:none; }
+      html, body { width:1480px; }
+      /* cada rodapé na folha do seu slide (com position:static iam todos,
+         empilhados, pro pé da capa) */
+      .slide, .slide.ativo { position:relative !important; }
+      .slide-continua, .slide-continua.ativo { overflow:visible !important; }
+      /* altura mínima de uma folha: o rodapé fica embaixo mesmo com pouco conteúdo */
+      .imp-tab { width:100%; height:806px; border-collapse:collapse; border-spacing:0; }
+      .imp-tab > thead { display:table-header-group; break-inside:avoid; }
+      .imp-tab > tfoot { display:table-footer-group; break-inside:avoid; }
+      .imp-tab > * > tr > td { padding:0; border:0; background:none; text-align:left; vertical-align:top; }
+      .imp-tab > thead > tr > td { padding-bottom:16px; height:1px; }
+      .imp-tab > tfoot > tr > td { height:1px; vertical-align:bottom; }
+      /* cabeçalho compacto: repete em toda folha, não pode comer o conteúdo */
+      .imp-tab .cabecalho, .slide-continua.ativo .imp-tab .cabecalho { position:relative !important; padding:9px 40px 8px !important; min-height:60px; box-shadow:none !important; }
+      .imp-tab .cabecalho .titulo, .slide-continua.ativo .imp-tab .cabecalho .titulo { font-size:24px !important; }
+      .slide-pac .imp-tab .cabecalho .logo-pac, .slide-continua.ativo .imp-tab .cabecalho .logo-pac { height:32px !important; width:76px !important; }
+      .imp-tab .cabecalho .subtitulo { display:none; }
+      .imp-tab .cabecalho .base-atualizada, .slide-continua.ativo .imp-tab .cabecalho .base-atualizada { margin-top:2px !important; }
+      .imp-tab .cabecalho .governo, .slide-continua.ativo .imp-tab .cabecalho .governo { top:11px !important; font-size:14px !important; line-height:1.5 !important; }
+      .imp-tab .conteudo, .slide-continua .imp-tab .conteudo { padding:2px 40px 6px; }
+      .imp-tab .rodape { position:static; padding:6px 40px 0; font-size:11px; }
+      .imp-tab .rodape > span:last-child { display:none; }
+      .so-tela, .btn-icone-detalhamento, .cl-exec-btn, .label-detalhamento, .mon-ra .ra-conc-chave { display:none !important; }
+
+      /* composições em cards */
+      .so-impressao { display:none; }
+      .comp-conteudo { margin-top:0; }
+      .imp-legenda { display:flex; align-items:center; gap:24px; margin:0 0 14px; font-size:14px; color:#0B1F3F; }
+      .imp-legenda i { display:inline-block; width:13px; height:13px; border-radius:3px; margin-right:7px; vertical-align:-2px; }
+      .imp-legenda em { margin-left:auto; font-style:normal; color:#5B6576; font-size:13px; }
+      .fase-cards { grid-template-columns:repeat(var(--n-fases, 4), minmax(0, 1fr)); gap:14px; align-items:stretch; }
+      .fase-card { padding:12px 16px 12px; gap:7px; break-inside:avoid; box-shadow:none; }
+      .fc-total { font-size:28px; margin-top:-2px; }
+      .fc-fontes { gap:9px; padding-top:9px; }
+      .fc-fonte { break-inside:avoid; }
+      .fc-fonte-cab { font-size:14px; align-items:baseline; }
+      .fc-fonte-nome { font-weight:700; }
+      .fc-fonte-total { font-weight:800; font-size:16px; }
+      .fc-fonte .barra-trilho { height:11px; margin:3px 0 2px; }
+      .fc-fonte-valores { font-size:13.5px; font-weight:700; white-space:nowrap; }
+      .fc-fonte-valores span::before { font-size:11px; font-weight:400; color:#5B6576; margin-right:4px; }
+      .fc-firmado::before { content:"Firmado"; }
+      .fc-nao-firmado::before { content:"Não firmado"; }
+      .fc-zero { visibility:hidden; }
+      /* 5 por linha (5, 9 ou 10 cards): estreito demais pros dizeres, fica a legenda */
+      .imp-cinco .fc-fonte-valores span::before { content:none; }
+      .imp-cinco .fc-nome { font-size:15px; }
+      .imp-cinco .fc-fontes { gap:5px; padding-top:7px; }
+      .imp-cinco .fase-card { padding:10px 14px; gap:5px; }
+      .imp-cinco .fc-total { font-size:25px; }
+      /* uma linha só de cards: aproveita a folha */
+      .imp-grande .fase-card { padding:20px 20px 22px; gap:12px; }
+      .imp-grande .fc-nome { font-size:22px; }
+      .imp-grande .fc-total { font-size:38px; }
+      .imp-grande .fc-fontes { gap:22px; padding-top:18px; }
+      .imp-grande .fc-fonte-cab { font-size:16px; }
+      .imp-grande .fc-fonte-total { font-size:19px; }
+      .imp-grande .fc-fonte .barra-trilho { height:20px; margin:7px 0 6px; }
+      /* página do Panorama sem as composições (que foram pras folhas delas) */
+      .imp-principal .visao-geral { zoom:1.22; }
+      .vg-recursos { white-space:nowrap; }
+      .imp-principal .vg-termos { gap:30px; }
+      .imp-principal .vg-recurso-linha { font-size:20px; }
+      .imp-principal .vg-topo .rotulo-secao { font-size:14.5px; }
+
+      /* detalhamentos: tabela inteira na folha; só quebra se for maior que ela */
+      .fase-detalhe { margin-top:16px; padding:10px 16px 12px; break-inside:avoid; page-break-inside:avoid; }
+      .fase-detalhe .pac-tabela { break-inside:auto; page-break-inside:auto; }
+      .fase-detalhe-titulo { font-size:17px; break-after:avoid; }
+      .composicao-fase table.pac-tabela { font-size:15px; margin-top:8px; }
+      .composicao-fase table.pac-tabela th { font-size:13px; padding:4px 12px; }
+      .composicao-fase table.pac-tabela td { padding:2.5px 12px; line-height:1.3; }
+      .fase-detalhe .nota-rodape { margin:5px 0 0 !important; font-size:11.5px; }
+      .imp-densa table.pac-tabela { font-size:14px; margin-top:6px; }
+      .imp-densa table.pac-tabela td { padding:1.5px 12px; line-height:1.28; }
+
+      /* entregas e cláusulas: mais compactos, três linhas de cards por folha */
+      .grade-entrega { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px 14px; margin-top:12px; }
+      .entrega-card { padding:10px 14px; height:auto; box-shadow:none; }
+      .entrega-card .entrega-gauge-svg { width:62px; height:62px; }
+      .entrega-card .entrega-sem-gauge { width:62px; height:62px; }
+      .entrega-descricao { margin-top:4px; margin-bottom:8px; }
+      .entrega-panorama { padding-bottom:14px; margin-bottom:6px; }
+      .entrega-panorama + .texto-secundario { font-size:13px; margin:10px 0 0 !important; }
+      .entrega-rodape { padding-top:7px; }
+      .entrega-semestre { margin-top:20px; }
+      .entrega-semestre-stats { margin:10px 0 12px; }
+      .cl-grade { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+      .cl-vig { padding:6px 10px; margin-top:9px; gap:6px; }
+      .cl-vig-data { font-size:20px; }
+      .cl-vig-selo { font-size:11.5px; padding:4px 9px; }
+      .cl-motivo { font-size:12.5px; }
+      .cl-card, .cl-exec { box-shadow:none !important; break-inside:avoid; }
+      .cl-exec-grade { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+      .cl-eixo { margin-top:20px; }
+      .cl-corpo { padding:11px 14px; }
+
+      /* Visão Geral: os quatro gráficos numa folha */
+      .vgd { gap:14px; }
+      .vgd-grade { grid-template-columns:1fr 1fr; gap:16px; }
+      .vgd-card { padding:14px 18px; }
+
+      /* quadro Status x Objeto dividido pelos eixos */
+      .imp-quadro-original { display:none !important; }
+      .mon-ra section:has(.imp-quadro) { padding-top:0 !important; padding-bottom:0 !important; margin-bottom:0 !important; }
+      .mon-ra .imp-quadro { margin-bottom:4px; break-inside:avoid; }
+      .mon-ra .imp-quadro + .imp-quadro { break-before:page; }
+      .mon-ra .imp-quadro table { table-layout:fixed; }
+      .mon-ra .imp-quadro th:first-child { width:150px; }
+      .mon-ra .imp-quadro thead tr + tr th:first-child { width:auto; }
+      .mon-ra .imp-quadro td, .mon-ra .imp-quadro th { position:static !important; overflow-wrap:anywhere; }
+      .mon-ra .quadro td { padding-top:4px; padding-bottom:4px; }
+      .mon-ra .imp-quadro td { padding-top:2px; padding-bottom:2px; }
+      .mon-ra .imp-quadro th { padding-top:5px; padding-bottom:5px; }
+      .mon-ra section:has(.imp-quadro) { break-before:page; break-inside:auto; }
+      .imp-so { display:block; font-size:13px; font-weight:700; color:#5B6576; margin:0 0 6px; }
+    }
+"""
+
+JS_IMPRESSAO = """
+(function () {
+  var desfazer = null, MAX_COLUNAS = 13;
+
+  function aparece(el) {
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement)
+      if (getComputedStyle(p).display === 'none') return false;
+    return true;
+  }
+  function troca(no, novo) {   // põe `novo` no lugar de `no` e guarda como voltar
+    var marca = document.createComment('');
+    no.parentNode.insertBefore(marca, no);
+    if (novo) marca.parentNode.insertBefore(novo, no);
+    desfazer.push(function () { marca.parentNode.insertBefore(no, marca); if (novo) novo.remove(); marca.remove(); });
+  }
+  function filho(slide, classe) {
+    return Array.prototype.filter.call(slide.children, function (c) { return c.classList.contains(classe); })[0];
+  }
+  function semIds(no) {
+    no.removeAttribute('id');
+    no.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+    return no;
+  }
+
+  // composição do Panorama vira uma página só dela, com o nome no cabeçalho
+  function separarComposicoes(slide) {
+    var depois = slide, novos = [];
+    slide.querySelectorAll('.comp-conteudo:not(.oculto)').forEach(function (comp) {
+      var nova = document.createElement('section'), cab = semIds(filho(slide, 'cabecalho').cloneNode(true));
+      nova.className = slide.className.replace(/\\b(ativo|topo-compacto)\\b/g, '');
+      var rotulo = comp.querySelector('.so-impressao'), alvo = cab.querySelector('.titulo-tema') || cab.querySelector('.titulo');
+      if (rotulo) alvo.textContent = rotulo.textContent;
+      var corpo = document.createElement('div');
+      corpo.className = 'conteudo';
+      corpo.innerHTML = '<div class="visao-geral"><div class="imp-legenda"><span><i style="background:#2E7D32"></i>Termo de Compromisso firmado</span>' +
+        '<span><i style="background:#E68A00"></i>Termo de Compromisso não firmado</span>' +
+        '<em>Barra: participação da fonte no total do card</em></div></div>';
+      troca(comp);
+      corpo.firstChild.appendChild(comp);
+      nova.appendChild(cab);
+      nova.appendChild(corpo);
+      nova.appendChild(semIds(filho(slide, 'rodape').cloneNode(true)));
+      // poucos cards (recorte filtrado): não esticam pela folha inteira
+      comp.querySelectorAll('.fase-cards').forEach(function (g) {
+        var antes = g.getAttribute('style'), n = g.children.length;
+        var colunas = n === 5 || n === 9 || n === 10 ? 5 : Math.max(3, Math.min(4, n));
+        g.style.setProperty('--n-fases', colunas);
+        if (colunas === 5) g.classList.add('imp-cinco');
+        else if (n <= colunas) g.classList.add('imp-grande');
+        desfazer.push(function () { g.setAttribute('style', antes || ''); g.classList.remove('imp-cinco', 'imp-grande'); });
+      });
+      // tabela comprida (Execução do Objeto): linhas mais justas pra caber na folha
+      comp.querySelectorAll('.fase-detalhe').forEach(function (d) {
+        if (d.querySelectorAll('tr').length <= 22) return;
+        d.classList.add('imp-densa');
+        desfazer.push(function () { d.classList.remove('imp-densa'); });
+      });
+      depois.parentNode.insertBefore(nova, depois.nextSibling);
+      desfazer.push(function () { nova.remove(); });
+      depois = nova;
+      novos.push(nova);
+    });
+    if (novos.length) {
+      slide.classList.add('imp-principal');
+      desfazer.push(function () { slide.classList.remove('imp-principal'); });
+    }
+    return novos;
+  }
+
+  // cabeçalho e rodapé em thead/tfoot: o navegador repete em cada folha
+  function emTabela(slide) {
+    var cab = filho(slide, 'cabecalho'), corpo = filho(slide, 'conteudo'), rod = filho(slide, 'rodape');
+    if (!cab || !corpo) return;
+    var tab = document.createElement('table');
+    tab.className = 'imp-tab';
+    tab.innerHTML = '<thead><tr><td></td></tr></thead><tbody><tr><td></td></tr></tbody><tfoot><tr><td></td></tr></tfoot>';
+    var cel = tab.querySelectorAll('td');
+    desfazer.push(function () { tab.remove(); });   // volta por último, já vazia
+    [cab, corpo, rod].forEach(function (no, i) { if (no) { troca(no); cel[i].appendChild(no); } });
+    slide.appendChild(tab);
+  }
+
+  // quadro Status x Objeto: uma tabela por grupo de eixos, com Status em todas
+  function dividirQuadro(tabela) {
+    var topo = tabela.tHead && tabela.tHead.rows;
+    if (!topo || topo.length < 2) return;
+    var grupos = [], c = 0;
+    Array.prototype.slice.call(topo[0].cells, 1).forEach(function (th) {
+      var n = th.rowSpan > 1 ? 1 : th.colSpan;
+      grupos.push({th: th, de: c, ate: c + n, so: th.rowSpan > 1});
+      c += n;
+    });
+    if (c <= MAX_COLUNAS + 1) return;
+    var partes = [], atual = null;
+    grupos.forEach(function (g) {
+      var n = g.ate - g.de;
+      // a coluna Total acompanha o último grupo, não abre uma parte só pra ela
+      if (!atual || (!g.so && atual.n + n > MAX_COLUNAS)) partes.push(atual = {n: 0, g: []});
+      atual.n += n;
+      atual.g.push(g);
+    });
+    var caixa = tabela.parentNode, ref = caixa.nextSibling;
+    partes.forEach(function (p, i) {
+      var de = p.g[0].de, ate = p.g[p.g.length - 1].ate, nova = tabela.cloneNode(false);
+      nova.style.setProperty('--qe', '1');
+      var thead = document.createElement('thead'), l1 = document.createElement('tr'), l2 = document.createElement('tr');
+      l1.appendChild(topo[0].cells[0].cloneNode(true));
+      p.g.forEach(function (g) {
+        l1.appendChild(g.th.cloneNode(true));
+        if (!g.so) for (var k = g.de; k < g.ate; k++) l2.appendChild(topo[1].cells[k].cloneNode(true));
+      });
+      thead.appendChild(l1); thead.appendChild(l2); nova.appendChild(thead);
+      [['tbody', tabela.tBodies[0]], ['tfoot', tabela.tFoot]].forEach(function (par) {
+        if (!par[1]) return;
+        var grupo = document.createElement(par[0]);
+        Array.prototype.forEach.call(par[1].rows, function (r) {
+          var l = document.createElement('tr');
+          l.className = r.className;
+          l.appendChild(r.cells[0].cloneNode(true));
+          for (var k = de; k < ate; k++) if (r.cells[k + 1]) l.appendChild(r.cells[k + 1].cloneNode(true));
+          grupo.appendChild(l);
+        });
+        nova.appendChild(grupo);
+      });
+      var bloco = document.createElement('div');
+      bloco.className = 'imp-quadro';
+      bloco.innerHTML = '<span class="imp-so"></span>';
+      bloco.firstChild.textContent = 'Parte ' + (i + 1) + ' de ' + partes.length;
+      bloco.appendChild(nova);
+      caixa.parentNode.insertBefore(bloco, ref);
+      desfazer.push(function () { bloco.remove(); });
+    });
+    caixa.classList.add('imp-quadro-original');
+    desfazer.push(function () { caixa.classList.remove('imp-quadro-original'); });
+  }
+
+  window.prepararImpressao = function () {
+    if (desfazer) return;
+    desfazer = [];
+    Array.prototype.slice.call(document.querySelectorAll('.slide-continua')).filter(aparece).forEach(function (s) {
+      s.querySelectorAll('table.quadro-obj').forEach(dividirQuadro);
+      separarComposicoes(s).concat([s]).forEach(emTabela);
+    });
+  };
+  window.restaurarImpressao = function () {
+    if (!desfazer) return;
+    var lista = desfazer.reverse();
+    desfazer = null;
+    lista.forEach(function (f) { f(); });
+  };
+  window.addEventListener('beforeprint', window.prepararImpressao);
+  window.addEventListener('afterprint', window.restaurarImpressao);
+})();
 """
 
 
@@ -5082,7 +5379,10 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
     # removido a pedido do usuário em 15/11/2026 (atrapalhava a visualização);
     # os seletores de Gestão/Secretaria continuam somendo na página MON_ACOES
     # (ver atualizarSeletoresMonitoramento() no JS), só sem nada no lugar.
-    css_monitoramento = partes_monitoramento["css"] if partes_monitoramento else ""
+    # "max-width" só vale na TELA: ao imprimir, o navegador mede o papel padrão
+    # (A4) e aplicava o layout de celular no PDF — 15/12/2026
+    css_monitoramento = (re.sub(r"@media\s*\(max-width", "@media screen and (max-width", partes_monitoramento["css"])
+                         if partes_monitoramento else "")
     js_monitoramento = (f"<script>{partes_monitoramento['js']}</script>"
                         if partes_monitoramento else "")
     dica_monitoramento_html = partes_monitoramento["dica_html"] if partes_monitoramento else ""
@@ -5097,7 +5397,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Apresentação CGAPE</title>
-<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}</style>
+<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}</style>
 </head>
 <body>
 <button type="button" class="btn-gerar-pdf" onclick="gerarPdfCompleto()" title="Gerar PDF" aria-label="Gerar PDF">
@@ -5215,6 +5515,8 @@ function gerarPdfCompleto() {{
     window.removeEventListener('afterprint', restaurar);
   }}
   window.addEventListener('afterprint', restaurar);
+  // página por composição, cabeçalho repetido etc. (JS_IMPRESSAO)
+  if (window.prepararImpressao) window.prepararImpressao();
   window.print();
 }}
 
@@ -5684,6 +5986,7 @@ function gerarPdfCompleto() {{
 {js_monitoramento}
 {js_prazos}
 <script>{interface_mobile.JS_BUSCA_HTML}</script>
+<script>{JS_IMPRESSAO}</script>
 </body>
 </html>''')
 

@@ -649,7 +649,7 @@ def _html_conclusao_andamento(conc, pos):
             '<div class="ra-conc-tit"><div><h2>PREVISÃO DE CONCLUSÃO · OBRAS EM ANDAMENTO</h2>'
             f'<small><span class="ra-conc-so-tri">{obras} · data de entrega da obra, por trimestre</span>'
             f'<span class="ra-conc-so-sem">{obras} · data de entrega da obra, por semestre</span>'
-            ' · clique numa coluna para ver as obras</small></div>'
+            '<span class="so-tela"> · clique numa coluna para ver as obras</span></small></div>'
             '<button type="button" class="ra-conc-chave" role="switch" aria-checked="false" '
             'title="Alterna entre a visão por trimestre e a visão semestral: vencidas, até dezembro do ano atual, '
             '1º semestre do ano seguinte e depois disso (junto com as obras sem data).">'
