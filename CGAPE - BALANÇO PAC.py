@@ -11042,7 +11042,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
      regras @media (max-width: 768px) logo abaixo (blocos de filtro em
      acordeão, grade Secretaria em 1 coluna, gráfico de prazo com rolagem)
      realmente entrarem em vigor no celular, em vez de nunca disparar. -->
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="theme-color" content="#0A1628">
 <title>CGAPE - BALANÇO PAC</title>
 <!-- Tema aplicado ANTES do primeiro paint, sem piscar — pedido do usuário em
@@ -13024,12 +13024,12 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     opacity: 0;
   }
   #preview-overlay.topo-compacto .dash-filtros-rapidos-linha,
-  #ra-overlay.topo-compacto .ra-cabecalho,
+  #ra-overlay.topo-compacto .ra-filtros-rapidos-linha,
   #prz-overlay.topo-compacto .ra-cabecalho {
     box-shadow: 0 8px 18px -8px rgba(11, 31, 63, .35);
   }
   html[data-tema="escuro"] #preview-overlay.topo-compacto .dash-filtros-rapidos-linha,
-  html[data-tema="escuro"] #ra-overlay.topo-compacto .ra-cabecalho,
+  html[data-tema="escuro"] #ra-overlay.topo-compacto .ra-filtros-rapidos-linha,
   html[data-tema="escuro"] #prz-overlay.topo-compacto .ra-cabecalho {
     box-shadow: 0 10px 22px -8px rgba(0, 0, 0, .7);
   }
@@ -19440,6 +19440,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     }
     if (window.baseAtiva === "MON") {
       preview.style.display = "none";
+      monMontarFiltroSecretariaDash();
       if (!window.abrirResumoAcoes) return;
       var pedido = ++basePedidoMon;
       // top30 também liga as seções próprias dos 30 maiores do dash do
@@ -19563,6 +19564,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       document.getElementById("mon-entregue").checked = MON.entregue;
     }
     monAtualizarOutrosPrazos();
+    monMontarFiltroSecretariaDash();
   }
 
   // Botão OUTROS PRAZOS: destaca e conta quantos dos prazos guardados no
@@ -19851,6 +19853,151 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     el.appendChild(botoes);
   }
 
+  function monMontarFiltroSecretariaDash() {
+    var linha = document.getElementById("raFiltrosRapidosLinha");
+    var container = document.getElementById("ra-secretaria-filtro");
+    if (!container || !MON.dados) return;
+    var blocoSec = MON.dados.blocos.find(function (b) { return b.chave === "SECRETARIA"; });
+    if (!blocoSec || !blocoSec.opcoes || !blocoSec.opcoes.length) {
+      if (linha) linha.hidden = true;
+      return;
+    }
+    if (linha) linha.hidden = false;
+    container.innerHTML = "";
+    var selSec = MON.sel.SECRETARIA || new Set();
+    blocoSec.opcoes.forEach(function (opcao) {
+      var ativo = selSec.has(opcao);
+      var pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "dash-secretaria-pill" + (ativo ? " ativo" : "");
+      pill.setAttribute("aria-pressed", ativo ? "true" : "false");
+      pill.textContent = opcao;
+      pill.onclick = function () {
+        if (!MON.sel.SECRETARIA) MON.sel.SECRETARIA = new Set();
+        if (MON.sel.SECRETARIA.has(opcao)) MON.sel.SECRETARIA.delete(opcao);
+        else MON.sel.SECRETARIA.add(opcao);
+        if (monRedesenharLista.SECRETARIA) monRedesenharLista.SECRETARIA();
+        monAtualizarDisponibilidade();
+        atualizarContadoresBase();
+        mostrarDashDaBaseAtiva();
+      };
+      container.appendChild(pill);
+    });
+    monMontarFiltroExecutorDash();
+  }
+  window.monMontarFiltroSecretariaDash = monMontarFiltroSecretariaDash;
+
+  function monMontarFiltroExecutorDash() {
+    var separador = document.getElementById("ra-separador-executor");
+    var container = document.getElementById("ra-executor-filtro");
+    if (!container || !separador || !MON.dados) return;
+    container.innerHTML = "";
+    var selSec = MON.sel.SECRETARIA || new Set();
+    if (selSec.size === 0) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      monMontarFiltroObjetoDash();
+      return;
+    }
+    var blocoExec = MON.dados.blocos.find(function (b) { return b.chave === "EXECUTOR"; });
+    if (!blocoExec) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      monMontarFiltroObjetoDash();
+      return;
+    }
+    var disp = new Set();
+    MON.dados.linhas.forEach(function (l) {
+      if (monLinhaPassa(l, "EXECUTOR")) disp.add(l.EXECUTOR);
+    });
+    var opcoesVisiveis = blocoExec.opcoes.filter(function (op) { return disp.has(op); });
+    if (opcoesVisiveis.length === 0) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      monMontarFiltroObjetoDash();
+      return;
+    }
+    separador.classList.add("visivel");
+    container.style.display = "flex";
+    var selExec = MON.sel.EXECUTOR || new Set();
+    opcoesVisiveis.forEach(function (opcao) {
+      var ativo = selExec.has(opcao);
+      var pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "dash-secretaria-pill" + (ativo ? " ativo" : "");
+      pill.setAttribute("aria-pressed", ativo ? "true" : "false");
+      pill.textContent = opcao;
+      pill.onclick = function () {
+        if (!MON.sel.EXECUTOR) MON.sel.EXECUTOR = new Set();
+        if (MON.sel.EXECUTOR.has(opcao)) MON.sel.EXECUTOR.delete(opcao);
+        else MON.sel.EXECUTOR.add(opcao);
+        if (monRedesenharLista.EXECUTOR) monRedesenharLista.EXECUTOR();
+        monAtualizarDisponibilidade();
+        atualizarContadoresBase();
+        mostrarDashDaBaseAtiva();
+      };
+      container.appendChild(pill);
+    });
+    monMontarFiltroObjetoDash();
+  }
+
+  function monMontarFiltroObjetoDash() {
+    var separador = document.getElementById("ra-separador-objeto");
+    var container = document.getElementById("ra-objeto-filtro");
+    if (!container || !separador || !MON.dados) return;
+    container.innerHTML = "";
+    var blocoExec = MON.dados.blocos.find(function (b) { return b.chave === "EXECUTOR"; });
+    var blocoObj = MON.dados.blocos.find(function (b) { return b.chave === "OBJETO"; });
+    if (!blocoExec || !blocoObj) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      return;
+    }
+    var dispExec = new Set();
+    MON.dados.linhas.forEach(function (l) {
+      if (monLinhaPassa(l, "EXECUTOR")) dispExec.add(l.EXECUTOR);
+    });
+    var opcoesExec = blocoExec.opcoes.filter(function (op) { return dispExec.has(op); });
+    var selExec = MON.sel.EXECUTOR || new Set();
+    var executorDefinido = selExec.size > 0 || opcoesExec.length === 1;
+    if (!executorDefinido) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      return;
+    }
+    var dispObj = new Set();
+    MON.dados.linhas.forEach(function (l) {
+      if (monLinhaPassa(l, "OBJETO")) dispObj.add(l.OBJETO);
+    });
+    var opcoesObj = blocoObj.opcoes.filter(function (op) { return dispObj.has(op); });
+    if (opcoesObj.length === 0) {
+      separador.classList.remove("visivel");
+      container.style.display = "none";
+      return;
+    }
+    separador.classList.add("visivel");
+    container.style.display = "flex";
+    var selObj = MON.sel.OBJETO || new Set();
+    opcoesObj.forEach(function (opcao) {
+      var ativo = selObj.has(opcao);
+      var pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "dash-secretaria-pill" + (ativo ? " ativo" : "");
+      pill.setAttribute("aria-pressed", ativo ? "true" : "false");
+      pill.textContent = opcao;
+      pill.onclick = function () {
+        if (!MON.sel.OBJETO) MON.sel.OBJETO = new Set();
+        if (MON.sel.OBJETO.has(opcao)) MON.sel.OBJETO.delete(opcao);
+        else MON.sel.OBJETO.add(opcao);
+        if (monRedesenharLista.OBJETO) monRedesenharLista.OBJETO();
+        monAtualizarDisponibilidade();
+        atualizarContadoresBase();
+        mostrarDashDaBaseAtiva();
+      };
+      container.appendChild(pill);
+    });
+  }
+
   function monRenderizar() {
     var grade = document.getElementById("grade-mon");
     grade.innerHTML = "";
@@ -20086,6 +20233,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     // Data da planilha do MONITORAMENTO chegou junto: acerta o carimbo do
     // topo do painel de filtros (ver atualizarCabecalhoFiltros).
     atualizarCabecalhoFiltros();
+    monMontarFiltroSecretariaDash();
+    posicionarFabFiltros();
   }
 
   function monLimpar() {

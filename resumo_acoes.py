@@ -4038,6 +4038,15 @@ HTML_JANELA = r"""
              com as páginas do Monitoramento, sai pelo GERAR RELATÓRIO). -->
       </div>
     </div>
+    <div class="dash-filtros-rapidos-linha ra-filtros-rapidos-linha" id="raFiltrosRapidosLinha" hidden>
+      <div id="ra-filtros-rapidos" class="dash-filtros-rapidos" role="group" aria-label="Filtro rápido por Secretaria">
+        <div id="ra-secretaria-filtro" class="dash-secretaria-filtro"></div>
+        <div id="ra-separador-executor" class="dash-separador-executor"></div>
+        <div id="ra-executor-filtro" class="dash-secretaria-filtro"></div>
+        <div id="ra-separador-objeto" class="dash-separador-executor"></div>
+        <div id="ra-objeto-filtro" class="dash-secretaria-filtro"></div>
+      </div>
+    </div>
     <!-- Botão FILTROS (e sua janela suspensa de filtros) removido: o dash
          do MONITORAMENTO usa só os filtros do PAINEL DE FILTROS (#grade-mon)
          — pedido do usuário em 20/11/2026. -->
@@ -4064,8 +4073,13 @@ HTML_JANELA = r"""
      destaque discreta da base MONITORAMENTO (TAREFA B), já que este
      cabeçalho só existe pra ela — pedido do usuário em 20/11/2026. */
   .ra-cabecalho { display:flex; justify-content:space-between; align-items:center;
-    gap:12px; padding:10px 18px; border-bottom:2px solid var(--cor-acento-secundario);
+    gap:12px; padding:10px 18px; border-bottom:1px solid var(--cor-card-elevado);
     background:var(--cor-card); }
+  .ra-filtros-rapidos-linha { padding-right:0; border-bottom:2px solid var(--cor-acento-secundario); }
+  .ra-filtros-rapidos-linha[hidden] { display:none; }
+  #ra-filtros-rapidos .dash-secretaria-pill:hover { background:var(--cor-acento-secundario-hover); color:#fff; }
+  #ra-filtros-rapidos .dash-secretaria-pill.ativo { background:var(--cor-acento-secundario); color:#fff; }
+  #ra-filtros-rapidos .dash-separador-executor { background:var(--cor-acento-secundario); }
   .ra-cabecalho h2 { margin:0; font-size:16px; letter-spacing:.5px; }
   .ra-cabecalho h2 small { font-weight:400; font-size:12px; margin-left:8px;
     color:var(--cor-texto-terciario); letter-spacing:0; }

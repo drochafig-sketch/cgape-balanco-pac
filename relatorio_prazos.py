@@ -405,7 +405,7 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
   .lista { grid-template-columns:1fr; }
 }
 /* celular em paisagem (tela larga e baixa) */
-@media (orientation:landscape) and (max-height:540px) {
+@media screen and (orientation:landscape) and (max-height:540px) and (min-width:541px) {
   header { padding-top:10px; padding-bottom:8px; border-bottom-width:4px; }
   header .gov { display:none; }
   header h1 { font-size:18px; margin:0; }
@@ -427,7 +427,7 @@ footer { text-align:center; color:var(--txt3); font-size:11.5px; padding:20px 20
 }
 /* celular em pé: a busca flutua embaixo, ao lado do botão de voltar ao topo
    (o desfoque da barra prenderia o campo nela, por isso sai) */
-@media screen and (max-width:768px) and (orientation:portrait), screen and (max-width:768px) and (min-height:541px) {
+@media screen and (max-width:540px), screen and (max-width:768px) and (orientation:portrait), screen and (max-width:768px) and (min-height:541px) {
   .ferramentas { -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--fundo); }
   #nada { scroll-margin-top:calc(var(--topo-h, 0px) + 120px); }
   #busca { position:fixed; z-index:7; width:auto; max-width:none; height:48px; padding:0 18px; border-radius:24px; border-color:var(--txt3);
@@ -568,12 +568,19 @@ _JS_HTML = r"""
     contador.textContent = vis === total ? "" : vis + " de " + total + " ações";
     document.getElementById("nada").style.display = vis || !total ? "none" : "block";
   }
+  var esperaRolagem = null;
   caixa.addEventListener("input", function () {
     aplicar();
-    // celular em pé: o campo flutua embaixo, então o resultado precisa vir para a tela
+    // celular em pé: traz o 1º resultado para a tela só se estiver abaixo da área visível
+    clearTimeout(esperaRolagem);
     if (!caixa.value.trim() || getComputedStyle(caixa).position !== "fixed") return;
-    var alvo = [].slice.call(document.querySelectorAll(".grupo, #nada")).filter(function (g) { return g.offsetHeight; })[0];
-    if (alvo) alvo.scrollIntoView({block: "start"});
+    esperaRolagem = setTimeout(function () {
+      var alvo = [].slice.call(document.querySelectorAll(".grupo, #nada")).filter(function (g) { return g.offsetHeight; })[0];
+      if (!alvo) return;
+      var altVis = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      var topoAlvo = alvo.getBoundingClientRect().top;
+      if (topoAlvo > altVis - 120 || topoAlvo < 0) alvo.scrollIntoView({block: "start"});
+    }, 220);
   });
   botoes.forEach(function (b) {
     b.addEventListener("click", function () {
@@ -668,7 +675,7 @@ def _html(linhas, res, info):
     atual = f' · cadastro atualizado em {e(info["atualizado"])}' if info["atualizado"] else ""
     return f'''<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="theme-color" content="#0B1F3F">
 <title>Relatório · Controle de Prazos</title>
 <style>{_CSS_HTML}</style></head>

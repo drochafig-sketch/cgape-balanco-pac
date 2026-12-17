@@ -21,13 +21,17 @@ e "screen" deixa a impressão/PDF como sempre foi.
 """
 
 # Retrato: tela estreita em pé (ou janela estreita no computador).
-# Paisagem: celular deitado (baixinho). Um celular pequeno deitado (667x375) é
-# estreito E baixo: conta como paisagem, por isso o "min-height" do retrato.
-MEDIA_PAISAGEM = "screen and (orientation: landscape) and (max-height: 540px)"
-MEDIA_RETRATO = ("screen and (max-width: 768px) and (orientation: portrait), "
+# Paisagem: celular deitado (baixinho). Todo celular deitado tem largura >= 568px
+# (mesmo iPhone SE: 667x375), enquanto em pé fica <= 540px. Exigir min-width:541px
+# na paisagem e max-width:540px no retrato impede que a abertura do teclado virtual
+# (que encolhe a altura para ~350px no Android) vire a página para paisagem e
+# desfoque o campo de busca.
+MEDIA_PAISAGEM = "screen and (orientation: landscape) and (max-height: 540px) and (min-width: 541px)"
+MEDIA_RETRATO = ("screen and (max-width: 540px), "
+                 "screen and (max-width: 768px) and (orientation: portrait), "
                  "screen and (max-width: 768px) and (min-height: 541px)")
 MEDIA_MOBILE = ("screen and (max-width: 768px), "
-                "screen and (orientation: landscape) and (max-height: 540px)")
+                "screen and (orientation: landscape) and (max-height: 540px) and (min-width: 541px)")
 
 
 def _midias(css):
@@ -379,14 +383,14 @@ __VISAO_GERAL__
   .preview-grafico-card { min-width: 0; }
 }
 /* celular pequeno deitado: os botões do cabeçalho cabem na mesma linha */
-@media screen and (orientation: landscape) and (max-height: 540px) and (max-width: 760px) {
+@media screen and (orientation: landscape) and (max-height: 540px) and (min-width: 541px) and (max-width: 760px) {
   .seletor-secao.troca-base button[data-secao], .ra-botoes .seletor-secao.troca-base button[data-secao] { padding: 2px 5px; font-size: 10px; }
   .modal-titulo-botoes > .btn, #botoes-topo > .btn, .ra-botoes > button:not(.ra-botao-icone):not(.ra-botao-tema) { padding: 0 3px !important; font-size: 10px; }
   .modal-titulo-botoes, #botoes-topo, .ra-botoes { gap: 2px; }
   .seletor-secao.troca-base { flex: none; }
   .dash-busca-geral, .ra-botoes .ra-busca-geral { min-width: 84px; }
 }
-@media screen and (orientation: landscape) and (max-height: 540px) and (max-width: 640px) {
+@media screen and (orientation: landscape) and (max-height: 540px) and (min-width: 541px) and (max-width: 640px) {
   .ra-botoes { flex-wrap: wrap; justify-content: flex-end; }
 }
 </style>
@@ -483,7 +487,7 @@ CSS_BUSCA_HTML = """
       background:none; color:#5B6576; font-size:20px; line-height:1; cursor:pointer; padding:0; display:none; }
     .bg-campo.ativo #bg-limpar { display:block; }
     /* capa e imagens não têm cabeçalho: no computador o campo não cobre a arte */
-    body > .bg-campo { display:none; }
+    body > .bg-campo:not(:focus-within) { display:none; }
     #bg-painel { display:none; position:fixed; z-index:1040; left:var(--bg-esq, 0); right:var(--bg-dir, 0);
       top:var(--bg-topo, 100px); bottom:0; background:#F2F4F7; flex-direction:column; box-shadow:0 12px 34px rgba(11,31,63,.3); }
     #bg-painel.aberto { display:flex; }
@@ -601,6 +605,10 @@ JS_BUSCA_HTML = JS_TECLADO + r"""
   // ---- onde o campo fica ----
   function slideAtivo() { return document.querySelector('.slide.ativo'); }
   window.posicionarBuscaGeral = function () {
+    if (document.activeElement === entrada) {
+      if (painel.classList.contains('aberto')) medirPainel();
+      return;
+    }
     var linha = !emPe.matches && slideAtivo() && slideAtivo().querySelector('.cabecalho .titulo-linha');
     var destino = linha || document.body;
     if (campo.parentNode !== destino) destino.appendChild(campo);
@@ -708,6 +716,9 @@ JS_BUSCA_HTML = JS_TECLADO + r"""
     setTimeout(preparar, 30);
     if (entrada.value.trim() && !painel.classList.contains('aberto')) buscar(false);
   });
+  entrada.addEventListener('blur', function () {
+    setTimeout(window.posicionarBuscaGeral, 150);
+  });
   document.getElementById('bg-limpar').addEventListener('click', function () { fechar(true); entrada.focus(); });
   document.getElementById('bg-fechar').addEventListener('click', function () { fechar(true); });
   painel.addEventListener('click', function (ev) {
@@ -813,7 +824,7 @@ __FICHA__
 
 @RETRATO {
   /* BUSCA flutuante embaixo, ao lado do botão de filtros */
-  body > .bg-campo { display:block; position:fixed; z-index:1045; margin:0; min-width:0; max-width:none; left:calc(12px + env(safe-area-inset-left));
+  body > .bg-campo, body > .bg-campo:not(:focus-within) { display:block; position:fixed; z-index:1045; margin:0; min-width:0; max-width:none; left:calc(12px + env(safe-area-inset-left));
     right:calc(70px + env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom) + var(--teclado, 0px)); }
   #bg-entrada { height:48px; border-radius:24px; padding:0 46px 0 44px; background-position:17px center; border-color:#8C97A8;
     box-shadow:0 6px 20px rgba(11,31,63,.35); }
