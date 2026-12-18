@@ -1087,7 +1087,7 @@ def partes_apresentacao(itens, recorte="", atualizado_em=""):
         "itens": [{"id": x["id"], "d": x["descricao"], "p": x["projeto"], "m": x["ministerio"] or "Não informado",
                    "e": x["eixo"], "s": x["status"], "r": x["responsavel"], "o": x["observacoes"],
                    "z": x["data"].isoformat() if x["data"] else "", "c": int(x["alerta"] == "Concluído"),
-                   "v": x["investimento"]} for x in linhas],
+                   "v": x["investimento"], "f": x["fonte"]} for x in linhas],
     }
     js = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return {"html": '<div id="pz-corpo" class="pz"></div>', "css": _CSS_APRESENTACAO,
@@ -1141,13 +1141,49 @@ _CSS_APRESENTACAO = """
     .pz-pe { margin-top:auto; padding-top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; font-size:13px; color:#5B6576; }
     .pz-pe .sit { font-size:17px; font-weight:900; color:var(--t); } .pz-pe b { color:#0B1F3F; }
     .pz-vazio { color:#5B6576; padding:30px 0; text-align:center; }
+    /* card com o básico; o clique abre a ficha com tudo (#pz-ficha-fundo) — pedido do usuário em 18/12/2026 */
+    .pz-acao { cursor:pointer; transition:box-shadow .15s, transform .15s; }
+    .pz-acao:hover { box-shadow:0 6px 18px rgba(11,31,63,.16); transform:translateY(-1px); }
+    .pz-acao:focus-visible { outline:2px solid #0B5CAD; outline-offset:2px; }
+    .pz-acao .pz-trilha { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .pz-acao h4 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .pz-det { display:none; }
+    .pz-pe .pz-mais { margin-left:auto; font-size:12.5px; font-weight:700; color:#0B5CAD; white-space:nowrap; }
+    #pz-ficha-fundo { display:none; position:fixed; inset:0; z-index:1250; background:rgba(11,31,63,.55); align-items:center;
+      justify-content:center; padding:24px; font-family:'Roboto','Segoe UI',Arial,sans-serif; }
+    #pz-ficha-fundo.aberta { display:flex; }
+    .pz-ficha { background:#fff; border-radius:12px; border-top:6px solid var(--c); width:min(780px, 100%); max-height:100%;
+      display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.35); overflow:hidden; color:#0B1F3F; }
+    .pz-ficha-topo { display:flex; align-items:center; gap:10px; padding:10px 12px 10px 22px; background:#F7F8FA; border-bottom:1px solid #D8DCE3; }
+    .pz-ficha-topo .tit { flex:1; min-width:0; font-size:12.5px; font-weight:800; letter-spacing:.3px; color:#5B6576; }
+    .pz-ficha-fechar { flex:none; width:40px; height:40px; border:0; border-radius:8px; background:none; cursor:pointer;
+      font-size:28px; line-height:1; color:#5B6576; }
+    .pz-ficha-fechar:hover { background:#E9ECF2; color:#0B1F3F; }
+    .pz-ficha-fechar:focus-visible { outline:2px solid #0B5CAD; outline-offset:1px; }
+    .pz-ficha-corpo { padding:16px 22px 22px; overflow-y:auto; overscroll-behavior:contain; }
+    .pz-ficha-sit { font-size:16px; font-weight:800; color:var(--t); line-height:1.2; }
+    .pz-ficha-sit b { font-size:36px; font-weight:900; margin-right:2px; font-variant-numeric:tabular-nums; }
+    .pz-ficha .pz-trilha { margin-top:12px; }
+    .pz-ficha h3 { margin:4px 0 18px; font-size:20px; line-height:1.3; overflow-wrap:anywhere; }
+    .pz-ficha-campos { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px 26px; }
+    .pz-campo b { display:block; margin-bottom:2px; font-size:11.5px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; color:#5B6576; }
+    .pz-campo span { font-size:14.5px; line-height:1.45; overflow-wrap:anywhere; }
+    .pz-campo.largo { grid-column:1 / -1; border-top:1px dashed #D8DCE3; padding-top:12px; }
+    .pz-campo.largo span { white-space:pre-line; color:#3B4658; }
+    .pz-campo a { color:#0B5CAD; }
+    .pz-campo .inv { font-weight:900; color:#0B5CAD; }
+    .pz-campo .nd { color:#8A93A3; }
+    @media screen and (max-width:600px) { #pz-ficha-fundo { padding:10px; }
+      .pz-ficha-corpo { padding:14px 16px 18px; } .pz-ficha-campos { grid-template-columns:1fr; gap:12px; } .pz-ficha h3 { font-size:18px; } }
     @media screen and (max-width:768px) { .pz-kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
       .pz-kpi { padding:9px 10px; border-left-width:4px; } .pz-kpi span { font-size:10.5px; } .pz-kpi b { font-size:25px; }
       .pz-kpi small { display:none; } .pz-kpi.total, .pz-kpi.inv { grid-column:1 / -1; } .pz-kpi.inv b { font-size:22px; line-height:1.3; } }
     @media screen and (orientation:landscape) and (max-height:540px) { .pz-kpis { grid-template-columns:repeat(auto-fit, minmax(88px, 1fr)); gap:8px; }
       .pz-kpi { padding:7px 9px; border-left-width:4px; } .pz-kpi span { font-size:10.5px; } .pz-kpi b { font-size:24px; } .pz-kpi small { display:none; }
       .pz-kpi.inv b { font-size:17px; line-height:1.6; } .pz h2 { margin:16px 0 8px; } }
-    @media print { .pz-kpi, .pz-acao, .pz-tab tr { break-inside:avoid; } .pz-grupo h3 { break-after:avoid; } .pz-rolagem { overflow:visible; }
+    @media print { #pz-ficha-fundo, .pz-pe .pz-mais { display:none !important; } .pz-det { display:block; }
+      .pz-acao .pz-trilha { white-space:normal; } .pz-acao h4 { display:block; overflow:visible; }
+      .pz-kpi, .pz-acao, .pz-tab tr { break-inside:avoid; } .pz-grupo h3 { break-after:avoid; } .pz-rolagem { overflow:visible; }
       .pz-kpi, .pz-selo, .pz-tab th { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 """
 
@@ -1202,14 +1238,80 @@ _JS_APRESENTACAO = r"""
   function passa(i) { return (!sel.a || i.a === sel.a) && (!sel.o || i.m === sel.o); }
   function doAlerta(l, a) { return l.filter(function (i) { return i.a === a; }); }
 
+  // card com o básico (como o Quadro de alertas do dash); status, responsável
+  // e observações ficam na ficha aberta pelo clique — .pz-det só sai na impressão
   function acao(i) {
     var trilha = [i.m, i.e, i.p].filter(Boolean).join(' · ');
-    return '<article class="pz-acao" data-pz-id="' + esc(i.id) + '" style="' + cores(i.a) + '"><div class="pz-trilha">' + esc(trilha) + '</div>'
-      + '<h4>' + esc(i.d) + '</h4><div class="pz-meta"><span><b>Status:</b> ' + esc(i.s || '—') + '</span><span><b>Responsável:</b> ' + esc(i.r) + '</span></div>'
-      + (i.o ? '<div class="pz-obs"><b>Observações:</b> ' + links(i.o) + '</div>' : '')
+    return '<article class="pz-acao" tabindex="0" role="button" aria-haspopup="dialog" title="Clique para ver todas as informações" data-pz-id="'
+      + esc(i.id) + '" style="' + cores(i.a) + '"><div class="pz-trilha" title="' + esc(trilha) + '">' + esc(trilha) + '</div>'
+      + '<h4>' + esc(i.d) + '</h4><div class="pz-det"><div class="pz-meta"><span><b>Status:</b> ' + esc(i.s || '—') + '</span><span><b>Responsável:</b> ' + esc(i.r) + '</span></div>'
+      + (i.o ? '<div class="pz-obs"><b>Observações:</b> ' + links(i.o) + '</div>' : '') + '</div>'
       + '<div class="pz-pe"><span class="sit">' + esc(i.sit) + '</span><span>Prazo: <b>' + esc(i.data) + '</b></span>'
-      + (i.v != null ? '<span>Investimento: <b>' + moeda(i.v) + '</b></span>' : '') + '</div></article>';
+      + (i.v != null ? '<span>Investimento: <b>' + moeda(i.v) + '</b></span>' : '') + '<span class="pz-mais" aria-hidden="true">ver tudo ›</span></div></article>';
   }
+
+  // ---- ficha da ação (janela) ----
+  var porId = {};
+  D.itens.forEach(function (i) { porId[String(i.id)] = i; });
+  var fundo = document.createElement('div');
+  fundo.id = 'pz-ficha-fundo';
+  fundo.innerHTML = '<div class="pz-ficha" role="dialog" aria-modal="true" aria-labelledby="pz-ficha-titulo"><div class="pz-ficha-topo">'
+    + '<span class="pz-selo"></span><span class="tit"></span>'
+    + '<button type="button" class="pz-ficha-fechar" title="Fechar (Esc)" aria-label="Fechar">&times;</button></div>'
+    + '<div class="pz-ficha-corpo"></div></div>';
+  document.body.appendChild(fundo);
+  var janela = fundo.querySelector('.pz-ficha'), corpoFicha = fundo.querySelector('.pz-ficha-corpo'), voltarPara = null;
+  function moedaCheia(v) { return 'R$ ' + v.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function campo(rot, val, largo) {
+    return '<div class="pz-campo' + (largo ? ' largo' : '') + '"><b>' + rot + '</b><span>' + val + '</span></div>';
+  }
+  function nd(t) { return '<i class="nd">' + t + '</i>'; }
+  function abrirFicha(id) {
+    var i = porId[String(id)];
+    if (!i) return;
+    voltarPara = document.activeElement;
+    janela.setAttribute('style', cores(i.a));
+    fundo.querySelector('.pz-selo').textContent = i.a;
+    fundo.querySelector('.tit').textContent = 'CONTROLE DE PRAZOS' + (i.id ? ' · AÇÃO #' + i.id : '');
+    corpoFicha.innerHTML = '<div class="pz-ficha-sit">' + esc(i.sit).replace(/^(\D*?)(\d+)/, '$1<b>$2</b> ') + '</div>'
+      + '<div class="pz-trilha">' + esc([i.m, i.e, i.p].filter(Boolean).join(' · ')) + '</div>'
+      + '<h3 id="pz-ficha-titulo">' + esc(i.d) + '</h3><div class="pz-ficha-campos">'
+      + campo('Órgão / Ministério', esc(i.m))
+      + campo('Eixo', i.e ? esc(i.e) : nd('não informado'))
+      + campo('Projeto', i.p ? esc(i.p) : nd('não informado'))
+      + campo('Status', i.s ? esc(i.s) : nd('não informado'))
+      + campo('Responsável', esc(i.r))
+      + campo('Prazo', i.z ? esc(i.data) : nd('a definir'))
+      + campo('Investimento', i.v != null ? '<span class="inv">' + moedaCheia(i.v) + '</span>' : nd('não informado'))
+      + campo('ID', esc(i.id || '—'))
+      + campo('Observações', i.o ? links(i.o) : nd('nenhuma'), true)
+      + (i.f ? campo('Fonte', links(i.f), true) : '')
+      + '</div>';
+    corpoFicha.scrollTop = 0;
+    fundo.classList.add('aberta');
+    fundo.querySelector('.pz-ficha-fechar').focus();
+  }
+  function fecharFicha() {
+    if (!fundo.classList.contains('aberta')) return;
+    fundo.classList.remove('aberta');
+    if (voltarPara && voltarPara.focus) voltarPara.focus();
+  }
+  fundo.addEventListener('click', function (ev) {
+    if (ev.target === fundo || ev.target.closest('.pz-ficha-fechar')) fecharFicha();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (!fundo.classList.contains('aberta')) return;
+    // com a janela aberta as teclas não chegam à apresentação (setas não trocam de slide)
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { ev.preventDefault(); fecharFicha(); }
+    else if (ev.key === 'Tab') {
+      // o foco fica dentro da janela enquanto ela está aberta
+      var f = [].slice.call(janela.querySelectorAll('button, a[href]'));
+      var pri = f[0], ult = f[f.length - 1];
+      if (ev.shiftKey && document.activeElement === pri) { ev.preventDefault(); ult.focus(); }
+      else if (!ev.shiftKey && document.activeElement === ult) { ev.preventDefault(); pri.focus(); }
+    }
+  }, true);
   function desenhar() {
     var doOrgao = D.itens.filter(function (i) { return !sel.o || i.m === sel.o; }), vis = D.itens.filter(passa), inv = soma(vis);
     raiz.innerHTML = '<div class="pz-kpis"><div class="pz-kpi total" style="--c:#0B1F3F;--t:#0B1F3F"><span>AÇÕES</span><b>' + vis.length + '</b>'
@@ -1252,11 +1354,14 @@ _JS_APRESENTACAO = r"""
   function escolher(k, v, alterna) { sel[k] = alterna && sel[k] === v ? '' : v; desenhar(); }
 
   raiz.addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-pz-a]'), t = ev.target.closest('[data-pz-o]');
+    var b = ev.target.closest('[data-pz-a]'), t = ev.target.closest('[data-pz-o]'), c = ev.target.closest('.pz-acao');
     if (b) { escolher('a', b.dataset.pzA, true); }
     else if (t) { escolher('o', t.dataset.pzO, true); }
+    else if (c && !ev.target.closest('a')) { abrirFicha(c.dataset.pzId); }
   });
   raiz.addEventListener('keydown', function (ev) {
+    var c = ev.target.closest('.pz-acao');
+    if (c && ev.target === c && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); abrirFicha(c.dataset.pzId); return; }
     var t = ev.target.closest('tr[data-pz-o]');
     if (!t || (ev.key !== 'Enter' && ev.key !== ' ')) return;
     ev.preventDefault();
@@ -1287,6 +1392,7 @@ _JS_APRESENTACAO = r"""
         c.classList.toggle('achada', ela);
         if (ela) setTimeout(function () { c.scrollIntoView({block: 'center'}); }, 60);
       });
+      setTimeout(function () { abrirFicha(id); }, 80);
     }
   };
 })();
