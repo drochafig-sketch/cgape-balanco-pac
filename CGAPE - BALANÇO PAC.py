@@ -10274,6 +10274,14 @@ def montar_html_login():
 body {{ margin:0; min-height:100vh; display:flex; flex-direction:column; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE_CSS}; color:{iv.hex_css(iv.NAVY)}; }}
 .ivp-cabecalho h1.ivp-titulo {{ margin:0; font-size:30px; font-weight:700; line-height:1.15; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
+/* Celular (19/12/2026): o logo absoluto cobria o subtítulo; em tela estreita
+   o cabeçalho vira grade — título e logo na 1ª linha, subtítulo embaixo. */
+@media (max-width:800px) {{
+  .ivp-cabecalho {{ display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:12px; padding:12px 16px 10px; }}
+  .ivp-cabecalho h1.ivp-titulo {{ grid-column:1; grid-row:1; font-size:26px; }}
+  .ivp-governo-logo {{ position:static; grid-column:2; grid-row:1; height:38px; }}
+  .ivp-cabecalho .ivp-subtitulo {{ grid-column:1 / -1; grid-row:2; font-size:12px; margin-top:6px; }}
+}}
 button:focus-visible, a:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
 html[data-tema="escuro"] button:focus-visible, html[data-tema="escuro"] a:focus-visible {{ outline-color:#7DBBF3; }}
 @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
@@ -10630,6 +10638,13 @@ body {{ margin:0; background:{iv.hex_css(iv.CINZA_CLARO)}; font-family:{iv.FONTE
   color:{iv.hex_css(iv.NAVY)}; }}
 .ivp-cabecalho h1.ivp-titulo {{ margin:0; font-size:30px; font-weight:700; line-height:1.15; }}
 .ivp-governo-logo {{ position:absolute; top:14px; right:40px; height:46px; width:auto; }}
+/* Celular (19/12/2026): mesmo ajuste do cabeçalho da tela de login. */
+@media (max-width:800px) {{
+  .ivp-cabecalho {{ display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:12px; padding:12px 16px 10px; }}
+  .ivp-cabecalho h1.ivp-titulo {{ grid-column:1; grid-row:1; font-size:26px; }}
+  .ivp-governo-logo {{ position:static; grid-column:2; grid-row:1; height:38px; }}
+  .ivp-cabecalho .ivp-subtitulo {{ grid-column:1 / -1; grid-row:2; font-size:12px; margin-top:6px; }}
+}}
 button:focus-visible, a:focus-visible {{ outline:2px solid {iv.hex_css(iv.AZUL)}; outline-offset:2px; }}
 html[data-tema="escuro"] button:focus-visible, html[data-tema="escuro"] a:focus-visible {{ outline-color:#7DBBF3; }}
 @media (prefers-reduced-motion: reduce) {{ *, *::before, *::after {{ transition-duration:.01ms !important; animation-duration:.01ms !important; }} }}
@@ -10680,6 +10695,7 @@ html[data-tema="escuro"] .home-cartao-doe .home-cartao-icone {{ color:#C9D6EA; }
 @media (max-width:720px) {{
   .home-cartoes {{ flex-direction:column; align-items:center; }}
   .home-cartao {{ width:100%; max-width:320px; }}
+  .home-sessao {{ padding:10px 16px 0; flex-wrap:wrap; }}
 }}
 /* Tema escuro escolhido no dash (botão sol/lua) também vale aqui, sem botão
    próprio — pedido do usuário em 17/11/2026; mesmos valores dos tokens
