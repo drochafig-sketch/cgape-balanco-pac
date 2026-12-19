@@ -16,11 +16,13 @@ import math
 import os
 import re
 import sys
+import threading
 import unicodedata
 from datetime import datetime
 
 import pandas as pd
 
+import cache_bases
 import conversoes
 import dica_objetos
 from registro import log
@@ -195,6 +197,7 @@ def _maturidade_status(status_bruto):
         return "avancado"
     return None
 _ra_cache = None   # (caminho, data do arquivo, base)
+_RA_TRAVA = threading.Lock()   # dois pedidos juntos não leem a planilha duas vezes
 
 # PPTX (mesmas cores/fontes do slide do SSP)
 # Mesma fonte do PPTX de referência (gerar_pptx_pac.py: FONTE = "Roboto")
@@ -452,10 +455,23 @@ def _ra_avanco_pelo_formato(caminho, df):
 
 def _ra_base(caminho):
     """Planilha já preparada; só é lida de novo se o arquivo tiver mudado."""
+    with _RA_TRAVA:
+        return _ra_base_travada(caminho)
+
+
+def _ra_base_travada(caminho):
     global _ra_cache
     data_arquivo = os.path.getmtime(caminho)
     if _ra_cache and _ra_cache[:2] == (caminho, data_arquivo):
         return _ra_cache[2]
+    df = cache_bases.pronta("resumo", caminho)
+    if df is None:
+        df = _ra_montar_base(caminho)
+    _ra_cache = (caminho, data_arquivo, df)
+    return df
+
+
+def _ra_montar_base(caminho):
     df = pd.read_excel(caminho, dtype=object)
     if RA_COL_AVANCO in df.columns:   # percentual pelo formato da célula, uma vez só
         df[RA_COL_AVANCO] = pd.Series(_ra_avanco_pelo_formato(caminho, df), index=df.index, dtype=object)
@@ -494,7 +510,6 @@ def _ra_base(caminho):
                                                errors="coerce")
     df["_top30"] = (df["Município"].map(_chave_municipio).isin(RA_TOP30_CHAVES)
                     if "Município" in df.columns else False)
-    _ra_cache = (caminho, data_arquivo, df)
     return df
 
 

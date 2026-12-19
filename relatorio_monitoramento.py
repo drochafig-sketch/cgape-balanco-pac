@@ -32,6 +32,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (Flowable, PageBreak, Paragraph, Spacer, Table,
                                 TableStyle)
 
+import cache_bases
 import identidade_visual as iv
 import relogio
 
@@ -455,7 +456,10 @@ def base():
         if _BASE is None:
             if not base_disponivel():
                 return None
-            _BASE = ler_base()
+            caminho = caminho_planilha()
+            _BASE = cache_bases.pronta("mon", caminho)
+            if _BASE is None:
+                _BASE = ler_base(caminho)
             _DATA_BASE = datetime.fromtimestamp(
                 os.path.getmtime(caminho_planilha()))
     return _BASE
