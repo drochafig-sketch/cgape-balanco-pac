@@ -13665,6 +13665,22 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     height: 100%;
     min-width: 0;
   }
+  /* Área do número + barra, separada do rótulo: a altura da barra é uma
+     fração desta área menos os 24px do número. Antes a porcentagem era da
+     coluna inteira e só a barra maior encolhia para caber (360 saía quase do
+     tamanho de 97) — 19/12/2026. */
+  .grafico-barra-area {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .grafico-barra-area > * { flex-shrink: 0; }
+  .grafico-barra-area .grafico-barra-valor { line-height: 20px; }
+  .grafico-barra-coluna-com-dado .grafico-barra { min-height: 2px; }
   .grafico-barra-coluna-com-dado {
     cursor: pointer;
   }
@@ -13694,6 +13710,33 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     margin-top: 6px;
     text-align: center;
     word-break: break-word;
+  }
+
+  /* Visão semestral: 3 colunas iguais ocupando o card; a linha dos rótulos é
+     comum às três (subgrid), então as barras partem da mesma base mesmo com
+     um rótulo de mais linhas — 19/12/2026. */
+  #preview-grafico-prazo.prazo-semestral .grafico-barras {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 0 8px;
+    width: 100%;
+    height: 170px;
+  }
+  #preview-grafico-prazo.prazo-semestral .grafico-barra-coluna {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    align-items: stretch;
+    justify-items: center;
+    width: auto;
+  }
+  #preview-grafico-prazo.prazo-semestral .grafico-barra-rotulo {
+    word-break: normal;
+    overflow-wrap: break-word;
+    line-height: 1.3;
   }
 
   /* Quando há muitas colunas (ex: muitos trimestres), os rótulos giram na
@@ -16685,8 +16728,10 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       var alturaPct = maiorQtd > 0 ? (item.qtd / maiorQtd) * 100 : 0;
       var cor = item.cor || (item.rotulo === "A definir" ? COR_VERMELHO : COR_AZUL);
       coluna.innerHTML =
-        '<div class="grafico-barra-valor">' + item.qtd + '</div>' +
-        '<div class="grafico-barra" style="height:' + alturaPct + '%;background:' + cor + ';"></div>' +
+        '<div class="grafico-barra-area">' +
+          '<div class="grafico-barra-valor">' + item.qtd + '</div>' +
+          '<div class="grafico-barra" style="height:calc((100% - 24px) * ' + (alturaPct / 100) + ');background:' + cor + ';"></div>' +
+        '</div>' +
         '<div class="grafico-barra-rotulo">' + item.rotulo + '</div>';
       if (item.objetos && item.objetos.length > 0) {
         coluna.classList.add("grafico-barra-coluna-com-dado");
