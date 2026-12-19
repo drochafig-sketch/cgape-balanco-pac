@@ -47,6 +47,7 @@ import openpyxl
 import identidade_visual as iv
 import interface_mobile
 import conversoes
+import dica_objetos
 import relogio
 from registro import log, avisar_uma_vez
 
@@ -7209,6 +7210,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
         ]
         prazo.append({"rotulo": trimestre_nome, "qtd": int(
             r["QTD"]), "objetos": objetos_prazo,
+            **_avanco_medio_tooltip(df[df["PRAZO_TRIMESTRE"] == trimestre_nome]),
             "recorte": {"PRAZO_TRIMESTRE": trimestre_nome}})
 
     # Mesma previsão em 3 colunas semestrais (chave "Semestral" do card) —
@@ -7226,6 +7228,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
             "rotulo": rotulo_sem, "qtd": int(len(parte_sem)),
             "objetos": [{"objeto": str(o[col_objeto]), "qtd": int(o["QTD"]), "valor": float(o["VALOR"])}
                         for _, o in resumo_sem.iterrows()],
+            **_avanco_medio_tooltip(parte_sem),
             "recorte": {"PRAZO_SEMESTRE": rotulo_sem}})
 
     # --- Resumo financeiro ---
@@ -7278,6 +7281,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
         panorama.append(
             {"rotulo": fase_nome, "qtd": int(r["QTD"]), "valor": float(
                 r["VALOR"]), "objetos": objetos_fase,
+             **_avanco_medio_tooltip(df[df["FASE_TEXTO"] == fase_nome]),
              "recorte": {"FASE_TEXTO": fase_nome}}
         )
 
@@ -7315,6 +7319,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
                 "qtd": int(r["QTD"]),
                 "valor": float(r["VALOR"]),
                 "objetos": objetos_tc,
+                **_avanco_medio_tooltip(df[df["SINALIZACAO_TC"] == situacao]),
                 "recorte": {"SINALIZACAO_TC": situacao},
             }
         )
@@ -7620,6 +7625,7 @@ def _dados_panorama_secretaria(df):
                         "qtd": int(r["QTD"]),
                         "valor": float(r["VALOR"]),
                         "objetos": objetos_lista,
+                        **_avanco_medio_tooltip(df_fase),
                         # clique abre os cards das ações (ver _api_cards_acoes)
                         "recorte": {"GESTAO": gestao, "SECRETARIA_LIMPA": sec,
                                     "EXECUTOR": exe, "FASE_TEXTO": fase_nome},
@@ -7638,6 +7644,15 @@ def _dados_panorama_secretaria(df):
             grupos.append({"gestao": gestao, "itens": cartoes})
 
     return grupos
+
+
+def _avanco_medio_tooltip(parte):
+    """{"av": média do avanço físico (%), "nav": ações com avanço} de um
+    recorte, pro velocímetro do tooltip por objeto (pedido do usuário em
+    19/12/2026). Média simples entre as ações com avanço informado."""
+    serie = parte[col_avanco] if col_avanco in parte.columns else None
+    av, nav = dica_objetos.avanco_medio(serie)
+    return {"av": av, "nav": nav}
 
 
 def _cor_reportlab_para_hex(cor):
@@ -7669,14 +7684,16 @@ def _dados_mapa_municipios(df, largura_mapa=760):
     # já usado no tooltip dos mini-cards de Secretaria/Executor.
     resumo_objetos = (
         df_com_norm.groupby(["_MUN_NORM", col_objeto])
-        .agg(VALOR=("_INV_AJ", "sum"))
+        .agg(QTD=(col_objeto, "count"), VALOR=("_INV_AJ", "sum"))
         .reset_index()
         .sort_values("VALOR", ascending=False)
     )
+    # avanço físico médio de cada município, pro velocímetro do tooltip (19/12/2026)
+    avanco_por_municipio_norm = {k: _avanco_medio_tooltip(p) for k, p in df_com_norm.groupby("_MUN_NORM")}
     objetos_por_municipio_norm = {}
     for _, linha in resumo_objetos.iterrows():
         objetos_por_municipio_norm.setdefault(linha["_MUN_NORM"], []).append(
-            {"objeto": str(linha[col_objeto]), "valor": float(linha["VALOR"])}
+            {"objeto": str(linha[col_objeto]), "qtd": int(linha["QTD"]), "valor": float(linha["VALOR"])}
         )
 
     minlon, minlat, maxlon, maxlat, correcao_x = _bbox_projecao_municipios(
@@ -7729,6 +7746,8 @@ def _dados_mapa_municipios(df, largura_mapa=760):
                 poligono["qtd"] = dado[0]
                 poligono["valor"] = dado[1]
                 poligono["objetos"] = dado[2]
+                poligono.update(avanco_por_municipio_norm.get(
+                    remover_acentos(nome_municipio).strip().upper(), {}))
                 poligono["recorte"] = {"municipio": nome_municipio}
             poligonos.append(poligono)
 
@@ -13471,9 +13490,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     border: 1px solid var(--cor-acento-teal);
     border-radius: var(--raio-md);
     box-shadow: var(--sombra-card);
-    padding: 10px 12px;
-    max-height: 280px;
+    /* maior e com letra maior (19/12/2026): cabe o velocímetro do avanço */
+    padding: 12px 14px;
+    max-height: 400px;
     overflow-y: auto;
+    color: var(--cor-texto-primario);
   }
   #tooltip-objetos.visivel { display: block; }
   #tooltip-objetos::-webkit-scrollbar { width: 6px; }
@@ -13482,7 +13503,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     border-radius: var(--raio-sm);
   }
   .tooltip-objetos-titulo {
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 700;
     color: var(--cor-acento-teal-texto);
     text-transform: uppercase;
@@ -13497,15 +13518,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     gap: 10px;
   }
   .tooltip-objetos-titulo-com-valor .tooltip-objetos-valor {
-    font-size: 12px;
+    font-size: 13.5px;
   }
   .tooltip-objetos-item {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 10px;
+    gap: 12px;
     padding: 3px 0;
-    font-size: 12px;
+    font-size: 14px;
   }
   .tooltip-objetos-nome {
     color: var(--cor-texto-primario);
@@ -13513,7 +13534,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
   .tooltip-objetos-qtd {
     color: var(--cor-texto-primario);
-    font-size: 12px;
+    font-size: inherit;
     font-weight: 700;
   }
   .tooltip-objetos-valor {
@@ -16412,8 +16433,16 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     });
   }
 
+  // velocímetro do avanço físico médio (dica_objetos.JS_GAUGE, 19/12/2026)
+  __JS_GAUGE_DICA__
   function construirConteudoTooltipCard(item) {
-    var corpo = "";
+    // média do card = média das fases, ponderada pelas ações com avanço
+    var somaAv = 0, nav = 0, n = 0;
+    item.fases.forEach(function (f) {
+      n += f.qtd || 0;
+      if (f.av != null && f.nav) { somaAv += f.av * f.nav; nav += f.nav; }
+    });
+    var corpo = objDicaAvanco(nav ? somaAv / nav : null, nav, n);
     item.fases.forEach(function (fase) {
       if (!fase.objetos || fase.objetos.length === 0) return;
       corpo += '<div class="tooltip-objetos-titulo">' + fase.rotulo + '</div>';
@@ -16451,20 +16480,27 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   function posicionarTooltipObjetos(elementoReferencia) {
     var tooltip = obterTooltipObjetos();
     var rect = elementoReferencia.getBoundingClientRect();
-    var larguraTooltip = 260;
+    // era 260; maior por causa do velocímetro (19/12/2026). No celular
+    // (interface_mobile) cabe na largura da tela e na altura que sobra acima
+    // ou abaixo do item — deitado a tela tem só ~390px de altura.
+    var larguraTooltip = Math.min(320, window.innerWidth - 16);
     var espacoAbaixo = window.innerHeight - rect.bottom;
 
     tooltip.style.width = larguraTooltip + "px";
-    var esquerda = Math.min(rect.left, Math.max(window.innerWidth - larguraTooltip - 10, 0));
+    var esquerda = Math.max(8, Math.min(rect.left, window.innerWidth - larguraTooltip - 10));
     tooltip.style.left = esquerda + "px";
 
+    var espaco;
     if (espacoAbaixo < 160 && rect.top > espacoAbaixo) {
       tooltip.style.top = "";
       tooltip.style.bottom = (window.innerHeight - rect.top + 6) + "px";
+      espaco = rect.top - 14;
     } else {
       tooltip.style.bottom = "";
       tooltip.style.top = (rect.bottom + 6) + "px";
+      espaco = espacoAbaixo - 14;
     }
+    tooltip.style.maxHeight = Math.max(120, Math.min(400, espaco)) + "px";
   }
 
   // --- Tooltip do mapa: nome do município + tabela OBJETO | INVESTIMENTO
@@ -16475,11 +16511,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       '<div class="tooltip-objetos-titulo tooltip-objetos-titulo-com-valor">' +
         '<span>' + item.municipio + ' <span class="tooltip-objetos-qtd">(' + item.qtd + ')</span></span>' +
         '<span class="tooltip-objetos-valor">' + formatarMiBi(item.valor) + '</span>' +
-      '</div>';
+      '</div>' + objDicaAvanco(item.av, item.nav, item.qtd);
     item.objetos.forEach(function (o) {
       corpo +=
         '<div class="tooltip-objetos-item">' +
-          '<span class="tooltip-objetos-nome">' + o.objeto + '</span>' +
+          '<span class="tooltip-objetos-nome">' + o.objeto + (o.qtd != null ? ' <span class="tooltip-objetos-qtd">(' + o.qtd + ')</span>' : '') + '</span>' +
           '<span class="tooltip-objetos-valor">' + formatarMiBi(o.valor) + '</span>' +
         '</div>';
     });
@@ -16519,11 +16555,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       '<div class="tooltip-objetos-titulo tooltip-objetos-titulo-com-valor">' +
         '<span>' + item.rotulo + ' <span class="tooltip-objetos-qtd">(' + item.qtd + ')</span></span>' +
         '<span class="tooltip-objetos-valor">' + formatarMiBi(valorTotal) + '</span>' +
-      '</div>';
+      '</div>' + objDicaAvanco(item.av, item.nav, item.qtd);
     item.objetos.forEach(function (o) {
       corpo +=
         '<div class="tooltip-objetos-item">' +
-          '<span class="tooltip-objetos-nome">' + o.objeto + (o.qtd > 1 ? ' <span class="tooltip-objetos-qtd">(' + o.qtd + ')</span>' : '') + '</span>' +
+          '<span class="tooltip-objetos-nome">' + o.objeto + ' <span class="tooltip-objetos-qtd">(' + o.qtd + ')</span></span>' +
           '<span class="tooltip-objetos-valor">' + formatarMiBi(o.valor) + '</span>' +
         '</div>';
     });
@@ -20339,6 +20375,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 """
 
     html_paginal = html_paginal.replace("__JS_FICHA_VISUAL__", JS_FICHA_VISUAL)
+    html_paginal = html_paginal.replace("__JS_GAUGE_DICA__", dica_objetos.JS_GAUGE)
     html_paginal = html_paginal.replace("__DADOS_PAINEL__", dados_painel_json)
     # Janela "Resumo das ações prioritárias e PAC" (botão RESUMO AÇÕES do
     # dash) — ver resumo_acoes.py.
@@ -20515,7 +20552,7 @@ def _acoes_para_cards(df):
             # só http(s): um "javascript:..." vindo da planilha não vira
             # link clicável no card (auditoria de segurança, achado B2)
             "lk": _link_http_ou_vazio(ficha.get("link_localizacao")),
-            "av": round(float(avanco), 2) if pd.notna(avanco) else None,
+            "av": conversoes.avanco_para_card(avanco) if pd.notna(avanco) else None,
             "dt": data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             "fase": 1 if na_exec else 0,
             "v": round(float(investimento.loc[idx]), 2),
@@ -21078,13 +21115,9 @@ def _api_resumo_acoes_codigos_do_recorte(filtros_mon):
 
 
 def _api_resumo_acoes_qualidade_secretaria():
-    # Controle de qualidade da Secretaria derivada do Executor — pedido do
-    # usuário em 18/11/2026 (ver hierarquia_secretaria.py).
+    # Ações com a coluna Secretaria vazia na base da CONDER — pedido do
+    # usuário em 18/11/2026, refeito em 19/12/2026 (ver hierarquia_secretaria.py).
     return _modulo_resumo_acoes().api_qualidade_secretaria()
-
-
-def _api_resumo_acoes_abrir_de_para():
-    return _modulo_resumo_acoes().api_abrir_de_para()
 
 
 def _api_mon_dados_painel():
@@ -21442,9 +21475,6 @@ def abrir_interface_filtros(df_base):
 
         def resumo_acoes_qualidade_secretaria(self):
             return _api_resumo_acoes_qualidade_secretaria()
-
-        def resumo_acoes_abrir_de_para(self):
-            return _api_resumo_acoes_abrir_de_para()
 
         def cards_acoes(self, filtros, recorte):
             return _api_cards_acoes(filtros, recorte)

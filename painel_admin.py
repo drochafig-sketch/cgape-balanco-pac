@@ -279,7 +279,6 @@ def _diagnostico_bases(pasta_base: str) -> list[dict]:
 
     checar("Planilha Panorama PAC", os.path.join(pasta_base, "PANORAMA - PAC ORIGINAL - PAC SELEÇÕES - 2026.xlsx"), "Carteira PAC Original e Seleções")
     checar("Base Monitoramento (INFORMS)", os.path.join(pasta_base, "Ações do Cronograma.xlsx"), "Sincronizada c/ serviço ArcGIS CONDER")
-    checar("Tabela DE-PARA Secretarias", os.path.join(pasta_base, "DE-PARA SECRETARIA EXECUTOR.xlsx"), "Mapeamento Executor × Eixo")
     info_u = acesso.info_armazenamento()
     checar("Cadastro de Usuários (CGAPE)", info_u["caminho"], info_u["origem"])
     try:

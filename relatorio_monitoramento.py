@@ -376,14 +376,10 @@ def ler_base(caminho=None):
     out["EIXO"] = _com_padrao(df["Eixo"])
     out["RESPONSAVEL"] = _com_padrao(df["Responsável Informação"])
 
-    # Secretaria derivada do Executor (esta base não tem essa coluna própria)
-    # — pedido do usuário em 18/11/2026, ver hierarquia_secretaria.py. Usa o
-    # Executor/Eixo CRUS (antes do _com_padrao, que troca vazio por "NÃO
-    # INFORMADO" e criaria um par falso no de-para) — mesma convenção de
-    # resumo_acoes.py, que também ignora o Executor em branco.
-    hier = _modulo_hierarquia_secretaria()
-    hier.garantir_de_para_e_avisar(df, "Executor", "Eixo")
-    out["SECRETARIA"] = hier.secretaria_de_serie(df["Executor"], df["Eixo"], df.get("Objeto"))
+    # Secretaria: só a coluna "Secretaria" da própria base, vazio = NÃO
+    # INFORMADA (19/12/2026; antes vinha do de-para Executor x Eixo) — mesma
+    # regra de resumo_acoes.py, ver hierarquia_secretaria.py.
+    out["SECRETARIA"] = _modulo_hierarquia_secretaria().secretaria_da_base(df)
 
     codigo = out["STATUS"].str[:2]
     out["CODIGO_STATUS"] = codigo
@@ -1203,6 +1199,9 @@ def _texto_avanco(v):
         return "100%"
     if v > 99:
         return f"{int(v * 10) / 10:.1f}".replace(".", ",") + "%"
+    # abaixo de 1%, até duas casas, como o card e o PAC (19/12/2026)
+    if 0 < v < 1:
+        return f"{round(v, 2):g}".replace(".", ",") + "%"
     return str(int(v + 0.5)) + "%"
 
 

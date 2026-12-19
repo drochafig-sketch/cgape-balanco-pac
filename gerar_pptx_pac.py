@@ -52,6 +52,8 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
+import conversoes
+import dica_objetos
 import identidade_visual as iv
 import interface_mobile
 import relogio
@@ -3053,29 +3055,45 @@ def _contagem_mensal_semestre(chave, itens):
     ano, sem = chave
     meses = [1, 2, 3, 4, 5, 6] if sem == 1 else [7, 8, 9, 10, 11, 12]
     contagens = {mes: 0 for mes in meses}
+    # ações de cada mês, para o tooltip por objeto (19/12/2026)
+    do_mes = {mes: [] for mes in meses}
     for it in itens:
         data = it["conclusao"]
         if data is None:
             continue
         if data.year == ano and data.month in contagens:
-            contagens[data.month] += 1
+            mes = data.month
         elif (data.year, 1 if data.month <= 6 else 2) < chave:
-            contagens[meses[0]] += 1
+            mes = meses[0]
         else:
-            contagens[meses[-1]] += 1
-    return meses, [contagens[mes] for mes in meses]
+            mes = meses[-1]
+        contagens[mes] += 1
+        do_mes[mes].append(it)
+    return meses, [contagens[mes] for mes in meses], [do_mes[mes] for mes in meses]
 
 
-def _html_linha_tempo_mensal(meses, contagens):
+def _html_linha_tempo_mensal(meses, contagens, itens_mes=None):
     maximo = max(contagens) if contagens else 0
     colunas = []
+    itens_mes = itens_mes or [[] for _ in meses]
     # Meses sem nenhuma entrega prevista são suprimidos da linha do tempo —
     # pedido do usuário em 12/11/2026.
-    for mes, qtd in zip(meses, contagens):
+    for mes, qtd, do_mes in zip(meses, contagens, itens_mes):
         if not qtd:
             continue
         altura = 4 + round(qtd / maximo * 28) if maximo else 4
-        colunas.append(f'''<div class="entrega-tl-coluna" title="{_MESES_ABREV[mes - 1]}: {qtd} entrega{"s" if qtd != 1 else ""}">
+        objs = {}
+        for it in do_mes:
+            q, v = objs.get(it["objeto"], (0, 0.0))
+            objs[it["objeto"]] = (q + 1, v + float(it["investimento"] or 0))
+        dica = dica_objetos.atributo(f"{_MESES_ABREV[mes - 1]} · entregas", qtd,
+                                     sum(v for _, v in objs.values()),
+                                     [(o, q, v) for o, (q, v) in objs.items()],
+                                     avanco=dica_objetos.avanco_medio(
+                                         pd.Series([it["avanco"] for it in do_mes], dtype=float)))
+        if not dica:
+            dica = f' title="{_MESES_ABREV[mes - 1]}: {qtd} entrega{"s" if qtd != 1 else ""}"'
+        colunas.append(f'''<div class="entrega-tl-coluna"{dica}>
           <div class="entrega-tl-qtd">{qtd}</div>
           <div class="entrega-tl-barra" style="height:{altura}px"></div>
           <div class="entrega-tl-mes">{_MESES_ABREV[mes - 1]}</div>
@@ -4606,9 +4624,12 @@ def _html_visao_geral_dash(df, filtro_base=None):
         for n, it in enumerate(itens):
             vermelha = it["rotulo"] == "A definir" or (ultima_vermelha and n == len(itens) - 1)
             cor = cores["vermelho"] if vermelha else cores["azul"]
+            # tooltip por objeto, como no dash (19/12/2026); sem ele, o title simples
+            dica = dica_objetos_pac(it)
             cols.append(
-                f'<div class="vgd-col{" vgd-clic" if it["qtd"] else ""}" title="{_html_esc(it["rotulo"])}: {it["qtd"]} '
-                f'{"ação" if it["qtd"] == 1 else "ações"} — clique para ver as ações"'
+                f'<div class="vgd-col{" vgd-clic" if it["qtd"] else ""}"'
+                + (dica or f' title="{_html_esc(it["rotulo"])}: {it["qtd"]} '
+                   f'{"ação" if it["qtd"] == 1 else "ações"} — clique para ver as ações"')
                 + (clique(chave_filtro, it["rotulo"], "Conclusão prevista: " + it["rotulo"]) if it["qtd"] else "")
                 + '>'
                 # número logo acima da barra, acompanhando a altura dela —
@@ -4619,6 +4640,15 @@ def _html_visao_geral_dash(df, filtro_base=None):
                 f'style="height:calc((100% - 22px) * {it["qtd"] / maior:.4f});background:{cor}"></div></div>'
                 f'<div class="vgd-col-rotulo">{_html_esc(it["rotulo"])}</div></div>')
         return f'<div class="vgd-barras{" vgd-muitas" if len(itens) > 8 else ""}">{"".join(cols)}</div>'
+
+    def dica_objetos_pac(it):
+        # Resumo Financeiro não tem objetos (nem quantidade): fica sem tooltip
+        objs = [(o["objeto"], o["qtd"], o["valor"]) for o in it.get("objetos") or []]
+        if not objs:
+            return ""
+        return dica_objetos.atributo(it["rotulo"], it.get("qtd", sum(q for _, q, _ in objs)),
+                                     sum(v for _, _, v in objs), objs,
+                                     avanco=(it.get("av"), it.get("nav") or 0))
 
     def pizza(itens, cor_de, chave_filtro=None):
         itens = [i for i in itens if i["valor"] > 0]
@@ -4635,7 +4665,7 @@ def _html_visao_geral_dash(df, filtro_base=None):
             if n < len(itens) - 1:
                 partes.append(f"#fff {fim - folga:.2f}deg {fim + folga:.2f}deg")
         legenda = "".join(
-            f'<div class="vgd-leg-item{" vgd-clic" if chave_filtro else ""}"'
+            f'<div class="vgd-leg-item{" vgd-clic" if chave_filtro else ""}"' + dica_objetos_pac(it)
             + (clique(chave_filtro, it.get("situacao", it["rotulo"]), it["rotulo"]) if chave_filtro else "")
             + f'><span class="vgd-leg-bola" style="background:{cor_de.get(it["rotulo"], "#888888")}"></span>'
             f'<span><span class="vgd-leg-valor">{_html_esc(_mi_bi_dash(it["valor"]))} '
@@ -5099,7 +5129,7 @@ def _dados_cards_acoes(m, fichas_cartoes):
             b["o"], b["f"], b["e"], b["x"], t, "federal" if federal.loc[idx] else "estadual",
             str(r["MUNICIPIO"]) if "MUNICIPIO" in df.columns and pd.notna(r["MUNICIPIO"]) else "",
             ficha.get("executor") or "", ficha.get("descricao") or "", ficha.get("link_localizacao") or "",
-            round(float(avanco), 2) if pd.notna(avanco) else None,
+            conversoes.avanco_para_card(avanco) if pd.notna(avanco) else None,
             data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             1 if na_exec else 0,
             abreviar_moeda(b["inv"]), _indice_ficha(fichas_cartoes, ficha), round(float(b["inv"]), 2), b["se"],
@@ -5397,7 +5427,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <title>Apresentação CGAPE</title>
-<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}</style>
+<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{dica_objetos.CSS}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}</style>
 </head>
 <body>
 <button type="button" class="btn-gerar-pdf" onclick="gerarPdfCompleto()" title="Gerar PDF" aria-label="Gerar PDF">
@@ -5849,7 +5879,7 @@ function gerarPdfCompleto() {{
       else kb.unlock();
     }} catch (err) {{}}
   }}
-  var JANELAS_ESC = '#oc-fundo.aberta, .cl-ficha-fundo.aberta, #ra-oc-fundo.aberta, #raOcFundo.aberta, #ra-ficha-fundo.aberta';
+  var JANELAS_ESC = '#oc-fundo.aberta, .cl-ficha-fundo.aberta, #ra-oc-fundo.aberta, #raOcFundo.aberta, #ra-ficha-fundo.aberta, #pz-ficha-fundo.aberta';
   var escTinhaJanela = false;
   // Fase de captura na window: roda antes dos ouvintes das janelas (que
   // fecham a janela no mesmo Esc), então guarda se havia alguma aberta.
@@ -5983,6 +6013,7 @@ function gerarPdfCompleto() {{
 <script>{_js_cards_busca()}</script>
 <script>{JS_CARDS_OBJETO.replace("__ICONE__", json.dumps(_SVG_ICONE_LOCALIZACAO))}</script>
 <script>{JS_VISAO_GERAL_DASH}</script>
+<script>{dica_objetos.JS}</script>
 {js_monitoramento}
 {js_prazos}
 <script>{interface_mobile.JS_BUSCA_HTML}</script>

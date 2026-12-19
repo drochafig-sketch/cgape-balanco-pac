@@ -22,6 +22,7 @@ from datetime import datetime
 import pandas as pd
 
 import conversoes
+import dica_objetos
 from registro import log
 
 import identidade_visual as iv
@@ -36,8 +37,7 @@ def configurar(modulo):
 
 
 def _modulo_hierarquia_secretaria():
-    # Hierarquia SECRETARIA -> EXECUTOR desta base (ver hierarquia_secretaria.py),
-    # espelhando a já existente SECRETARIA_LIMPA -> EXECUTOR do PAC — mesmo
+    # Secretaria de cada ação desta base (ver hierarquia_secretaria.py) — mesmo
     # padrão de satélite independente usado pelos outros módulos (nunca
     # "pac._modulo_X()"; cada satélite define o seu próprio).
     import hierarquia_secretaria
@@ -479,12 +479,12 @@ def _ra_base(caminho):
     # valores brutos, separados, pros gráficos Orçamento × Investimento
     # (pedido do usuário em 19/11/2026, ver _ra_graficos)
     df["_inv"], df["_orcv"] = investimento, orcamento
-    # Secretaria derivada do Executor (esta base não tem essa coluna própria)
-    # — pedido do usuário em 18/11/2026, ver hierarquia_secretaria.py.
-    if "Executor" in df.columns:
-        hier = _modulo_hierarquia_secretaria()
-        hier.garantir_de_para_e_avisar(df, "Executor", RA_COL_EIXO)
-        df["Secretaria"] = hier.secretaria_de_serie(df["Executor"], df[RA_COL_EIXO], df.get("Objeto"))
+    # Secretaria: só a coluna "Secretaria" da própria base, vazio = NÃO
+    # INFORMADA (19/12/2026; antes vinha do de-para Executor x Eixo) — ver
+    # hierarquia_secretaria.py.
+    hier = _modulo_hierarquia_secretaria()
+    df.attrs["tem_coluna_secretaria"] = hier.coluna_secretaria(df) is not None
+    df["Secretaria"] = hier.secretaria_da_base(df)
     for chave, coluna, _ in RA_FILTROS:
         if coluna in df.columns:
             df["_f_" + chave] = _ra_opcao_filtro(df[coluna])
@@ -567,6 +567,9 @@ def _ra_conclusao_andamento(df, com_ix=False):
                      "orc": bool(p["_orc"].any()), "pe": pe, "tipo": tipo})
         if com_ix:   # HTML: ações de cada coluna (ver _html_conclusao_andamento)
             cols[-1]["ix"] = list(p.index)
+            # tooltip por objeto (19/12/2026)
+            cols[-1]["objs"] = dica_objetos.objetos_do_df(p, "_f_objeto", "_valor")
+            cols[-1]["avanco"] = dica_objetos.avanco_medio(p[RA_COL_AVANCO] if RA_COL_AVANCO in p.columns else None)
 
     venc = a[d < hoje]
     if len(venc):
@@ -630,10 +633,15 @@ def _html_conclusao_andamento(conc, pos):
             nome = f'{c["rot"]} {c["sub"]}' if c["tipo"] == "tri" else c["rot"]
             if c["qtd"]:
                 ix = ",".join(str(pos[i]) for i in c.get("ix", []) if i in pos)
-                dica = (f'Conclusão prevista: {nome} — {c["qtd"]} obra{"s" if c["qtd"] != 1 else ""} · '
-                        f'{_ra_rs(c["valor"])}{"*" if c["orc"] else ""} · clique para ver as obras')
+                # tooltip por objeto, como no dash (19/12/2026); sem objeto, o title simples
+                dica = dica_objetos.atributo(f"Conclusão · {nome}", c["qtd"], c["valor"],
+                                             c.get("objs"), fmt=_ra_rs, avanco=c.get("avanco", (None, 0)))
+                if not dica:
+                    txt = (f'Conclusão prevista: {nome} — {c["qtd"]} obra{"s" if c["qtd"] != 1 else ""} · '
+                           f'{_ra_rs(c["valor"])}{"*" if c["orc"] else ""} · clique para ver as obras')
+                    dica = f' title="{_esc(txt)}"'
                 extra = (f' ra-conc-clic" tabindex="0" role="button" data-ix="{ix}" '
-                         f'data-nome="{_esc(nome)}" title="{_esc(dica)}"')
+                         f'data-nome="{_esc(nome)}"{dica}')
             else:
                 extra = '"'
             partes.append(
@@ -1474,7 +1482,14 @@ def _investimento_por_municipio(caminho_base, dados):
         # texto "R$ X Mi" que _acoes_do_municipio devolve.
         maturidade = parte["_f_status"].map(_maturidade_status)
         nome = parte["Município"].astype(str).str.strip().mode().iloc[0]
+        top30 = _chave_municipio(nome) in RA_TOP30_CHAVES
         saida[k] = {"valor": float(parte["_valor"].sum()), "qtd": int(len(parte)),
+                    # por objeto, pro tooltip do gráfico e do mapa (19/12/2026)
+                    "objetos": (dica_objetos.lista(dica_objetos.objetos_do_df(parte, "_f_objeto", "_valor"), _ra_rs)
+                                if top30 else []),
+                    # avanço físico médio, pro velocímetro do tooltip (19/12/2026)
+                    "avanco": (dica_objetos.avanco_medio(parte[RA_COL_AVANCO] if RA_COL_AVANCO in parte.columns else None)
+                               if top30 else (None, 0)),
                     "orc": bool(parte["_orc"].any()),
                     "nome": nome,
                     "eixos": eixos_com_valor[:4],
@@ -1548,7 +1563,8 @@ def _dados_cards_acoes(parte):
             nome or str(objeto.loc[i]),
             str(mu).strip() if pd.notna(mu) else "",
             str(executor.loc[i]).strip(), " ".join(str(descricao.loc[i]).split()),
-            round(float(av), 1) if pd.notna(av) else None,
+            # 2 casas e sem virar 100 (99,95 aparecia 100% no card e 99,9% na ficha)
+            conversoes.avanco_para_card(av) if pd.notna(av) else None,
             pz.strftime("%d/%m/%Y") if pd.notna(pz) else "A definir",
             _ra_rs(float(parte.loc[i, "_valor"])) + ("*" if bool(parte.loc[i, "_orc"]) else ""),
             bool(parte.loc[i, "_orc"]),
@@ -1657,6 +1673,9 @@ def _ra_pct_txt(v):
         return "100%"
     if v > 99:
         return f"{int(v * 10) / 10:.1f}".replace(".", ",") + "%"
+    # abaixo de 1%, até duas casas, como o card e o PAC (19/12/2026)
+    if 0 < v < 1:
+        return f"{round(v, 2):g}".replace(".", ",") + "%"
     return str(int(v + 0.5)) + "%"
 
 
@@ -1842,6 +1861,8 @@ def _calcular_indicadores_carteira_top30(ranking):
             "pct_investimento": pct_investimento,
             "gap_participacao": pct_pop - pct_investimento,
             "fracao_inicial": fracao_inicial, "n_eixos": m.get("n_eixos", 0),
+            "objetos": m.get("objetos") or [],
+            "avanco": m.get("avanco") or (None, 0),
         })
 
     def minmax(valores):
@@ -1987,6 +2008,10 @@ def _svg_grafico_investimento_top30(itens, quebra, escala, vmax, mediana_per_cap
             f'data-q="{_esc(_ra_qtd(it["qtd"]) if tem_acao else "")}" '
             f'data-pc="{_esc(_rs_cheio(it["per_capita"])) if it["populacao"] and tem_acao else ""}" '
             f'data-idx="{it["indice"]:.0f}" data-classe="{_esc(it["classe"])}"'
+            # objetos do município (19/12/2026): [[objeto, qtd, "R$ ..."], ...]
+            + (f' data-objetos="{_esc(json.dumps(it["objetos"], ensure_ascii=False, separators=(",", ":")))}"'
+               f' data-avanco="{_esc(json.dumps([it["avanco"][0], it["avanco"][1], it["qtd"]]))}"'
+               if tem_acao and it.get("objetos") else "")
         )
         partes.append(
             f'<rect class="barra-top30" tabindex="0" data-alvo="mun-card-{i}" '
@@ -2307,7 +2332,8 @@ def _montar_blocos_monitoramento(caminho_base, dados):
                              _ra_rs(it["valor"]) + ("*" if it["orc"] else ""),
                              _ra_qtd(it["qtd"]), f'{it["indice"]:.0f}',
                              "0.35" if it["classe"] == "Adequado" else "",
-                             f"mun-card-{i}"]
+                             f"mun-card-{i}", it.get("objetos") or [],
+                             [it["avanco"][0], it["avanco"][1], it["qtd"]]]
             grupos[it["classe"]].append(it["nome"])
         cor_de = {"Prioridade alta": RA_COR_PRIORIDADE_ALTA, "Atenção": RA_COR_ATENCAO,
                   "Adequado": RA_COR_ADEQUADO}
@@ -2625,6 +2651,12 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
 #dica .v{{color:#9FD3FF;font-weight:700}}
 #dica ul{{list-style:none;padding:6px 0 0;margin:6px 0 0;border-top:1px solid rgba(255,255,255,.2)}}
 #dica li{{display:flex;justify-content:space-between;gap:12px;color:#C9D6EA}}
+#dica{{max-width:min(400px,calc(100vw - 16px));min-width:260px;font-size:14px;padding:11px 14px}}
+#dica b{{font-size:15px}}
+#dica .dica-av{{margin-top:10px}}
+#dica .dica-objs li span:first-child{{min-width:0}}
+#dica .dica-objs b{{display:inline;font-size:inherit;margin:0;color:#fff}}
+#dica .dica-objs .v{{flex:none;white-space:nowrap}}
 @media (max-width:900px){{.mapa-grade{{grid-template-columns:1fr}}.cards{{grid-template-columns:1fr 1fr}}main,header{{padding-left:16px;padding-right:16px}}}}
 @media print{{body{{background:#fff}}section{{box-shadow:none;break-inside:avoid}}#dica{{display:none!important}}}}
 .btn-pdf{{position:fixed;top:18px;right:24px;z-index:20;padding:11px 22px;font:700 14px "Segoe UI",Roboto,system-ui,sans-serif;color:#fff;background:#0B5CAD;border:none;border-radius:8px;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.3)}}
@@ -2720,6 +2752,17 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
   function linhaDica(rotulo,valor){{
     return valor?"<li><span>"+rotulo+"</span><span>"+valor+"</span></li>":"";
   }}
+  // velocímetro do avanço físico médio (dica_objetos.JS_GAUGE, 19/12/2026)
+  {dica_objetos.JS_GAUGE}
+  function avancoDica(a){{return a?objDicaAvanco(a[0],a[1],a[2]):"";}}
+  // Objetos do município, cada um com quantidade e investimento (19/12/2026)
+  function objetosDica(lista){{
+    if(!lista||!lista.length)return "";
+    function e(t){{return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");}}
+    return "<ul class=\\"dica-objs\\">"+lista.map(function(o){{
+      return "<li><span>"+e(o[0])+" <b>("+o[1]+")</b></span><span class=\\"v\\">"+e(o[2])+"</span></li>";
+    }}).join("")+"</ul>";
+  }}
 
   // Mapa: um SVG só para a página (guardado em .ra-mapa-guarda); vai para o
   // .mapa-slot do recorte visível e é pintado com as cores dele
@@ -2770,6 +2813,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
       var d=mapaM[p.dataset.k];
       mostrarDica("<b>"+p.dataset.n+"</b>"+(d?(d[2]
           ?"<ul>"+linhaDica("Classe",d[1])+linhaDica("Investimento",d[2])+linhaDica("Ações",d[3])+linhaDica("Índice de necessidade",d[4])+"</ul>"
+            +(d[8]?"<div class=\\"dica-av\\">"+avancoDica(d[8])+"</div>":"")+objetosDica(d[7])
           :"sem ação no recorte"):"fora dos 30 maiores municípios"),ev);
     }});
     svg.addEventListener("mouseleave",function(){{dica.style.display="none";}});
@@ -2832,7 +2876,8 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
           +linhaDica("Ações",b.dataset.q)
           +linhaDica("Per capita",b.dataset.pc)
           +linhaDica("Índice de necessidade",b.dataset.idx+" ("+b.dataset.classe+")")
-          +"</ul>";
+          +"</ul>"+(b.dataset.avanco?"<div class=\\"dica-av\\">"+avancoDica(JSON.parse(b.dataset.avanco))+"</div>":"")
+          +(b.dataset.objetos?objetosDica(JSON.parse(b.dataset.objetos)):"");
       }}
       b.addEventListener("mousemove",function(ev){{mostrarDica(html(),ev);}});
       b.addEventListener("mouseleave",function(){{dica.style.display="none";}});
@@ -3630,7 +3675,7 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ações em Monitoramento</title>
 <style>
-{p["css_bruto"]}{CSS_SELETOR_RECORTE}{CSS_CONC_HTML}
+{p["css_bruto"]}{CSS_SELETOR_RECORTE}{CSS_CONC_HTML}{dica_objetos.CSS}
 </style></head><body>
 <button type="button" class="btn-pdf" onclick="gerarPdf()" title="Imprime/salva em PDF o recorte selecionado, com o mapa, o gráfico, a avaliação e o detalhamento por status de cada município já abertos">Gerar PDF</button>
 <header><div><h1>{p["titulo"]}</h1><p>COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</p></div>
@@ -3647,6 +3692,7 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
 <script>
 {p["js_bruto"]}{JS_SELETOR_RECORTE}
 </script>
+<script>{dica_objetos.JS}</script>
 <script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>"""
 
@@ -3808,47 +3854,30 @@ def api_base():
 
 
 def api_qualidade_secretaria():
-    """Controle de qualidade da Secretaria derivada do Executor (ver
-    hierarquia_secretaria.py) — pedido do usuário em 18/11/2026: quantas
-    ações ficaram como "NÃO IDENTIFICADA" e quais pares (Executor, Eixo)
-    causam isso, pra saber o que ainda falta completar no de-para."""
+    """Botão QUALIDADE SECRETARIA (18/11/2026; refeito em 19/12/2026, quando a
+    Secretaria passou a vir só da coluna da base): quantas ações estão com a
+    Secretaria vazia na base da CONDER, agrupadas por quem informa
+    (Responsável Informação) e Eixo — o que ainda falta a CONDER preencher."""
     try:
         caminho = caminho_planilha()
         if not caminho:
             return {"ok": False, "mensagem": _sem_planilha()}
         base = _ra_base(caminho)
-        if "Secretaria" not in base.columns:
-            return {"ok": True, "total": 0, "pares": []}
         hier = _modulo_hierarquia_secretaria()
-        nao_identificada = base[base["Secretaria"] == hier.NAO_IDENTIFICADA]
-        agrupado = (nao_identificada.groupby(["Executor", RA_COL_EIXO], dropna=False)
-                   .size().reset_index(name="qtd").sort_values("qtd", ascending=False))
-        pares = [{"executor": "" if pd.isna(r["Executor"]) else str(r["Executor"]),
-                 "eixo": "" if pd.isna(r[RA_COL_EIXO]) else str(r[RA_COL_EIXO]),
-                 "qtd": int(r["qtd"])} for _, r in agrupado.iterrows()]
-        return {"ok": True, "total": int(len(nao_identificada)), "pares": pares,
-               "caminho_de_para": hier.caminho_de_para()}
+        vazias = base[base["Secretaria"] == hier.NAO_INFORMADA]
+        col_resp = "Responsável Informação"
+        chaves = [c for c in (col_resp, RA_COL_EIXO) if c in vazias.columns]
+        grupos = []
+        if chaves and len(vazias):
+            agrupado = (vazias.groupby(chaves, dropna=False).size()
+                        .reset_index(name="qtd").sort_values("qtd", ascending=False))
+            grupos = [{"responsavel": "" if col_resp not in r or pd.isna(r[col_resp]) else str(r[col_resp]),
+                       "eixo": "" if pd.isna(r[RA_COL_EIXO]) else str(r[RA_COL_EIXO]),
+                       "qtd": int(r["qtd"])} for _, r in agrupado.iterrows()]
+        return {"ok": True, "total": int(len(vazias)), "de": int(len(base)), "grupos": grupos,
+                "tem_coluna": bool(base.attrs.get("tem_coluna_secretaria"))}
     except Exception as exc:
         return {"ok": False, "mensagem": f"Erro ao apurar a qualidade da Secretaria: {exc}"}
-
-
-def api_abrir_de_para():
-    """Abre a planilha "DE-PARA SECRETARIA EXECUTOR.xlsx" no Excel (desktop
-    apenas — no servidor web ela fica na máquina do servidor, não na do
-    usuário)."""
-    if pac and getattr(pac, "MODO_WEB", False):
-        return {"ok": False, "mensagem": "O de-para fica na máquina do servidor; "
-                                         "peça pra quem administra o programa desktop."}
-    try:
-        hier = _modulo_hierarquia_secretaria()
-        caminho = hier.caminho_de_para()
-        if not os.path.exists(caminho):
-            return {"ok": False, "mensagem": "O de-para ainda não foi criado — "
-                                             "abra a tela de Ações em Monitoramento uma vez."}
-        _abrir(caminho)
-        return {"ok": True}
-    except Exception as exc:
-        return {"ok": False, "mensagem": f"Erro ao abrir o de-para: {exc}"}
 
 
 def api_atualizar_conder():
@@ -4027,7 +4056,7 @@ HTML_JANELA = r"""
           <button type="button" class="ra-menu-btn" id="raMenuBtn" aria-haspopup="true" aria-expanded="false" title="Mais opções: atualizar da CONDER, qualidade da Secretaria e gerar apresentação"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg></button>
           <div class="ra-menu-lista" id="raMenuLista" role="menu">
             <button type="button" id="raConder" title="Baixa agora a planilha Ações do Cronograma do serviço da CONDER (o mesmo conteúdo do botão Exportar para planilha do site app.conder.ba.gov.br/cronogramaacoes)">ATUALIZAR DA CONDER</button>
-            <button type="button" id="raQualidadeSecretaria" title="Quantas ações ainda não têm Secretaria identificada (ver DE-PARA SECRETARIA EXECUTOR.xlsx) e abre esse arquivo pra completar">QUALIDADE SECRETARIA</button>
+            <button type="button" id="raQualidadeSecretaria" title="Quantas ações estão com a Secretaria vazia na base da CONDER, por responsável pela informação e eixo">QUALIDADE SECRETARIA</button>
             <!-- link externo (01/12/2026): abre no navegador padrão -->
             <button type="button" id="raLicitacoesSit" data-link="http://sit.infraestrutura.ba.gov.br/sisedi/licitacoes_andamento.asp" title="Abre no navegador: licitações em andamento (SIT / SISEDI)">LICITAÇÕES SIT</button>
             <button type="button" id="raGerar" title="Lê de novo a planilha Ações do Cronograma e gera o slide em Downloads">GERAR APRESENTAÇÃO</button>
@@ -5368,6 +5397,9 @@ HTML_JANELA = r"""
     var x = ev.clientX + 14, y = ev.clientY + 14;
     if (x + d.offsetWidth > window.innerWidth - 8) x = ev.clientX - d.offsetWidth - 14;
     if (y + d.offsetHeight > window.innerHeight - 8) y = ev.clientY - d.offsetHeight - 14;
+    // tela de celular: nunca sai pela esquerda nem por cima (interface_mobile)
+    x = Math.max(8, Math.min(x, window.innerWidth - d.offsetWidth - 8));
+    y = Math.max(8, Math.min(y, window.innerHeight - d.offsetHeight - 8));
     d.style.left = x + "px"; d.style.top = y + "px";
   }
   // Quadro Status × Objeto: mesmo formato, com o eixo do objeto numa linha
@@ -5582,25 +5614,25 @@ HTML_JANELA = r"""
       msg.textContent = "Erro ao atualizar pela CONDER: " + e;
     }).finally(function () { botao.disabled = false; });
   };
-  // "QUALIDADE SECRETARIA" (pedido do usuário em 18/11/2026): quantas ações
-  // ficaram como "NÃO IDENTIFICADA" na Secretaria derivada do Executor (ver
-  // hierarquia_secretaria.py) e oferece abrir o de-para pra completar.
+  // "QUALIDADE SECRETARIA" (18/11/2026; refeito em 19/12/2026): quantas ações
+  // estão com a coluna Secretaria vazia na base da CONDER, por quem informa
+  // e Eixo (ver api_qualidade_secretaria).
   document.getElementById("raQualidadeSecretaria").onclick = function () {
     var msg = document.getElementById("raMsg");
     api("resumo_acoes_qualidade_secretaria").then(function (r) {
       if (!r.ok) { msg.textContent = r.mensagem; return; }
-      if (!r.total) { msg.textContent = "Nenhuma ação sem Secretaria identificada."; return; }
-      var linhas = r.pares.slice(0, 15).map(function (p) {
-        return "  " + (p.qtd) + "× " + (p.executor || "(sem executor)") + " | " + (p.eixo || "(sem eixo)");
-      }).join("\n");
-      var texto = r.total + " ação(ões) sem Secretaria identificada:\n" + linhas
-        + (r.pares.length > 15 ? "\n  … e mais " + (r.pares.length - 15) + " par(es)." : "")
-        + "\n\nAbrir a planilha DE-PARA SECRETARIA EXECUTOR.xlsx agora?";
-      if (window.confirm(texto)) {
-        api("resumo_acoes_abrir_de_para").then(function (r2) {
-          if (!r2.ok) msg.textContent = r2.mensagem;
-        });
+      if (!r.tem_coluna) {
+        window.alert("A planilha Ações do Cronograma ainda não tem a coluna Secretaria.\n\n"
+          + "Use ATUALIZAR DA CONDER para baixá-la de novo com essa coluna.");
+        return;
       }
+      if (!r.total) { msg.textContent = "Todas as ações têm Secretaria preenchida na base."; return; }
+      var linhas = r.grupos.slice(0, 15).map(function (g) {
+        return "  " + g.qtd + "× " + (g.responsavel || "(sem responsável)") + " | " + (g.eixo || "(sem eixo)");
+      }).join("\n");
+      window.alert(r.total + " de " + r.de + " ação(ões) com a Secretaria vazia na base da CONDER"
+        + " (aparecem como NÃO INFORMADA).\nResponsável pela informação | Eixo:\n" + linhas
+        + (r.grupos.length > 15 ? "\n  … e mais " + (r.grupos.length - 15) + " grupo(s)." : ""));
     }).catch(function (e) { msg.textContent = "Erro ao apurar a qualidade da Secretaria: " + e; });
   };
   // irParaHome vem do próprio documento do painel (ver montar_html_painel)

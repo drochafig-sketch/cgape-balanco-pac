@@ -58,6 +58,23 @@ def _texto_br(texto: str) -> float:
         return 0.0
 
 
+def avanco_para_card(valor, casas: int = 2):
+    """Avanço físico (%) arredondado para os dados dos cards, sem nunca
+    chegar a 100 se a obra não chegou: 99,95 virava 100,0 no card enquanto a
+    ficha mostrava 99,9 (pedido do usuário em 19/12/2026). Perto de 100 o
+    valor é cortado (não arredondado); o texto do velocímetro segue a mesma
+    regra da ficha (uma casa truncada entre 99% e 100%). None/NaN -> None."""
+    if valor is None:
+        return None
+    v = float(valor)
+    if v != v:
+        return None
+    r = round(v, casas)
+    if v < 100 <= r:
+        r = int(v * 10 ** casas) / 10 ** casas
+    return r
+
+
 # ---- limpeza de textos da planilha PAC (tirado do arquivo principal) ----
 def limpar_executor(txt: Any) -> str:
     """Tira o prefixo "01 - GOV BA - " do órgão executor; vazio vira ""."""

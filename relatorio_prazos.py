@@ -1385,15 +1385,9 @@ _JS_APRESENTACAO = r"""
   window.PRZ_APRESENTACAO = {
     itens: D.itens, passa: passa,
     rotulo: function () { return [sel.a, sel.o].filter(Boolean).join(' · '); },
-    ir: function (id) {
-      if (window.mostrarPorId) window.mostrarPorId('slide-prazos');
-      raiz.querySelectorAll('.pz-acao').forEach(function (c) {
-        var ela = c.dataset.pzId === String(id);
-        c.classList.toggle('achada', ela);
-        if (ela) setTimeout(function () { c.scrollIntoView({block: 'center'}); }, 60);
-      });
-      setTimeout(function () { abrirFicha(id); }, 80);
-    }
+    // abre só a ficha, por cima da busca: a página de trás não muda e, ao
+    // fechar, volta-se aos cards da busca (como no PAC e no MONITORAMENTO)
+    ficha: abrirFicha
   };
 })();
 """

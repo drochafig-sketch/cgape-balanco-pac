@@ -295,7 +295,6 @@ class TesteRequisicoes(BaseWeb):
         # usuária comum (PAC/MON) não chega às rotas de administração
         self.entrar("maria.souza", SENHA_MARIA)
         self.assertEqual(self.post("admin_dados").status_code, 403)
-        self.assertEqual(self.post("resumo_acoes_abrir_de_para").status_code, 403)
         self.assertEqual(self.post("prazos_dados").status_code, 401)
 
     def test_toda_rota_api_declara_acesso(self):

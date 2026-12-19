@@ -496,7 +496,6 @@ for _nome_ra in ("resumo_acoes", "resumo_acoes_base", "resumo_acoes_pptx",
                  "resumo_acoes_mapa", "resumo_acoes_cards", "resumo_acoes_codigos_do_recorte",
                  "resumo_acoes_ficha", "resumo_acoes_top30_html"):
     _api(_nome_ra, _rota_json(getattr(pac, "_api_" + _nome_ra), PAC_MON))
-_api("resumo_acoes_abrir_de_para", _rota_json(pac._api_resumo_acoes_abrir_de_para, ADMIN))
 for _nome in ("iniciar_geracao", "aviso_qualidade", "listar_paginas_relatorio", "buscar_ficha_acao",
               "buscar_ficha_por_item", "qr_links", "listar_slides_apresentacao"):
     _api(_nome, _rota_json(getattr(pac, "_api_" + _nome), PAC_MON))

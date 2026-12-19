@@ -205,6 +205,9 @@ __FICHA__
   .ra-graf-card { padding: 12px; }
   /* folga à direita para o valor escrito depois da barra maior */
   .ra-gbar-linha { padding-right: 46px; }
+  /* card estreito (deitado ficam dois lado a lado): o valor que não cabe
+     depois da barra desce para baixo dela em vez de invadir o card vizinho */
+  .ra-gbar-linha { flex-wrap: wrap; row-gap: 1px; }
   .ra-graf-comp .ra-gbar-linha { padding-right: 0; }
   /* colunas da previsão de conclusão rolam de lado em vez de se sobrepor */
   .ra-conc-graf { overflow-x: auto; padding-bottom: 4px; }
@@ -223,6 +226,11 @@ __FICHA__
   .prz-zoom { right: auto; left: 12px; }
   .prz-tl-linha.item .prz-tl-rot, .prz-tl-grupo .prz-tl-rot { z-index: 4; }
   .prz-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+  /* --- dicas (tooltips) dos gráficos: cabem na tela (19/12/2026). A do PAC
+     (#tooltip-objetos) é medida em posicionarTooltipObjetos; a do
+     MONITORAMENTO (#raGrafDica) segue o dedo e não rola. --- */
+  #raGrafDica { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: hidden; }
 }
 
 @RETRATO {
@@ -342,6 +350,10 @@ __VISAO_GERAL__
     padding: 0 7px !important; font-size: 11px; height: 38px; line-height: 1.1; letter-spacing: 0; white-space: normal; max-width: 86px; text-align: center; }
   .dash-filtros-rapidos-linha { max-height: 40px; }
   .ra-botoes .ra-botao-icone, .ra-botoes .ra-menu { flex: none; }
+  /* rolou: como no HTML deitado, o topo fica numa linha só — a faixa dos
+     filtros rápidos volta ao subir para o início (19/12/2026) */
+  #preview-overlay.topo-compacto .dash-filtros-rapidos-linha,
+  #ra-overlay.topo-compacto .ra-filtros-rapidos-linha { display: none; }
 
   /* filtros em três colunas de acordeões */
   #grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: max-content; align-items: start; }
@@ -582,8 +594,8 @@ JS_BUSCA_HTML = JS_TECLADO + r"""
     },
     abrir: function (fi) { if (window.raAbrirFicha) window.raAbrirFicha(fi); }
   });
-  // Controle de Prazos (relatorio_prazos.partes_apresentacao): a ficha é o
-  // próprio card da página, então o clique leva até ele
+  // Controle de Prazos (relatorio_prazos.partes_apresentacao): o clique abre a
+  // ficha por cima da busca, sem trocar de página (igual ao PAC e ao MONITORAMENTO)
   var prz = window.PRZ_APRESENTACAO;
   if (prz && prz.itens.length) BASES.push({
     nome: 'PRAZOS', itens: null,
@@ -596,7 +608,7 @@ JS_BUSCA_HTML = JS_TECLADO + r"""
       return Promise.resolve();
     },
     recorte: function () { return { passa: function (i) { return prz.passa(i.orig); }, rotulo: prz.rotulo() }; },
-    abrir: function (fi) { fechar(true); prz.ir(fi); }
+    abrir: function (fi) { prz.ficha(fi); }
   });
   if (!BASES.length) return;
   campo.hidden = false;
@@ -732,7 +744,8 @@ JS_BUSCA_HTML = JS_TECLADO + r"""
   [campo, painel].forEach(function (el) {
     ['touchstart', 'touchend'].forEach(function (t) { el.addEventListener(t, function (ev) { ev.stopPropagation(); }, { passive: true }); });
   });
-  var FICHAS = '.cl-ficha-fundo.aberta, #ra-ficha-fundo.aberta';
+  // com uma ficha aberta o Esc fecha só ela e volta-se aos cards da busca
+  var FICHAS = '.cl-ficha-fundo.aberta, #ra-ficha-fundo.aberta, #pz-ficha-fundo.aberta';
   window.addEventListener('keydown', function (ev) {
     var noCampo = ev.target === entrada, aberto = painel.classList.contains('aberto');
     if ((!noCampo && !aberto) || document.querySelector(FICHAS)) return;

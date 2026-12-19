@@ -95,6 +95,10 @@ EXTRAS = [
     ("Link de Localização", "LINK_DE_LOCALIZACAO", "txt"),
     ("Link Monitora Bahia", "LINK_MONITORA_BAHIA", "txt"),
     ("Link POLO", "LINK_POLO", "txt"),
+    # Secretaria da ação (pedido do usuário em 19/12/2026): passa a ser a
+    # ÚNICA fonte da Secretaria no MONITORAMENTO (hierarquia_secretaria.py),
+    # no lugar do de-para Executor x Eixo
+    ("Secretaria", "SECRETARIA", "txt"),
 ]
 FAIXAS_ATRASO_AVANCO = [5, 10, 20]   # cfgAlertasAvancoFisico.nivelAtrasoList
 
