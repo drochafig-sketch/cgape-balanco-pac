@@ -7,14 +7,8 @@ services:
     type: web
     runtime: python
     plan: free
-    # cache_bases.py: deixa as bases do MONITORAMENTO lidas já no deploy.
-    buildCommand: pip install -r requirements-web.txt && python cache_bases.py
-    # UM processo só, com threads (19/12/2026): cada processo carrega as
-    # planilhas inteiras (~360 MB ao subir, ~470 MB com o MONITORAMENTO) e o
-    # plano gratuito tem 512 MB — com 2 o Render derrubava o servidor no meio
-    # do pedido ("Failed to fetch"). Com gthread, um pedido demorado também
-    # não é morto pelo --timeout. Não aumente --workers sem mais memória.
-    startCommand: gunicorn servidor_web:app --workers 1 --worker-class gthread --threads 4 --timeout 120
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: gunicorn servidor_web:app --workers 2 --timeout 120
     envVars:
       # Trava a MESMA versão de Python usada para gerar o relatório
       # localmente (ver _EXPORTADO/AMBIENTE_PYTHON.txt) — troca de versão
@@ -28,12 +22,9 @@ services:
       # a constante MODO_WEB no topo de "CGAPE - BALANÇO PAC.py".
       - key: PAC_WEB_MODE
         value: "1"
-      # Menos memória retida pelo alocador do Linux com várias threads.
-      - key: MALLOC_ARENA_MAX
-        value: "2"
       # Chave que assina o cookie da sessao (auditoria de seguranca de
-      # 13/12/2026, achado M3): o Render gera uma aleatoria, igual para todos os
-      # processos. Sem ela o servidor_web.py se recusa a subir em producao.
+      # 13/12/2026, achado M3): o Render gera uma aleatoria, igual para os
+      # 2 workers. Sem ela o servidor_web.py se recusa a subir em producao.
       - key: CGAPE_SECRET_KEY
         generateValue: true
       # O Render fica na frente do app como proxy HTTPS: 1 salto confiavel

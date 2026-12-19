@@ -30,7 +30,6 @@ import ipaddress
 import os
 import re
 import sys
-import threading
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -39,11 +38,6 @@ from urllib.parse import urlsplit
 # pra decidir se pode chamar os.startfile() (só faz sentido numa máquina
 # desktop) ou mostrar diálogos do tkinter em erros fatais de inicialização.
 os.environ.setdefault("PAC_WEB_MODE", "1")
-# Também antes do import: a biblioteca de álgebra do numpy reserva memória para
-# cada núcleo da máquina (mais de 200 MB num PC comum). O painel não faz conta
-# que use isso, e o plano gratuito do Render tem 512 MB (19/12/2026).
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 from flask import Flask, Response, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -430,24 +424,7 @@ _LOGIN_SEM_HTTPS = ("O login pela rede está desativado porque este servidor nã
                     "responsável pode ativar o HTTPS (ver DEPLOY_WEB.md).")
 
 
-# Um arquivo por vez (19/12/2026): a geração de PDF/PPTX guarda os filtros do
-# relatório em variáveis do módulo (ex.: TEXTO_FILTROS_RODAPE). Com o servidor
-# em threads, dois pedidos juntos poderiam trocar os filtros um do outro — e
-# somariam a memória dos dois.
-_TRAVA_ARQUIVOS = threading.Lock()
-_GERAM_ARQUIVO = {"_api_resumo_acoes_pptx", "_api_resumo_acoes_xlsx", "_api_resumo_acoes_html",
-                  "_api_resumo_acoes_top30_html", "_api_tabela_dash_xlsx", "_api_iniciar_geracao",
-                  "_api_listar_paginas_relatorio", "_api_listar_slides_apresentacao"}
-
-
-def _chamar(funcao, args, gera_arquivo):
-    if gera_arquivo or funcao.__name__ in _GERAM_ARQUIVO:
-        with _TRAVA_ARQUIVOS:
-            return funcao(*args)
-    return funcao(*args)
-
-
-def _executar(funcao, acesso_exigido, exigir_canal_seguro, gera_arquivo=False):
+def _executar(funcao, acesso_exigido, exigir_canal_seguro):
     """(resultado, None) ou (None, resposta de erro)."""
     if exigir_canal_seguro and not _canal_seguro():
         return None, _erro_json(_LOGIN_SEM_HTTPS, 403)
@@ -459,7 +436,7 @@ def _executar(funcao, acesso_exigido, exigir_canal_seguro, gera_arquivo=False):
     except ArgumentosInvalidos as exc:
         return None, _erro_json(f"Requisição inválida: {exc}.", 400)
     try:
-        return _chamar(funcao, args, gera_arquivo), None
+        return funcao(*args), None
     except Exception:
         log.exception("Erro na rota %s", request.path)
         return None, _erro_json(_ERRO_INTERNO, 500)
@@ -478,54 +455,12 @@ def _rota_json(funcao, acesso_exigido, exigir_canal_seguro=False):
     return rota
 
 
-# As duas bases inteiras do MONITORAMENTO (~7 MB de JSON, sem argumentos e
-# iguais para todo mundo): a resposta fica pronta na memória em vez de ser
-# remontada a cada pessoa (19/12/2026). Vale enquanto a planilha e o dia forem
-# os mesmos; a permissão é conferida em todo pedido.
-_RESPOSTAS_PRONTAS = {}
-_TRAVA_RESPOSTAS = threading.Lock()
-
-
-def _corpo_pronto(funcao):
-    """O JSON da resposta, em bytes. Precisa do contexto do app."""
-    caminho = pac._modulo_resumo_acoes().caminho_planilha()
-    versao = (os.path.getmtime(caminho) if caminho else None, pac.agora_bahia().date())
-    with _TRAVA_RESPOSTAS:
-        guardado = _RESPOSTAS_PRONTAS.get(funcao.__name__)
-        if guardado and guardado[0] == versao:
-            return guardado[1]
-        resultado = funcao()
-        corpo = jsonify(resultado).get_data()
-        if resultado.get("ok"):
-            _RESPOSTAS_PRONTAS[funcao.__name__] = (versao, corpo)
-        return corpo
-
-
-def _rota_json_pronta(funcao, acesso_exigido):
-    def rota():
-        negado = _autorizacao(acesso_exigido)
-        if negado:
-            return _erro_json(*negado)
-        try:
-            _argumentos_da_requisicao(funcao)
-            return Response(_corpo_pronto(funcao), mimetype="application/json")
-        except ArgumentosInvalidos as exc:
-            return _erro_json(f"Requisição inválida: {exc}.", 400)
-        except Exception:
-            log.exception("Erro na rota %s", request.path)
-            return _erro_json(_ERRO_INTERNO, 500)
-
-    rota.__name__ = f"rota_{funcao.__name__}"
-    rota._cgape_acesso = acesso_exigido
-    return rota
-
-
 def _rota_binario(funcao, mimetype, acesso_exigido, disposicao="inline"):
     # Mesma ideia de _rota_json, mas para operações que geram um arquivo
     # binário pronto pra baixar/abrir (PDF, PPTX, XLSX, HTML). mimetype=None:
     # o tipo vem na própria resposta (GERAR RELATÓRIO do Controle de Prazos).
     def rota():
-        resultado, erro = _executar(funcao, acesso_exigido, False, gera_arquivo=True)
+        resultado, erro = _executar(funcao, acesso_exigido, False)
         if erro:
             return erro
         if not resultado.get("ok"):
@@ -553,10 +488,9 @@ _api("pre_visualizar", _rota_json(pac._api_pre_visualizar, "PAC"))
 _api("tabela_dash_xlsx", _rota_json(pac._api_tabela_dash_xlsx, "PAC"))
 _api("cards_acoes", _rota_json(pac._api_cards_acoes, "PAC"))
 _api("cards_panorama", _rota_json(pac._api_cards_panorama, "PAC"))
-_api("mon_dados_painel", _rota_json_pronta(pac._api_mon_dados_painel, "MON"))
-_api("resumo_acoes_base", _rota_json_pronta(pac._api_resumo_acoes_base, PAC_MON))
+_api("mon_dados_painel", _rota_json(pac._api_mon_dados_painel, "MON"))
 # Janela "Resumo das ações prioritárias e PAC" do dash (resumo_acoes.py).
-for _nome_ra in ("resumo_acoes", "resumo_acoes_pptx",
+for _nome_ra in ("resumo_acoes", "resumo_acoes_base", "resumo_acoes_pptx",
                  "resumo_acoes_xlsx", "resumo_acoes_html", "resumo_acoes_atualizar_conder",
                  "resumo_acoes_qualidade_secretaria",
                  "resumo_acoes_mapa", "resumo_acoes_cards", "resumo_acoes_codigos_do_recorte",
@@ -596,38 +530,6 @@ for _nome in ("admin_dados", "admin_criar_usuario", "admin_alterar_usuario", "ad
     _api(_nome, _rota_json(getattr(pac, "_api_" + _nome), ADMIN))
 _api("admin_relatorio_html", _rota_binario(pac._api_admin_relatorio_html, "text/html", ADMIN, disposicao="attachment"))
 _api("admin_relatorio_xlsx", _rota_binario(pac._api_admin_relatorio_xlsx, XLSX, ADMIN, disposicao="attachment"))
-
-
-def _pre_carregar_monitoramento():
-    """Lê as bases do MONITORAMENTO em segundo plano assim que o site sobe: a
-    primeira leitura é lenta na CPU do plano gratuito, e assim ninguém espera
-    por ela com a tela aberta."""
-    try:
-        with app.app_context():
-            _corpo_pronto(pac._api_mon_dados_painel)
-            _corpo_pronto(pac._api_resumo_acoes_base)
-    except Exception:
-        log.exception("Pré-carga do MONITORAMENTO falhou (será lido no primeiro acesso)")
-
-
-def _conferir_partida():
-    """Carrega os módulos do MONITORAMENTO e monta as duas telas principais
-    antes de atender. Se algo falhar, o servidor não sobe: o Render mantém no
-    ar a versão anterior, em vez de publicar uma que responde erro 500
-    (aconteceu em 19/12/2026)."""
-    from flask import g
-    pac._modulo_monitoramento()
-    pac._modulo_resumo_acoes()
-    with app.test_request_context("/"):
-        g.cgape_sessao = pac.acesso.sessao_livre()
-        pac.montar_html_home()
-        if 'id="ra-overlay"' not in pac.montar_html_painel(pac.df_original):
-            raise RuntimeError("A janela do MONITORAMENTO não foi montada.")
-
-
-if EM_RENDER:
-    _conferir_partida()
-    threading.Thread(target=_pre_carregar_monitoramento, daemon=True).start()
 
 
 def _servir():
