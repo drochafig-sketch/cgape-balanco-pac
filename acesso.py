@@ -193,6 +193,25 @@ def caminho_reserva() -> str:
     return os.path.join(pasta, nome)
 
 
+# Cadastro do site (19/12/2026): o Render não enxerga a pasta da rede e o
+# repositório é público. As contas escolhidas vão num "Secret File" do Render,
+# gerado por gerar_usuarios_web.py — só leitura: senha, perfil e seções
+# continuam sendo alterados no cadastro da rede.
+ARQUIVO_WEB_PADRAO = "/etc/secrets/usuarios_web.json"
+
+
+def caminho_web() -> str:
+    """Arquivo de contas do site; vazio fora do modo web."""
+    if os.environ.get("PAC_WEB_MODE") != "1":
+        return ""
+    return os.environ.get("CGAPE_USUARIOS_WEB_ARQUIVO") or ARQUIVO_WEB_PADRAO
+
+
+def caminho_bloqueios() -> str:
+    """Tentativas de senha quando o cadastro é só leitura (site ou fora da rede)."""
+    return os.path.join(os.path.dirname(caminho_reserva()), "bloqueios_somente_leitura.json")
+
+
 def caminho_auditoria_local() -> str:
     pasta = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "CGAPE")
     nome = "auditoria_acessos.jsonl" if not os.environ.get("CGAPE_SISTEMA_PASTA") else "auditoria_acessos_teste.jsonl"
@@ -310,8 +329,8 @@ def _backup():
 
 class _Trava:
     """Trava entre máquinas (arquivo .lock exclusivo; expira em 30 s)."""
-    def __init__(self, espera=10.0):
-        self.caminho = caminho_usuarios() + ".lock"
+    def __init__(self, espera=10.0, arquivo=None):
+        self.caminho = (arquivo or caminho_usuarios()) + ".lock"
         self.espera = espera
         self.fd = None
 
@@ -364,7 +383,8 @@ def _invalidar_cache():
 
 
 def _carregar():
-    """(dados, gravavel). Rede/pasta principal primeiro; sem ela, cópia de reserva (só leitura)."""
+    """(dados, gravavel). Rede/pasta principal primeiro; sem ela, o arquivo de
+    contas do site (modo web) ou a cópia de reserva — os dois só leitura."""
     principal = caminho_usuarios()
     try:
         st = os.stat(principal)
@@ -386,6 +406,15 @@ def _carregar():
             return dados, True
         except (OSError, ValueError) as exc:
             log.warning("Arquivo de usuários ilegível (%s): %s — usando a cópia de reserva", principal, exc)
+    web = caminho_web()
+    if web and os.path.isfile(web):
+        try:
+            dados = _ler_json(web)
+            if isinstance(dados, dict) and _integridade_ok(dados, web):
+                return dados, False
+        except (OSError, ValueError) as exc:
+            log.error("Arquivo de contas do site ilegível (%s): %s", web, exc)
+        return None, False
     reserva = caminho_reserva()
     if os.path.isfile(reserva):
         try:
@@ -802,6 +831,43 @@ def entrar(usuario, senha):
     return {"ok": True, "sessao": sess}
 
 
+def _contar_tentativa(chave, max_tent, min_bloq) -> str:
+    """Bloqueio por tentativas com o cadastro só leitura, num arquivo local
+    dividido pelos processos do servidor. Conta ANTES de conferir a senha, para
+    tentativas simultâneas não passarem do limite. "" = pode conferir;
+    "ultima" = pode, mas errar bloqueia; "bloqueado" = recusar."""
+    caminho = caminho_bloqueios()
+    try:
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        with _Trava(arquivo=caminho):
+            contas = _ler_json(caminho) if os.path.isfile(caminho) else {}
+            r = contas.get(chave) or {}
+            ate = _de_iso(r.get("bloqueado_ate"))
+            if ate and ate > _agora():
+                return "bloqueado"
+            n = 1 if ate else int(r.get("tentativas") or 0) + 1
+            ultima = n >= max_tent
+            contas[chave] = ({"bloqueado_ate": _iso(_agora() + dt.timedelta(minutes=min_bloq))}
+                             if ultima else {"tentativas": n})
+            _gravar_json_atomico(caminho, contas)
+            return "ultima" if ultima else ""
+    except (OSError, TimeoutError, ValueError, TypeError, AttributeError) as exc:
+        log.warning("Bloqueio por tentativas não gravado: %s", exc)
+        # no site público, sem como contar tentativas não se confere senha
+        return "bloqueado" if os.environ.get("PAC_WEB_MODE") == "1" else ""
+
+
+def _zerar_tentativas(chave) -> None:
+    caminho = caminho_bloqueios()
+    try:
+        with _Trava(arquivo=caminho):
+            contas = _ler_json(caminho)
+            if contas.pop(chave, None) is not None:
+                _gravar_json_atomico(caminho, contas)
+    except (OSError, TimeoutError, ValueError) as exc:
+        log.warning("Tentativas de senha não zeradas: %s", exc)
+
+
 def _conferir_com_bloqueio(chave, reg, senha, gravavel, pol, contexto):
     """Confere a senha respeitando e alimentando o bloqueio por tentativas.
     Usada pelo login E pela troca de senha (achado A1: antes a troca conferia
@@ -816,8 +882,20 @@ def _conferir_com_bloqueio(chave, reg, senha, gravavel, pol, contexto):
         registrar_evento(f"{contexto}_bloqueado", usuario=chave, categoria="seguranca",
                          detalhe=f"Tentativa com a conta bloqueada ({minutos} min restantes)")
         return "bloqueado"
+    local = "" if gravavel else _contar_tentativa(chave, max_tent, min_bloq)
+    if local == "bloqueado":
+        _hash(str(senha or "x"), "00" * 16)
+        registrar_evento(f"{contexto}_bloqueado", usuario=chave, categoria="seguranca",
+                         detalhe="Tentativa com a conta bloqueada")
+        return "bloqueado"
     if _confere(reg, senha):
+        if not gravavel:
+            _zerar_tentativas(chave)
         return None
+    if local == "ultima":
+        registrar_evento("conta_bloqueada", usuario=chave, categoria="seguranca",
+                         detalhe=f"Bloqueado por {min_bloq} min após {max_tent} tentativas falhas ({contexto})")
+        return "bloqueou"
     if gravavel:
         try:
             def falha(us):

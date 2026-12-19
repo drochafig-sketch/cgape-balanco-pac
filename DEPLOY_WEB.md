@@ -118,6 +118,24 @@ O que mudou para quem usa:
   (proteção contra CSRF); corpo máximo de 2 MB; erros internos não mostram
   detalhes ao navegador (ficam no log).
 
+### Login no site (Render)
+
+O Render não enxerga a pasta da rede, e o `usuarios.json` não pode ir para o
+GitHub (público). As contas que podem entrar no site vão num Secret File:
+
+1. Gere o arquivo só com as contas necessárias:
+   `python gerar_usuarios_web.py nome.sobrenome [outro.login]`
+   (fica em `%LOCALAPPDATA%\CGAPE\usuarios_web.json`, fora do projeto).
+2. No Render: serviço `pac-balanco-painel` → **Environment** → **Secret Files**
+   → **Add Secret File**. Nome: `usuarios_web.json`; conteúdo: o do arquivo.
+   Salve e deixe o Render refazer o deploy.
+3. Apague o arquivo local.
+
+Login e senha são os mesmos do programa, mas é uma **cópia**: trocar a senha,
+desativar ou excluir alguém no programa só vale no site depois de repetir os
+passos. No site a conta entra sem perfil de administrador e não troca senha.
+O script recusa conta inativa, com senha provisória ou com senha exposta.
+
 ### Senhas que estavam no histórico do git
 
 Versões antigas do `acesso.py` tinham hashes de senha de algumas contas, e o

@@ -48,6 +48,7 @@ _vigia_ativo.trava
 chave_integridade*.txt
 usuarios.json
 usuarios_reserva*.json
+usuarios_web*.json
 auditoria_acessos*.jsonl*
 # (requirements-travado.txt e AMBIENTE_PYTHON.txt continuam versionados:
 #  2_INSTALAR_maquina_nova.bat e verificar_ambiente.py usam os dois)
