@@ -10848,6 +10848,48 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
     return pagina
 
 
+# Endereço do painel na web (Render, deploy automático do GitHub master).
+URL_SITE_RENDER = "https://pac-balanco-painel.onrender.com"
+
+# Item SITE (RENDER) no Acesso Rápido dos dashes — pedido do usuário em
+# 19/12/2026. Entra nos dois menus do PAC (dash e painel de filtros) e nos
+# menus de grade do MONITORAMENTO (resumo_acoes.py) e do PRAZOS
+# (controle_prazos.py), no fim de cada um. No .exe abre no navegador padrão
+# (abrir_link_externo); no site, numa aba nova.
+JS_ACESSO_RAPIDO_SITE = r"""
+(function () {
+  var URL_SITE = "__URL_SITE__";
+  var DICA = "Abre o painel na web (" + URL_SITE.replace(/^https?:\/\//, "") + ") — no 1º acesso do dia pode levar até 1 minuto para carregar";
+  function abrirSite() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.abrir_link_externo) {
+      window.pywebview.api.abrir_link_externo(URL_SITE);
+    } else {
+      window.open(URL_SITE, "_blank", "noopener");
+    }
+  }
+  var ICONE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>';
+  function novoItem(classe, html) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = classe;
+    b.title = DICA;
+    b.innerHTML = html;
+    b.onclick = abrirSite;
+    return b;
+  }
+  ["acesso-rapido-filtros-menu", "acesso-rapido-dash-menu"].forEach(function (id) {
+    var menu = document.getElementById(id);
+    if (menu && !menu.querySelector(".acesso-rapido-site"))
+      menu.appendChild(novoItem("acesso-rapido-item acesso-rapido-site", ICONE + "<span>SITE (RENDER)</span>"));
+  });
+  ["raMenuLista", "przMenuLista"].forEach(function (id) {
+    var lista = document.getElementById(id);
+    if (lista && !lista.querySelector(".acesso-rapido-site"))
+      lista.appendChild(novoItem("acesso-rapido-site", "SITE (RENDER)"));
+  });
+})();
+""".replace("__URL_SITE__", URL_SITE_RENDER)
+
 # "Sticky nav" dos dashes (pedido do usuário em 07/12/2026): cada dash rola só
 # a área de baixo do cabeçalho; ao rolar, o dash ganha .topo-compacto e o
 # cabeçalho encolhe (CSS junto de .dash-filtros-rapidos-linha). O botão
@@ -13036,7 +13078,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
      no fim do painel (JS_TOPO_COMPACTO_DASH). */
   #preview-modal .modal-titulo, #ra-overlay .ra-cabecalho, #prz-overlay .ra-cabecalho {
     position: relative;
-    z-index: 3;
+    /* 4, acima da linha de filtros rápidos (3) logo abaixo: senão o menu de
+       Acesso Rápido, que desce do cabeçalho, abria por baixo dela (19/12/2026) */
+    z-index: 4;
     transition: padding .25s ease, row-gap .25s ease, box-shadow .25s ease;
   }
   #preview-modal .modal-titulo-textos, #ra-overlay .ra-cabecalho h2, #prz-overlay .ra-cabecalho h2 {
@@ -17638,17 +17682,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     document.getElementById("acesso-rapido-filtros-publicar"),
     document.getElementById("acesso-rapido-dash-publicar"),
   ];
-  // Sem o GERAR RELATÓRIO (que virou botão visível no topo do dash — pedido
-  // do usuário em 21/11/2026), o menu de Acesso Rápido do dash só tem o
-  // PUBLICAR: no site, onde ele não existe, o ícone de grade sairia vazio.
-  // Idem no painel de filtros, desde que o GERAR RELATÓRIO de lá também
-  // virou botão visível (21/11/2026).
-  if (window.PAC_MODO_WEB) {
-    ["acesso-rapido-dash-wrap", "acesso-rapido-filtros-wrap"].forEach(function (id) {
-      var wrapAcesso = document.getElementById(id);
-      if (wrapAcesso) wrapAcesso.classList.add("so-mon");
-    });
-  }
+  // (No site o menu de Acesso Rápido ficava escondido fora do MONITORAMENTO,
+  // por só ter o PUBLICAR; desde 19/12/2026 ele sempre tem o item SITE
+  // (RENDER) — ver JS_ACESSO_RAPIDO_SITE — e aparece em todas as bases.)
   if (!window.PAC_MODO_WEB) {
     botoesPublicar.forEach(function (btnPublicar) {
       btnPublicar.style.display = "";
@@ -20459,6 +20495,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         # "Sticky nav" (07/12/2026): por último, quando os três dashes já
         # existem na página — ver JS_TOPO_COMPACTO_DASH.
         injetar += "\n<script>" + iv.JS_TOPO_COMPACTO + JS_TOPO_COMPACTO_DASH + "</script>"
+        # Link do site (Render) no Acesso Rápido dos dashes — 19/12/2026.
+        injetar += "\n<script>" + JS_ACESSO_RAPIDO_SITE + "</script>"
         # Interface mobile (15/12/2026): depois de todos os <style> injetados
         # acima, para as regras de celular valerem sobre eles.
         injetar += interface_mobile.CSS_PAINEL + interface_mobile.JS_PAINEL
