@@ -3336,8 +3336,8 @@ CSS_SELETOR_RECORTE = """
    do usuário em 18/11/2026: cobria conteúdo da página ao abrir perto do
    fim da tela, e misturava com o resto do conteúdo. Desliza por cima do
    conteúdo (não empurra), com rolagem própria se a lista for comprida. */
-.sel-recorte{position:fixed;left:0;top:0;height:100vh;width:260px;max-width:82vw;z-index:1000;display:flex;flex-direction:column;gap:16px;background:rgba(11,31,63,.97);padding:calc(var(--topo-filtros,16px) + 54px) 14px 16px;overflow-y:auto;box-shadow:4px 0 18px rgba(0,0,0,.35);transform:translateX(-100%);transition:transform .25s;pointer-events:none}
-body.filtros-abertos .sel-recorte{transform:translateX(0);pointer-events:auto}
+.sel-recorte{position:fixed;left:0;top:0;height:100vh;width:260px;max-width:82vw;z-index:1000;display:flex;flex-direction:column;gap:16px;background:rgba(11,31,63,.97);padding:calc(var(--topo-filtros,16px) + 54px) 14px 16px;overflow-y:auto;transform:translateX(-100%);transition:transform .25s;pointer-events:none}
+body.filtros-abertos .sel-recorte{transform:translateX(0);pointer-events:auto;box-shadow:4px 0 18px rgba(0,0,0,.35)}
 .sel-recorte-grupo{display:flex;flex-direction:column;gap:2px}
 .sel-recorte-titulo{color:#8FA6C9;font:700 11px 'Roboto','Segoe UI',Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;margin:0 0 4px 10px}
 .sel-barra{display:flex;flex-direction:column;gap:2px}

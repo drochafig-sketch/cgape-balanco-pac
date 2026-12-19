@@ -4287,14 +4287,21 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
     /* Setas de navegação minimalistas nas laterais da tela, só visíveis
        perto da borda esquerda/direita (ou ao tocar, em tela sensível ao
        toque) — pedido do usuário em 15/11/2026, no lugar dos botões ‹/›
-       que ficavam dentro de #nav-carrossel. */
+       que ficavam dentro de #nav-carrossel. Mais discretas desde 19/12/2026
+       (pedido do usuário): só um círculo claro pequeno junto da borda, sem o
+       bloco escuro que cobria os cards; a área de toque continua grande. */
     .nav-seta { position:fixed; top:50%; transform:translateY(-50%); z-index:1000; width:44px; height:76px;
-      display:flex; align-items:center; justify-content:center; background:rgba(11,31,63,.4); color:#fff;
-      border:none; font-size:30px; line-height:1; cursor:pointer; opacity:0; pointer-events:none;
-      transition:opacity .25s, background .2s; font-family:inherit; }
-    .nav-seta:hover { background:rgba(11,31,63,.65); }
-    .nav-seta-esq { left:0; border-radius:0 10px 10px 0; }
-    .nav-seta-dir { right:0; border-radius:10px 0 0 10px; }
+      display:flex; align-items:center; justify-content:center; background:none; color:rgba(11,31,63,.6);
+      border:none; padding:0; font-size:20px; line-height:1; cursor:pointer; opacity:0; pointer-events:none;
+      transition:opacity .25s, color .2s; font-family:inherit; }
+    .nav-seta::before { content:""; position:absolute; z-index:-1; top:50%; width:26px; height:26px; margin-top:-13px;
+      border-radius:50%; background:rgba(255,255,255,.75); box-shadow:0 0 0 1px rgba(11,31,63,.12); }
+    .nav-seta:hover, .nav-seta:focus-visible { color:#0B1F3F; }
+    .nav-seta-esq { left:0; justify-content:flex-start; padding-left:3px; }
+    .nav-seta-dir { right:0; justify-content:flex-end; padding-right:3px; }
+    .nav-seta-esq::before { left:3px; }
+    .nav-seta-dir::before { right:3px; }
+    .nav-seta span { width:26px; text-align:center; margin-top:-3px; }
     body.mostra-esq .nav-seta-esq, body.mostra-dir .nav-seta-dir { opacity:1; pointer-events:auto; }
     /* Tela sensível ao toque: alvo maior (recomendação de acessibilidade é
        44px mínimo — aqui já ficam ~56px) e opacidade nunca cai a 0 sozinha
@@ -5437,8 +5444,8 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
   <span id="contador-slide"></span>
   <span>F: tela cheia</span>
 </div>
-<button type="button" id="btn-slide-ant" class="nav-seta nav-seta-esq" title="Slide anterior (←)">‹</button>
-<button type="button" id="btn-slide-prox" class="nav-seta nav-seta-dir" title="Próximo slide (→)">›</button>
+<button type="button" id="btn-slide-ant" class="nav-seta nav-seta-esq" title="Slide anterior (←)" aria-label="Slide anterior"><span>‹</span></button>
+<button type="button" id="btn-slide-prox" class="nav-seta nav-seta-dir" title="Próximo slide (→)" aria-label="Próximo slide"><span>›</span></button>
 <button type="button" id="btn-filtros" class="btn-filtros" title="Mostrar/ocultar filtros" aria-expanded="false">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 20 4 14 12 14 19 10 21 10 12 4 4"></polygon></svg>
 </button>
@@ -6055,9 +6062,10 @@ CSS_SELETOR_GESTAO = """
     #painel-filtros-pac { position:fixed; left:0; top:0; height:100vh; width:260px; max-width:82vw; z-index:1000;
       display:flex; flex-direction:column; gap:16px; background:rgba(11,31,63,.97);
       padding:calc(var(--topo-filtros,16px) + 54px) 14px 16px;
-      overflow-y:auto; box-shadow:4px 0 18px rgba(0,0,0,.35); transform:translateX(-100%); transition:transform .25s;
+      overflow-y:auto; transform:translateX(-100%); transition:transform .25s;
       pointer-events:none; }
-    body.filtros-abertos #painel-filtros-pac { transform:translateX(0); pointer-events:auto; }
+    /* sombra só aberto: fechado, ela aparecia na borda esquerda da tela */
+    body.filtros-abertos #painel-filtros-pac { transform:translateX(0); pointer-events:auto; box-shadow:4px 0 18px rgba(0,0,0,.35); }
     .sel-recorte-grupo { display:flex; flex-direction:column; gap:2px; }
     .sel-recorte-titulo { color:#8FA6C9; font:700 11px 'Roboto','Segoe UI',Arial,sans-serif; letter-spacing:.8px;
       text-transform:uppercase; margin:0 0 4px 10px; }
