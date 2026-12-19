@@ -21,6 +21,9 @@ desktop.ini
 _sync_onedrive.log
 _sync_coam.log
 
+# Bases prontas do site, geradas no deploy do Render (cache_bases.py)
+_cache_web/
+
 # Executável gerado (55MB, regenerável — remova esta linha se quiser versioná-lo)
 *.exe
 
