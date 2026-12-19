@@ -682,7 +682,7 @@ def bloco_rodape_e_modais_legais(modo_web: bool = False) -> str:
 def montar_pagina_legal_html(aba_inicial: str = "privacidade") -> str:
     """Página HTML completa e semântica para as rotas /privacidade, /termos e /reembolso."""
     sec = _conteudo_secoes_html()
-    logo_governo = iv.data_uri_logo("GOVERNO.png")
+    logo_governo = iv.data_uri_logo("GOVERNO.PNG")
     sigla = _esc(DADOS_INSTITUCIONAIS["sigla_curta"])
     titulos = {
         "privacidade": "Política de Privacidade (LGPD) — CGAPE",

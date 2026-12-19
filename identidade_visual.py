@@ -110,7 +110,21 @@ def cor_pptx(hex6):
 
 
 def caminho_recurso(nome_arquivo):
-    return os.path.join(PASTA_BASE, nome_arquivo)
+    caminho = os.path.join(PASTA_BASE, nome_arquivo)
+    if os.path.exists(caminho):
+        return caminho
+    # No servidor (Linux) maiúscula/minúscula conta: pedir o logo do governo
+    # com a extensão em minúsculas não achava o arquivo GOVERNO.PNG e TODA
+    # página com o logo caía com erro 500 no Render
+    # (19/12/2026). No Windows tanto faz; aqui procura sem diferenciar.
+    pasta, nome = os.path.split(caminho)
+    try:
+        for existente in os.listdir(pasta):
+            if existente.lower() == nome.lower():
+                return os.path.join(pasta, existente)
+    except OSError:
+        pass
+    return caminho
 
 
 def data_uri_logo(nome_arquivo):

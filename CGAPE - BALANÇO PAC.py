@@ -10260,7 +10260,7 @@ def _tela_inicial():
 def montar_html_login():
     # Tela de acesso (25/11/2026): mesmo cabeçalho e tokens da HOME.
     import paginas_legais
-    logo_governo = iv.data_uri_logo("GOVERNO.png")
+    logo_governo = iv.data_uri_logo("GOVERNO.PNG")
     livre_permitido = acesso.acesso_livre_permitido()
     rodape_e_modais = paginas_legais.bloco_rodape_e_modais_legais(MODO_WEB)
     return f"""<!DOCTYPE html>
@@ -10598,7 +10598,7 @@ def montar_html_home(abrir_admin=False):
     nome_sessao = _escapar_html(sessao.get("nome") or "")
     rotulo_sair = "Sair" if sessao.get("usuario") else "Entrar com usuário"
     logo_pac = iv.data_uri_logo("PAC.png")
-    logo_governo = iv.data_uri_logo("GOVERNO.png")
+    logo_governo = iv.data_uri_logo("GOVERNO.PNG")
     # Cada cartão usa uma base própria (PAC: a planilha principal; MONITORAMENTO:
     # "Ações do Cronograma.xlsx", lida por resumo_acoes.py) — datas de atualização
     # diferentes, então cada uma aparece dentro do seu cartão, não num rótulo

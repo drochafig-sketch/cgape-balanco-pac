@@ -1230,7 +1230,7 @@ def atualizar_se_necessario(pasta_base: str | None = None, forcar: bool = False)
 
     try:
         dados = _carregar_e_conciliar(pasta)
-        logo_gov = iv.data_uri_logo("GOVERNO.png") if os.path.isfile(os.path.join(pasta, "GOVERNO.png")) else ""
+        logo_gov = iv.data_uri_logo("GOVERNO.PNG") if os.path.isfile(os.path.join(pasta, "GOVERNO.PNG")) else ""
         logo_pac = iv.data_uri_logo("PAC.png") if os.path.isfile(os.path.join(pasta, "PAC.png")) else ""
         _gravar_atomico(out_info, montar_html_infografico(dados, logo_gov, logo_pac))
         _gravar_atomico(out_comp, montar_html_comparativo(dados, logo_gov, logo_pac))
