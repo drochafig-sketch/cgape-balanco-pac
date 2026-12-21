@@ -224,6 +224,33 @@ def caminho_reserva_dados() -> str:
     return os.path.join(os.path.dirname(caminho_reserva()), "controle_prazos_reserva.json")
 
 
+# Site (Render), que não enxerga a pasta da rede: cópia só para consulta, num
+# Secret File gerado por gerar_prazos_web.py (21/12/2026, autorizado pelo
+# usuário). Nunca vai para o GitHub, que é público.
+ARQUIVO_WEB_PADRAO = "/etc/secrets/prazos_web.json"
+
+
+def caminho_web() -> str:
+    """Cópia do cadastro no site; vazio fora do modo web."""
+    if os.environ.get("PAC_WEB_MODE") != "1":
+        return ""
+    return os.environ.get("CGAPE_PRAZOS_WEB_ARQUIVO") or ARQUIVO_WEB_PADRAO
+
+
+def _data_dos_dados(caminho, dados=None):
+    """Quando o cadastro foi lido da rede ("situacao_em", na cópia do site,
+    cuja data de arquivo é a do deploy) ou a data do próprio arquivo."""
+    situacao = (dados or {}).get("situacao_em")
+    if situacao:
+        try:
+            return dt.datetime.fromisoformat(situacao)
+        except ValueError:
+            log.warning("Data da cópia do Controle de Prazos inválida: %r", situacao)
+            return None
+    m = _mtime(caminho) if caminho else None
+    return dt.datetime.fromtimestamp(m) if m else None
+
+
 def _planilhas_para_importar():
     """Planilha antiga, na ordem: original na rede, reserva local, cópia na
     pasta do programa."""
@@ -297,6 +324,9 @@ def _carregar():
         dados = _ler_json(principal)
         _espelhar_reserva(dados)
         return dados, principal, "", True
+    if caminho_web() and os.path.isfile(caminho_web()):
+        dados = _ler_json(caminho_web())
+        return dados, caminho_web(), "cópia só para consulta no site", False
     if os.path.isfile(caminho_reserva_dados()):
         return (_ler_json(caminho_reserva_dados()), caminho_reserva_dados(),
                 "pasta da rede inacessível — exibindo a última cópia (somente leitura)", False)
@@ -307,7 +337,10 @@ def _carregar():
 
 
 def data_atualizacao_base():
-    """Data da última gravação do cadastro (ou da cópia local)."""
+    """Data da última gravação do cadastro (ou da cópia local/do site)."""
+    web = caminho_web()
+    if web and not os.path.isfile(caminho_dados()) and os.path.isfile(web):
+        return _data_dos_dados(web, _ler_json(web))
     m = (_mtime(caminho_dados()) or _mtime(caminho_reserva_dados())
          or _mtime(caminho_origem()) or _mtime(caminho_reserva()))
     return dt.datetime.fromtimestamp(m) if m else None
@@ -316,12 +349,12 @@ def data_atualizacao_base():
 def api_dados(pode_editar=False, pode_prisional=False):
     try:
         dados, caminho, aviso, editavel = _carregar()
-        m = _mtime(caminho) if caminho else None
+        quando = _data_dos_dados(caminho, dados)
         return {
             "ok": True,
             "itens": [_com_padroes(r) for r in dados.get("itens", [])],
             "aviso": aviso,
-            "atualizado_em": dt.datetime.fromtimestamp(m).strftime("%d/%m/%Y às %Hh%Mmin") if m else "",
+            "atualizado_em": quando.strftime("%d/%m/%Y às %Hh%Mmin") if quando else "",
             "assinatura": dados.get("revisao"),
             "revisao": dados.get("revisao"),
             "pode_editar": bool(pode_editar and editavel),
@@ -338,7 +371,7 @@ def api_dados(pode_editar=False, pode_prisional=False):
 
 
 def api_assinatura():
-    for caminho in (caminho_dados(), caminho_reserva_dados()):
+    for caminho in filter(None, (caminho_dados(), caminho_web(), caminho_reserva_dados())):
         if os.path.isfile(caminho):
             try:
                 return {"ok": True, "assinatura": _ler_json(caminho).get("revisao")}
@@ -577,8 +610,8 @@ def itens_do_recorte(ids=None):
     if ids is not None:
         quero = {str(i) for i in ids}
         itens = [r for r in itens if str(r.get("id")) in quero]
-    m = _mtime(caminho) if caminho else None
-    atualizado = dt.datetime.fromtimestamp(m).strftime("%d/%m/%Y às %Hh%M") if m else ""
+    quando = _data_dos_dados(caminho, dados)
+    atualizado = quando.strftime("%d/%m/%Y às %Hh%M") if quando else ""
     return itens, atualizado
 
 

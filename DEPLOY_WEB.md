@@ -136,6 +136,21 @@ desativar ou excluir alguém no programa só vale no site depois de repetir os
 passos. No site a conta entra sem perfil de administrador e não troca senha.
 O script recusa conta inativa, com senha provisória ou com senha exposta.
 
+### Controle de Prazos no site (Render)
+
+Os dados do Controle de Prazos ficam na pasta da rede e não podem ir para o
+GitHub (público). O site mostra uma **cópia só para consulta**, visível apenas
+para quem entra com login:
+
+1. Com o programa atualizado na rede: `python gerar_prazos_web.py`
+   (gera `%LOCALAPPDATA%\CGAPE\prazos_web.json`, fora do projeto, e informa a
+   data dos dados).
+2. No Render: **Environment** → **Secret Files** → arquivo `prazos_web.json`
+   com esse conteúdo. Salve e publique.
+3. Apague o arquivo local.
+
+A cópia não se atualiza sozinha: repita os passos quando o cadastro mudar.
+
 ### Senhas que estavam no histórico do git
 
 Versões antigas do `acesso.py` tinham hashes de senha de algumas contas, e o
