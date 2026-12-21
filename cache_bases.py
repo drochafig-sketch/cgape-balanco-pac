@@ -8,14 +8,21 @@ render.yaml) as bases são lidas e guardadas prontas em _cache_web/:
     python cache_bases.py
 
 O site usa a cópia só se a planilha for exatamente a mesma (SHA-256); senão,
-ou fora do Render, lê a planilha como sempre.
+lê a planilha como sempre.
+
+No computador (21/12/2026) a ideia é a mesma: a primeira leitura (~15 s) fica
+guardada em %LOCALAPPDATA%\\CGAPE\\bases e as próximas aberturas do programa
+usam a cópia, enquanto a planilha e o próprio programa forem os mesmos.
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import os
 import pickle
+import platform
 import sys
+import tempfile
 
 from registro import log
 
@@ -41,9 +48,71 @@ def disponivel() -> bool:
     return all(os.path.isfile(_arquivo(n)) for n in ("mon", "resumo"))
 
 
+def _arquivo_local(nome):
+    """Cópia deste computador; None no site, fora do Windows e nos testes
+    (CGAPE_SEM_BASE_LOCAL, tests/apoio.py), que usam bases de mentira."""
+    if os.environ.get("RENDER") or os.environ.get("CGAPE_SEM_BASE_LOCAL") or not os.environ.get("LOCALAPPDATA"):
+        return None
+    return os.path.join(os.environ["LOCALAPPDATA"], "CGAPE", "bases", nome + ".pkl")
+
+
+def _versao_programa() -> str:
+    """Muda quando o programa (ou a biblioteca que grava a cópia) muda: a base
+    guardada por uma versão antiga pode não ter as colunas da nova."""
+    import pandas
+    if getattr(sys, "frozen", False):
+        arquivos = [sys.executable]
+    else:
+        arquivos = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "*.py")))
+    partes = [platform.python_version(), pandas.__version__]
+    for a in arquivos:
+        st = os.stat(a)
+        partes.append(f"{os.path.basename(a)}|{st.st_mtime_ns}|{st.st_size}")
+    return hashlib.sha256("\n".join(partes).encode("utf-8")).hexdigest()
+
+
+def guardar_local(nome, caminho, base) -> None:
+    """Guarda a base lida neste computador. Falha aqui nunca atrapalha a tela."""
+    arquivo = _arquivo_local(nome)
+    if not arquivo:
+        return
+    temporario = None
+    try:
+        os.makedirs(os.path.dirname(arquivo), exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(arquivo), suffix=".tmp", delete=False) as f:
+            temporario = f.name
+            pickle.dump({"planilha": _digital(caminho), "programa": _versao_programa(), "base": base},
+                        f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(temporario, arquivo)
+    except Exception as exc:
+        log.warning("Base '%s' não guardada neste computador (%s)", nome, exc)
+        if temporario and os.path.exists(temporario):
+            try:
+                os.remove(temporario)
+            except OSError:
+                pass
+
+
+def _pronta_local(nome, caminho):
+    arquivo = _arquivo_local(nome)
+    if not arquivo or not os.path.isfile(arquivo):
+        return None
+    try:
+        with open(arquivo, "rb") as f:
+            guardado = pickle.load(f)
+        if guardado["planilha"] == _digital(caminho) and guardado["programa"] == _versao_programa():
+            return guardado["base"]
+    except Exception as exc:
+        log.warning("Base guardada '%s' não usada (%s); lendo a planilha", nome, exc)
+    return None
+
+
 def pronta(nome, caminho):
-    """A base guardada no deploy, ou None se não houver ou não servir."""
-    if not os.environ.get("RENDER") or not os.path.isfile(_arquivo(nome)):
+    """A base guardada (no deploy ou neste computador), ou None se não houver
+    ou não servir."""
+    if not os.environ.get("RENDER"):
+        return _pronta_local(nome, caminho)
+    if not os.path.isfile(_arquivo(nome)):
         return None
     try:
         with open(_arquivo(nome), "rb") as f:

@@ -17,6 +17,7 @@ sem endereço de servidor escrito no código (15/12/2026).
 from __future__ import annotations
 
 import os
+import time
 
 SERVIDOR_REDE = "\\\\tuba\\Coapi"   # o que o X: mapeia
 
@@ -41,13 +42,25 @@ def _servidor_de_origem() -> str:
     return "\\\\" + partes[2] + "\\" + partes[3]
 
 
+# Sem a rede, procurar o servidor leva alguns segundos, e isso se repetia a
+# cada clique (21/12/2026). O "não achei" vale por ESPERA_REDE_S; o caminho
+# encontrado não é guardado (procurá-lo é rápido).
+ESPERA_REDE_S = 30
+_SEM_REDE: dict[tuple[str, str], float] = {}
+
+
 def na_rede(caminho: str) -> str:
     r"""X:\... -> \\tuba\Coapi\... (ou o servidor de onde o programa foi aberto,
     caso da VPN) quando o X: não existe (outra máquina).
     Se nenhum existir, devolve o original (o erro aparece onde for usado)."""
     if caminho[:2].upper() != "X:" or os.path.exists(caminho):
         return caminho
+    chave = (caminho, os.environ.get("CGAPE_PASTA") or "")
+    if time.monotonic() < _SEM_REDE.get(chave, 0.0):
+        return caminho
     for servidor in (_servidor_de_origem(), SERVIDOR_REDE):
         if servidor and os.path.exists(servidor + caminho[2:]):
+            _SEM_REDE.pop(chave, None)
             return servidor + caminho[2:]
+    _SEM_REDE[chave] = time.monotonic() + ESPERA_REDE_S
     return caminho

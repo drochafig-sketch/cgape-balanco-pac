@@ -20,11 +20,16 @@ import threading
 import unicodedata
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
 
+import agrupamentos
 import cache_bases
+import cache_respostas
+import chave_periodo
 import conversoes
 import dica_objetos
+import ficha_pdf
 from registro import log
 
 import identidade_visual as iv
@@ -467,6 +472,7 @@ def _ra_base_travada(caminho):
     df = cache_bases.pronta("resumo", caminho)
     if df is None:
         df = _ra_montar_base(caminho)
+        cache_bases.guardar_local("resumo", caminho, df)
     _ra_cache = (caminho, data_arquivo, df)
     return df
 
@@ -559,7 +565,8 @@ RA_CONC_TRIMESTRES = 9   # trimestres a partir do atual; depois, "AAAA+"
 
 
 def _ra_eh_andamento(serie_status):
-    return serie_status.map(lambda v: _normalizar(v).casefold()).str.contains("andamento")
+    em_andamento = {v: "andamento" in _normalizar(v).casefold() for v in serie_status.unique()}
+    return serie_status.map(em_andamento).astype(bool)
 
 
 def _ra_conclusao_andamento(df, com_ix=False):
@@ -632,7 +639,7 @@ def _ra_conclusao_andamento(df, com_ix=False):
 
 def _html_conclusao_andamento(conc, pos):
     """Gráfico "Previsão de conclusão · obras em andamento" do HTML das
-    Ações em Monitoramento, com a chave Semestral (pedido do usuário em
+    Ações em Monitoramento, com a chave 3M | 6M (pedido do usuário em
     25/11/2026 — o mesmo do dash). As duas visões vão prontas; a chave só
     alterna qual aparece (classe conc-sem em .ra-sel-raiz, ver
     JS do clique em .ra-conc-chave). `pos`: índice da ação na base ->
@@ -673,10 +680,10 @@ def _html_conclusao_andamento(conc, pos):
             f'<small><span class="ra-conc-so-tri">{obras} · data de entrega da obra, por trimestre</span>'
             f'<span class="ra-conc-so-sem">{obras} · data de entrega da obra, por semestre</span>'
             '<span class="so-tela"> · clique numa coluna para ver as obras</span></small></div>'
-            '<button type="button" class="ra-conc-chave" role="switch" aria-checked="false" '
-            'title="Alterna entre a visão por trimestre e a visão semestral: vencidas, até dezembro do ano atual, '
+            f'<button type="button" class="ra-conc-chave" role="switch" aria-checked="false" aria-label="{chave_periodo.ROTULO}" '
+            'title="3M: por trimestre. 6M: por semestre — vencidas, até dezembro do ano atual, '
             '1º semestre do ano seguinte e depois disso (junto com as obras sem data).">'
-            '<span>Semestral</span><i><b></b></i></button></div>'
+            + chave_periodo.TRILHO + '</button></div>'
             + graf(conc["colunas"], "ra-conc-tri-graf") + graf(conc["semestre"], "ra-conc-sem-graf")
             + '</section>')
 
@@ -691,23 +698,33 @@ def _ra_linha_tempo(df, eixos):
         return {"marcos": [], "eixos": []}
     cols = ["_d_" + k for k, _ in marcos]
 
-    def resumo(p):
-        mx = p[cols].max()
-        m = {k: mx[c].strftime("%Y-%m-%d") for (k, _), c in zip(marcos, cols) if pd.notna(mx[c])}
-        return {"n": int(len(p)), "com": int(p[cols].notna().any(axis=1).sum()), "m": m}
+    datas = [pd.to_datetime(df[c]).to_numpy(dtype="datetime64[ns]") for c in cols]
+    com_data = df[cols].notna().any(axis=1).to_numpy()
+
+    def resumo(ix):
+        m = {}
+        for (k, _), d in zip(marcos, datas):
+            d = d[ix]
+            d = d[~np.isnat(d)]
+            if len(d):
+                m[k] = str(d.max().astype("datetime64[D]"))
+        return {"n": int(len(ix)), "com": int(com_data[ix].sum()), "m": m}
 
     def fim(g):
         return max(g["m"].values()) if g["m"] else ""
 
     saida = []
-    tem_ex = "_f_executor" in df.columns
+    por_eixo = agrupamentos.posicoes(df["_eixo"])
+    por_executor = {}
+    if "_f_executor" in df.columns:
+        for (e, x), ix in agrupamentos.posicoes(df["_eixo"], df["_f_executor"]).items():
+            por_executor.setdefault(e, []).append((x, ix))
     for e in eixos:
-        p = df[df["_eixo"] == e]
-        if not len(p):
+        if e not in por_eixo:
             continue
-        g = {"nome": e, **resumo(p), "ex": []}
-        if tem_ex:
-            g["ex"] = [{"nome": x, **resumo(q)} for x, q in p.groupby("_f_executor")]
+        g = {"nome": e, **resumo(por_eixo[e]), "ex": []}
+        if e in por_executor:
+            g["ex"] = [{"nome": x, **resumo(ix)} for x, ix in por_executor[e]]
             # maior prazo primeiro (sem nenhuma data por último); empate pelo nome
             g["ex"].sort(key=lambda x: x["nome"])
             g["ex"].sort(key=fim, reverse=True)
@@ -720,32 +737,41 @@ def _ra_graficos(df, eixos):
     # 19/11/2026): inv = Valor de Investimento; orc = Valor do Orçamento SÓ
     # das ações sem investimento (o orçamento de quem já tem investimento é
     # desconsiderado). inv + orc = soma de _valor = total dos cards.
-    def soma(p):
-        inv = float(p["_inv"].sum())
-        orc = float(p.loc[p["_orc"], "_valor"].sum())
-        return {"orc": orc, "inv": inv, "total": inv + orc, "qtd": int(len(p))}
+    # Somas pelas posições das linhas de cada grupo (ver agrupamentos.py).
+    v_inv, v_valor = agrupamentos.numeros(df["_inv"]), agrupamentos.numeros(df["_valor"])
+    e_orc = df["_orc"].to_numpy(dtype=bool)
 
-    total = soma(df)
+    def soma(ix):
+        inv = float(v_inv[ix].sum())
+        orc = float(v_valor[ix][e_orc[ix]].sum())
+        return {"orc": orc, "inv": inv, "total": inv + orc, "qtd": int(len(ix))}
+
+    total = soma(np.arange(len(df)))
     total["n_orc"] = int(df["_orc"].sum())
     total["n_inv"] = int((df["_inv"] > 0).sum())
     total["n_sem"] = int((df["_valor"] == 0).sum())
-    por_eixo = [{"nome": e, **soma(df[df["_eixo"] == e])}
-                for e in eixos if (df["_eixo"] == e).any()]
-    por_status = [{"nome": _ra_sem_num(st), "st": st, **soma(p)}
-                  for st, p in sorted(df.groupby("_f_status"), key=lambda x: _ra_ordem(x[0]))]
+    ix_eixo = agrupamentos.posicoes(df["_eixo"])
+    por_eixo = [{"nome": e, **soma(ix_eixo[e])} for e in eixos if e in ix_eixo]
+    por_status = [{"nome": _ra_sem_num(st), "st": st, **soma(ix)}
+                  for st, ix in sorted(sorted(agrupamentos.posicoes(df["_f_status"]).items(), key=lambda x: x[0]),
+                                       key=lambda x: _ra_ordem(x[0]))]
     por_objeto, n_objetos = [], 0
     if "_f_objeto" in df.columns and len(df):
-        grupos = [{"nome": o, "eixo": e, **soma(p)}
-                  for (e, o), p in df.groupby(["_eixo", "_f_objeto"])]
+        grupos = [{"nome": o, "eixo": e, **soma(ix)}
+                  for (e, o), ix in sorted(agrupamentos.posicoes(df["_eixo"], df["_f_objeto"]).items(),
+                                           key=lambda x: x[0])]
         grupos.sort(key=lambda g: (-g["total"], -g["qtd"], g["nome"]))
         n_objetos = len(grupos)
         por_objeto = grupos[:RA_GRAFICO_MAX_OBJETOS]
     mapa = {}
     if "Município" in df.columns and len(df):
-        for k, p in df.groupby(df["Município"].map(_ra_chave_mapa)):
+        chave_de = {nome: _ra_chave_mapa(nome) for nome in df["Município"].unique()}
+        por_municipio = agrupamentos.posicoes(df["Município"].map(chave_de))
+        for k in sorted(por_municipio):
             if k:
-                mapa[k] = [float(p["_valor"].sum()), int(len(p)), bool(p["_orc"].any()),
-                           float(p["_inv"].sum()), float(p.loc[p["_orc"], "_valor"].sum())]
+                ix = por_municipio[k]
+                mapa[k] = [float(v_valor[ix].sum()), int(len(ix)), bool(e_orc[ix].any()),
+                           float(v_inv[ix].sum()), float(v_valor[ix][e_orc[ix]].sum())]
     return {"total": total, "eixos": por_eixo, "status": por_status,
             "objetos": por_objeto, "n_objetos": n_objetos, "mapa": mapa,
             "linha_tempo": _ra_linha_tempo(df, eixos),
@@ -924,13 +950,24 @@ def resumo_acoes_dados(caminho, filtros=None):
                 + ("*" if parte["_orc"].any() else ""),
                 "qtd": _ra_qtd(len(parte))}
 
+    # Células dos quadros: cada uma soma só as suas linhas (posições), em vez
+    # de filtrar a base inteira de novo (21/12/2026)
+    v_linha, orc_linha = agrupamentos.numeros(df["_valor"]), df["_orc"].to_numpy(dtype=bool)
+
+    def celula_ix(ix):
+        if ix is None or not len(ix):
+            return None
+        return {"txt": _ra_rs(float(v_linha[ix].sum())) + ("*" if orc_linha[ix].any() else ""),
+                "qtd": _ra_qtd(len(ix))}
+
+    ix_st, ix_ei = agrupamentos.posicoes(df["_f_status"]), agrupamentos.posicoes(df["_eixo"])
+    ix_st_ei = agrupamentos.posicoes(df["_f_status"], df["_eixo"])
     linhas = [{"status": st,
-               "celulas": [celula(df[(df["_f_status"] == st)
-                                     & (df["_eixo"] == e)]) for e in eixos],
-               "total": celula(df[df["_f_status"] == st])}
+               "celulas": [celula_ix(ix_st_ei.get((st, e))) for e in eixos],
+               "total": celula_ix(ix_st.get(st))}
               for st in sorted(df["_f_status"].unique())]
     total = {"status": "TOTAL",
-             "celulas": [celula(df[df["_eixo"] == e]) for e in eixos],
+             "celulas": [celula_ix(ix_ei.get(e)) for e in eixos],
              "total": celula(df)}
     # quadro Status × Objeto (pedido do usuário em 12/11/2026): colunas
     # agrupadas pelo eixo a que o objeto pertence, na MESMA ordem de eixos
@@ -947,18 +984,15 @@ def resumo_acoes_dados(caminho, filtros=None):
                            key=lambda o: (-por_obj.loc[o, "sum"], -por_obj.loc[o, "size"], o))
             grupos_obj.append({"eixo": e, "objetos": nomes})
             colunas_obj += [(e, o) for o in nomes]
-    vazio = df.iloc[0:0]
-    por_seo = ({k: p for k, p in df.groupby(["_f_status", "_eixo", "_f_objeto"])}
-               if colunas_obj else {})
-    por_eo = ({k: p for k, p in df.groupby(["_eixo", "_f_objeto"])}
-              if colunas_obj else {})
+    por_seo = agrupamentos.posicoes(df["_f_status"], df["_eixo"], df["_f_objeto"]) if colunas_obj else {}
+    por_eo = agrupamentos.posicoes(df["_eixo"], df["_f_objeto"]) if colunas_obj else {}
     linhas_obj = [{"status": l["status"],
-                   "celulas": [celula(por_seo.get((l["status"], e, o), vazio))
+                   "celulas": [celula_ix(por_seo.get((l["status"], e, o)))
                                for e, o in colunas_obj],
                    "total": l["total"]}
                   for l in linhas] if colunas_obj else []
     total_obj = {"status": "TOTAL",
-                 "celulas": [celula(por_eo.get((e, o), vazio)) for e, o in colunas_obj],
+                 "celulas": [celula_ix(por_eo.get((e, o))) for e, o in colunas_obj],
                  "total": total["total"]}
     quadro_objeto = {"grupos": grupos_obj, "linhas": linhas_obj, "total": total_obj}
 
@@ -3023,6 +3057,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
     if(ch){{
       var raiz=ch.closest(".ra-sel-raiz")||document.body,liga=!raiz.classList.contains("conc-sem");
       raiz.classList.toggle("conc-sem",liga);
+      raiz.querySelectorAll(".ra-conc-chave").forEach(function(b){{b.setAttribute("aria-checked",liga);}});
       return;
     }}
     var col=ev.target.closest&&ev.target.closest(".ra-conc-clic");
@@ -3314,15 +3349,9 @@ CSS_CONC_HTML = """
 .ra-conc-tit{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:10px}
 .ra-conc-tit h2{margin:0 0 3px}
 .ra-conc-tit small{font-size:12px;color:var(--cinza)}
-.ra-conc-chave{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;cursor:pointer;
-  font:inherit;font-size:12px;font-weight:700;color:var(--cinza);letter-spacing:.3px;flex:none}
-.ra-conc-chave i{position:relative;width:34px;height:18px;border-radius:9px;background:var(--linha);border:1px solid #C3C9D3;transition:background .15s}
-.ra-conc-chave i b{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;
-  box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
-.ra-conc-chave:hover i{border-color:#0E8C7A}
-.conc-sem .ra-conc-chave{color:var(--navy)}
-.conc-sem .ra-conc-chave i{background:#0E8C7A;border-color:#0E8C7A}
-.conc-sem .ra-conc-chave i b{transform:translateX(16px)}
+.ra-conc-chave{display:inline-flex;background:none;border:0;padding:0;cursor:pointer;font:inherit;flex:none}
+.ra-conc-chave:focus-visible{outline:none}
+.ra-conc-chave .chave-3m6m{--c3-cor:#0C7D6D}
 .ra-conc-graf{display:flex;align-items:stretch;gap:6px}
 .ra-conc-col{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:6px;padding:2px 0}
 .ra-conc-clic{cursor:pointer}
@@ -3690,7 +3719,7 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ações em Monitoramento</title>
 <style>
-{p["css_bruto"]}{CSS_SELETOR_RECORTE}{CSS_CONC_HTML}{dica_objetos.CSS}
+{p["css_bruto"]}{CSS_SELETOR_RECORTE}{chave_periodo.CSS}{CSS_CONC_HTML}{dica_objetos.CSS}{ficha_pdf.CSS}
 </style></head><body>
 <button type="button" class="btn-pdf" onclick="gerarPdf()" title="Imprime/salva em PDF o recorte selecionado, com o mapa, o gráfico, a avaliação e o detalhamento por status de cada município já abertos">Gerar PDF</button>
 <header><div><h1>{p["titulo"]}</h1><p>COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</p></div>
@@ -3708,6 +3737,7 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
 {p["js_bruto"]}{JS_SELETOR_RECORTE}
 </script>
 <script>{dica_objetos.JS}</script>
+<script>{ficha_pdf.JS}</script>
 <script>{iv.JS_TOPO_COMPACTO_PAGINA}</script>
 </body></html>"""
 
@@ -3848,7 +3878,23 @@ def _sem_planilha():
     return f"Planilha '{RA_PLANILHA}' não encontrada na pasta do programa."
 
 
+def texto_dados(filtros=None):
+    """O JSON do dash do MONITORAMENTO para estes filtros, calculado uma vez
+    por recorte, planilha e dia (ver cache_respostas.py)."""
+    recorte = dict(filtros or {})
+    if recorte.get("_codigos") is not None:   # a ordem dos códigos não muda nada
+        recorte["_codigos"] = sorted(map(str, recorte["_codigos"]))
+    caminho = caminho_planilha()
+    versao = (caminho, os.path.getmtime(caminho) if caminho else None,
+              pd.Timestamp.today().date(), relogio.agora_bahia().date())
+    return cache_respostas.CACHE.texto("mon", versao, recorte, lambda: _calcular_dados(filtros))
+
+
 def api_dados(filtros=None):
+    return json.loads(texto_dados(filtros))
+
+
+def _calcular_dados(filtros=None):
     try:
         caminho = caminho_planilha()
         if not caminho:
@@ -4366,14 +4412,13 @@ HTML_JANELA = r"""
     border-top:1px solid var(--cor-card-elevado); padding-top:4px; white-space:nowrap; }
   .ra-conc-rot small { display:block; font-size:10.5px; font-weight:400; color:var(--cor-texto-terciario); }
   .ra-conc-venc .ra-conc-rot { color:#D9822B; }
-  /* chave Semestral à direita do título e coluna "Após jun/AAAA e sem data"
+  /* chave 3M | 6M à direita do título e coluna "Após jun/AAAA e sem data"
      em vermelho, como o último semestre do PAC (25/11/2026) */
   .ra-conc-tit { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .ra-conc-chave { flex-shrink:0; letter-spacing:0; }
   /* na cor do MONITORAMENTO (a chave do PAC usa o azul do PAC) */
-  .ra-conc .ra-conc-chave input:checked + .chave-financeiro-trilho { background:var(--cor-acento-secundario); border-color:var(--cor-acento-secundario); }
-  .ra-conc .ra-conc-chave:hover .chave-financeiro-trilho { border-color:var(--cor-acento-secundario); }
-  .ra-conc .ra-conc-chave input:focus-visible + .chave-financeiro-trilho { outline-color:var(--cor-acento-secundario); }
+  /* letra ativa na cor do card: branca no tema claro, escura no escuro (onde o acento é claro) */
+  .ra-conc .ra-conc-chave .chave-3m6m { --c3-cor:var(--cor-acento-secundario); --c3-ativo:var(--cor-card); }
   .ra-conc-apos .ra-conc-area i { background:#D64545; }
   /* Linha do tempo eixo > executor (24/11/2026) */
   .ra-lt-linha { display:grid; grid-template-columns:minmax(190px, 24%) 1fr; gap:12px; align-items:center;
@@ -5000,7 +5045,7 @@ HTML_JANELA = r"""
   // do card Total do recorte: colunas por trimestre (Python:
   // _ra_conclusao_andamento); clique abre os cards das obras do período.
   var raConcCols = [], raConcDados = null;
-  // chave "Semestral" (como a do PAC — pedido do usuário em 25/11/2026);
+  // chave 3M | 6M (como a do PAC — pedido do usuário em 25/11/2026);
   // a escolha vale até fechar o programa e sobrevive à troca de filtros
   var raConcSemestral = false;
   function raConcGrafHtml() {
@@ -5026,11 +5071,10 @@ HTML_JANELA = r"""
     raConcCols = (c && c.colunas) || [];
     if (!raConcCols.length) return '<div class="ra-conc"><div class="ra-conc-tit">PREVISÃO DE CONCLUSÃO · OBRAS EM ANDAMENTO</div>' +
       '<div class="ra-graf-vazio">Nenhuma obra em andamento no recorte</div></div>';
-    var chave = c.semestre ? '<label class="chave-financeiro ra-conc-chave" title="Alterna entre a visão por trimestre e a visão semestral: ' +
+    var chave = c.semestre ? '<label class="chave-financeiro ra-conc-chave" title="3M: por trimestre. 6M: por semestre — ' +
         'vencidas, até dezembro do ano atual, 1º semestre do ano seguinte e depois disso (junto com as obras sem data).">' +
-        '<span class="chave-financeiro-texto">Semestral</span>' +
-        '<input type="checkbox" class="ra-conc-semestral" role="switch"' + (raConcSemestral ? ' checked' : '') + '>' +
-        '<span class="chave-financeiro-trilho"><span class="chave-financeiro-bolinha"></span></span></label>' : '';
+        '<input type="checkbox" class="ra-conc-semestral" role="switch" aria-label="Previsão por semestre (6M); desligada, por trimestre (3M)"' + (raConcSemestral ? ' checked' : '') + '>' +
+        '<span class="chave-3m6m" aria-hidden="true"><span>3M</span><span>6M</span></span></label>' : '';
     return '<div class="ra-conc"><div class="ra-conc-tit"><span>PREVISÃO DE CONCLUSÃO · OBRAS EM ANDAMENTO ' +
       '<small class="ra-conc-sub">' + raConcSub() + '</small></span>' + chave + '</div>' +
       '<div class="ra-conc-graf">' + raConcGrafHtml() + '</div></div>';
@@ -5466,13 +5510,22 @@ HTML_JANELA = r"""
     raSalvarFiltros();
     var msg = document.getElementById("raMsg");
     var pedido = ++raPedido;
-    msg.textContent = "Lendo a planilha Ações do Cronograma…";
+    var corpo = document.querySelector("#ra-overlay .ra-corpo");
+    var vazio = !document.getElementById("raQuadro").children.length;
+    function falhou(motivo) {
+      if (vazio && window.dashFalhou) { window.dashFalhou(corpo, motivo, raConsultar); return; }
+      if (window.dashCarregado) window.dashCarregado(corpo);
+      msg.textContent = motivo;
+    }
+    msg.textContent = "";
+    if (window.dashCarregando)
+      window.dashCarregando(corpo, vazio, vazio ? "Carregando as ações em monitoramento…" : "Atualizando os números…");
     api("resumo_acoes", raFiltros).then(function (r) {
       if (pedido !== raPedido) return;
-      if (!r.ok) { msg.textContent = r.mensagem; return; }
-      msg.textContent = "";
+      if (!r.ok) { falhou(r.mensagem || "Não foi possível carregar os números."); return; }
+      if (window.dashCarregado) window.dashCarregado(corpo);
       raMontar(r.dados);
-    }).catch(function (e) { msg.textContent = "Erro ao ler a planilha: " + e; });
+    }).catch(function (e) { if (pedido === raPedido) falhou("Não foi possível carregar os números. Confira a conexão. (" + e + ")"); });
   }
   // ---- Página dedicada dos 30 maiores municípios (24/11/2026): camada
   // por cima do dash com a página de resumo_acoes.gerar_html_top30 num
@@ -5530,6 +5583,13 @@ HTML_JANELA = r"""
   // compartilhado — liga as seções próprias dos 30 maiores desta janela
   // (gráfico, mapa, cartões), que antes eram ligadas pela chave do popup
   // FILTROS daqui — pedido do usuário em 20/11/2026.
+  // Chamada pelo painel antes de buscar o recorte: a tela já abre com o aviso.
+  window.raMostrarCarregando = function () {
+    if (document.getElementById("raQuadro").children.length || !window.dashCarregando) return;
+    overlay.classList.add("aberto");
+    overlay.setAttribute("aria-hidden", "false");
+    window.dashCarregando(document.querySelector("#ra-overlay .ra-corpo"), true, "Carregando as ações em monitoramento…");
+  };
   window.abrirResumoAcoes = function (codigosRestricao, opcoes) {
     if (codigosRestricao) raFiltros._codigos = codigosRestricao;
     else delete raFiltros._codigos;

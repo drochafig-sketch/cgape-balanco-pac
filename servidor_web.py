@@ -479,6 +479,28 @@ def _rota_json(funcao, acesso_exigido, exigir_canal_seguro=False):
     return rota
 
 
+def _rota_texto(funcao_texto, funcao, acesso_exigido):
+    """Como _rota_json, para as respostas que já saem prontas em texto JSON
+    (cache_respostas.py). "funcao" só serve para conferir os argumentos."""
+    def rota():
+        negado = _autorizacao(acesso_exigido)
+        if negado:
+            return _erro_json(*negado)
+        try:
+            args = _argumentos_da_requisicao(funcao)
+        except ArgumentosInvalidos as exc:
+            return _erro_json(f"Requisição inválida: {exc}.", 400)
+        try:
+            return Response(funcao_texto(*args), mimetype="application/json")
+        except Exception:
+            log.exception("Erro na rota %s", request.path)
+            return _erro_json(_ERRO_INTERNO, 500)
+
+    rota.__name__ = f"rota_{funcao.__name__}"
+    rota._cgape_acesso = acesso_exigido
+    return rota
+
+
 # As duas bases inteiras do MONITORAMENTO (~7 MB de JSON, sem argumentos e
 # iguais para todo mundo): a resposta fica pronta na memória em vez de ser
 # remontada a cada pessoa (19/12/2026). Vale enquanto a planilha e o dia forem
@@ -550,14 +572,16 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 # PAC / MONITORAMENTO
-_api("pre_visualizar", _rota_json(pac._api_pre_visualizar, "PAC"))
+_api("pre_visualizar", _rota_texto(pac.texto_pre_visualizar, pac._api_pre_visualizar, "PAC"))
+_api("resumo_acoes", _rota_texto(lambda filtros=None: pac._modulo_resumo_acoes().texto_dados(filtros),
+                                 pac._api_resumo_acoes, PAC_MON))
 _api("tabela_dash_xlsx", _rota_json(pac._api_tabela_dash_xlsx, "PAC"))
 _api("cards_acoes", _rota_json(pac._api_cards_acoes, "PAC"))
 _api("cards_panorama", _rota_json(pac._api_cards_panorama, "PAC"))
 _api("mon_dados_painel", _rota_json_pronta(pac._api_mon_dados_painel, "MON"))
 _api("resumo_acoes_base", _rota_json_pronta(pac._api_resumo_acoes_base, PAC_MON))
 # Janela "Resumo das ações prioritárias e PAC" do dash (resumo_acoes.py).
-for _nome_ra in ("resumo_acoes", "resumo_acoes_pptx",
+for _nome_ra in ("resumo_acoes_pptx",
                  "resumo_acoes_xlsx", "resumo_acoes_html", "resumo_acoes_atualizar_conder",
                  "resumo_acoes_qualidade_secretaria",
                  "resumo_acoes_mapa", "resumo_acoes_cards", "resumo_acoes_codigos_do_recorte",
@@ -600,9 +624,10 @@ _api("admin_relatorio_xlsx", _rota_binario(pac._api_admin_relatorio_xlsx, XLSX, 
 
 
 def _pre_carregar_monitoramento():
-    """Lê as bases do MONITORAMENTO em segundo plano assim que o site sobe: a
-    primeira leitura é lenta na CPU do plano gratuito, e assim ninguém espera
-    por ela com a tela aberta."""
+    """Prepara os dois dashes e as bases do MONITORAMENTO em segundo plano
+    assim que o site sobe: a primeira conta é lenta na CPU do plano gratuito, e
+    assim ninguém espera por ela com a tela aberta."""
+    pac.aquecer_dashes()
     try:
         with app.app_context():
             _corpo_pronto(pac._api_mon_dados_painel)

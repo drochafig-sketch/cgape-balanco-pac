@@ -47,6 +47,10 @@ import openpyxl
 import identidade_visual as iv
 import interface_mobile
 import conversoes
+import agrupamentos
+import cache_respostas
+import carregamento
+import chave_periodo
 import dica_objetos
 import relogio
 from registro import log, avisar_uma_vez
@@ -7157,6 +7161,19 @@ def _api_tabela_dash_xlsx(filtros):
         return {"ok": False, "mensagem": f"Erro ao exportar: {erro}"}
 
 
+_SEM_AVANCO = {"av": None, "nav": 0}
+
+
+def _objetos_do_grafico(df, chaves):
+    # Detalhamento por objeto (tooltip) de todas as colunas de um gráfico,
+    # numa passada só pela tabela (ver agrupamentos.py).
+    return agrupamentos.objetos_por(df, chaves, col_objeto, "_INVESTIMENTO_AJUSTADO")
+
+
+def _avancos_do_grafico(df, chaves):
+    return agrupamentos.avancos_por(df, chaves, col_avanco)
+
+
 def _dados_pre_visualizacao(df, so_visao_geral=False):
     # so_visao_geral=True: só os gráficos da Visão Geral (cards, prazo,
     # financeiro, panorama das fases e termo), sem o resto do dash — usado
@@ -7190,45 +7207,31 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
     contagem_prazo["ORDEM"] = contagem_prazo["TRIMESTRE"].apply(
         ordenar_trimestre)
     contagem_prazo = contagem_prazo.sort_values("ORDEM")
+    objetos_trimestre = _objetos_do_grafico(df, "PRAZO_TRIMESTRE")
+    avancos_trimestre = _avancos_do_grafico(df, "PRAZO_TRIMESTRE")
     prazo = []
     for _, r in contagem_prazo.iterrows():
         trimestre_nome = str(r["TRIMESTRE"])
         # Mesmo detalhamento OBJETO/INVESTIMENTO já usado no tooltip dos
         # mini-cards de Secretaria/Executor — aqui, um por trimestre em vez
         # de por fase.
-        resumo_objetos_prazo = (
-            df[df["PRAZO_TRIMESTRE"] == trimestre_nome]
-            .groupby(col_objeto)
-            .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-            .reset_index()
-            .sort_values("VALOR", ascending=False)
-        )
-        objetos_prazo = [
-            {"objeto": str(o[col_objeto]), "qtd": int(
-                o["QTD"]), "valor": float(o["VALOR"])}
-            for _, o in resumo_objetos_prazo.iterrows()
-        ]
+        objetos_prazo = objetos_trimestre.get(trimestre_nome, [])
         prazo.append({"rotulo": trimestre_nome, "qtd": int(
             r["QTD"]), "objetos": objetos_prazo,
-            **_avanco_medio_tooltip(df[df["PRAZO_TRIMESTRE"] == trimestre_nome]),
+            **avancos_trimestre.get(trimestre_nome, _SEM_AVANCO),
             "recorte": {"PRAZO_TRIMESTRE": trimestre_nome}})
 
-    # Mesma previsão em 3 colunas semestrais (chave "Semestral" do card) —
+    # Mesma previsão em 3 colunas semestrais (chave 3M | 6M do card) —
     # pedido do usuário em 18/11/2026; coluna vazia aparece com 0.
+    objetos_semestre = _objetos_do_grafico(df, "PRAZO_SEMESTRE")
+    avancos_semestre = _avancos_do_grafico(df, "PRAZO_SEMESTRE")
+    qtd_semestre = df["PRAZO_SEMESTRE"].value_counts()
     prazo_semestre = []
     for rotulo_sem in rotulos_prazo_semestre():
-        parte_sem = df[df["PRAZO_SEMESTRE"] == rotulo_sem]
-        resumo_sem = (
-            parte_sem.groupby(col_objeto)
-            .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-            .reset_index()
-            .sort_values("VALOR", ascending=False)
-        )
         prazo_semestre.append({
-            "rotulo": rotulo_sem, "qtd": int(len(parte_sem)),
-            "objetos": [{"objeto": str(o[col_objeto]), "qtd": int(o["QTD"]), "valor": float(o["VALOR"])}
-                        for _, o in resumo_sem.iterrows()],
-            **_avanco_medio_tooltip(parte_sem),
+            "rotulo": rotulo_sem, "qtd": int(qtd_semestre.get(rotulo_sem, 0)),
+            "objetos": objetos_semestre.get(rotulo_sem, []),
+            **avancos_semestre.get(rotulo_sem, _SEM_AVANCO),
             "recorte": {"PRAZO_SEMESTRE": rotulo_sem}})
 
     # --- Resumo financeiro ---
@@ -7261,27 +7264,18 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
     )
     resumo_fase = resumo_fase[(resumo_fase["QTD"] > 0)
                               & (resumo_fase["VALOR"] > 0)]
+    objetos_por_fase = _objetos_do_grafico(df, "FASE_TEXTO")
+    avancos_por_fase = _avancos_do_grafico(df, "FASE_TEXTO")
     panorama = []
     for _, r in resumo_fase.iterrows():
         fase_nome = str(r["FASE_TEXTO"])
         # Mesmo detalhamento OBJETO/INVESTIMENTO usado no tooltip do gráfico
         # de prazo — aqui, um por fase em vez de por trimestre.
-        resumo_objetos_fase = (
-            df[df["FASE_TEXTO"] == fase_nome]
-            .groupby(col_objeto)
-            .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-            .reset_index()
-            .sort_values("VALOR", ascending=False)
-        )
-        objetos_fase = [
-            {"objeto": str(o[col_objeto]), "qtd": int(
-                o["QTD"]), "valor": float(o["VALOR"])}
-            for _, o in resumo_objetos_fase.iterrows()
-        ]
+        objetos_fase = objetos_por_fase.get(fase_nome, [])
         panorama.append(
             {"rotulo": fase_nome, "qtd": int(r["QTD"]), "valor": float(
                 r["VALOR"]), "objetos": objetos_fase,
-             **_avanco_medio_tooltip(df[df["FASE_TEXTO"] == fase_nome]),
+             **avancos_por_fase.get(fase_nome, _SEM_AVANCO),
              "recorte": {"FASE_TEXTO": fase_nome}}
         )
 
@@ -7295,23 +7289,14 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
     )
     resumo_tc.columns = ["SITUACAO", "QTD", "VALOR"]
     resumo_tc = resumo_tc[(resumo_tc["QTD"] > 0) & (resumo_tc["VALOR"] > 0)]
+    objetos_por_tc = _objetos_do_grafico(df, "SINALIZACAO_TC")
+    avancos_por_tc = _avancos_do_grafico(df, "SINALIZACAO_TC")
     termo = []
     for _, r in resumo_tc.iterrows():
         situacao = str(r["SITUACAO"])
         # Mesmo detalhamento OBJETO/INVESTIMENTO usado no tooltip do gráfico
         # de prazo — aqui, um por situação do termo (SIM/NÃO).
-        resumo_objetos_tc = (
-            df[df["SINALIZACAO_TC"] == situacao]
-            .groupby(col_objeto)
-            .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-            .reset_index()
-            .sort_values("VALOR", ascending=False)
-        )
-        objetos_tc = [
-            {"objeto": str(o[col_objeto]), "qtd": int(
-                o["QTD"]), "valor": float(o["VALOR"])}
-            for _, o in resumo_objetos_tc.iterrows()
-        ]
+        objetos_tc = objetos_por_tc.get(situacao, [])
         termo.append(
             {
                 "rotulo": "Termo Assinado" if situacao == "SIM" else "Termo Não Assinado",
@@ -7319,7 +7304,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
                 "qtd": int(r["QTD"]),
                 "valor": float(r["VALOR"]),
                 "objetos": objetos_tc,
-                **_avanco_medio_tooltip(df[df["SINALIZACAO_TC"] == situacao]),
+                **avancos_por_tc.get(situacao, _SEM_AVANCO),
                 "recorte": {"SINALIZACAO_TC": situacao},
             }
         )
@@ -7435,15 +7420,7 @@ def _dados_pre_visualizacao(df, so_visao_geral=False):
         "termo": termo,
         "secretaria": _dados_panorama_secretaria(df),
         "detalhamentoSecretaria": detalhamento_secretaria,
-        "desempenho": calcular_indice_desempenho_secretarias(
-            df_original.assign(
-                _INVESTIMENTO_AJUSTADO=_serie_investimento_ajustado(df_original)),
-            combos_ativos=set(
-                df[["SECRETARIA_LIMPA", "EXECUTOR"]]
-                .dropna()
-                .apply(lambda r: (str(r["SECRETARIA_LIMPA"]), str(r["EXECUTOR"])), axis=1)
-            ),
-        ),
+        "desempenho": _desempenho_do_recorte(df),
         "mapa": _dados_mapa_municipios(df),
         "clausulas": _dados_clausulas_dash(df),
         "secretaria_unica": secretaria_unica,
@@ -7550,6 +7527,27 @@ def _dados_clausulas_dash(df):
     }
 
 
+_desempenho_da_base = (None, None)   # (df_original usado, grupos)
+
+
+def _desempenho_do_recorte(df):
+    # O índice é sempre o da base COMPLETA (não muda com os filtros): é
+    # calculado uma vez, e cada recorte só marca o que fica "esmaecido" —
+    # mesma regra de calcular_indice_desempenho_secretarias(combos_ativos).
+    global _desempenho_da_base
+    if _desempenho_da_base[0] is not df_original:
+        _desempenho_da_base = (df_original, calcular_indice_desempenho_secretarias(
+            df_original.assign(
+                _INVESTIMENTO_AJUSTADO=_serie_investimento_ajustado(df_original))))
+    pares = df[["SECRETARIA_LIMPA", "EXECUTOR"]].dropna().astype(str)
+    ativos = set(zip(pares["SECRETARIA_LIMPA"], pares["EXECUTOR"]))
+    secretarias = {s for s, _ in ativos}
+    return [{**g, "itens": [
+        {**i, "esmaecido": ((i["secretaria"], i["executor"]) not in ativos if i["executor"].strip()
+                            else i["secretaria"] not in secretarias)}
+        for i in g["itens"]]} for g in _desempenho_da_base[1]]
+
+
 def _dados_panorama_secretaria(df):
     # Mesmo agrupamento usado em montar_pagina_panorama_secretaria (um
     # mini-gráfico de fases por combinação SECRETARIA/EXECUTOR), só que
@@ -7587,50 +7585,35 @@ def _dados_panorama_secretaria(df):
         pares["_EXE_SORT"] = pares["EXECUTOR"].apply(remover_acentos)
         pares = pares.sort_values(["_SEC_SORT", "_EXE_SORT"])
 
+        chaves_fase = ["SECRETARIA_LIMPA", "EXECUTOR", "FASE_TEXTO"]
+        soma_fases = df_gestao.groupby(chaves_fase).agg(
+            QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
+        resumo_fases = dict(zip(soma_fases.index, zip(soma_fases["QTD"], soma_fases["VALOR"])))
+        objetos_fases = _objetos_do_grafico(df_gestao, chaves_fase)
+        avancos_fases = _avancos_do_grafico(df_gestao, chaves_fase)
+
         cartoes = []
         for _, par in pares.iterrows():
             sec, exe = str(par["SECRETARIA_LIMPA"]), str(par["EXECUTOR"])
-            df_par = df_gestao[(df_gestao["SECRETARIA_LIMPA"] == sec) & (
-                df_gestao["EXECUTOR"] == exe)]
-            resumo_fase = (
-                df_par.groupby("FASE_TEXTO")
-                .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-                .reindex(ORDEM_FASES)
-                .fillna(0)
-                .reset_index()
-            )
-            resumo_fase = resumo_fase[(resumo_fase["QTD"] > 0) & (
-                resumo_fase["VALOR"] > 0)]
-            if resumo_fase.empty:
-                continue
-
             fases_lista = []
-            for _, r in resumo_fase.iterrows():
-                fase_nome = str(r["FASE_TEXTO"])
-                df_fase = df_par[df_par["FASE_TEXTO"] == fase_nome]
-                resumo_objetos = (
-                    df_fase.groupby(col_objeto)
-                    .agg(QTD=(col_objeto, "count"), VALOR=("_INVESTIMENTO_AJUSTADO", "sum"))
-                    .reset_index()
-                    .sort_values("VALOR", ascending=False)
-                )
-                objetos_lista = [
-                    {"objeto": str(o[col_objeto]), "qtd": int(
-                        o["QTD"]), "valor": float(o["VALOR"])}
-                    for _, o in resumo_objetos.iterrows()
-                ]
+            for fase_nome in ORDEM_FASES:
+                qtd_fase, valor_fase = resumo_fases.get((sec, exe, fase_nome), (0, 0.0))
+                if not (qtd_fase > 0 and valor_fase > 0):
+                    continue
                 fases_lista.append(
                     {
                         "rotulo": fase_nome,
-                        "qtd": int(r["QTD"]),
-                        "valor": float(r["VALOR"]),
-                        "objetos": objetos_lista,
-                        **_avanco_medio_tooltip(df_fase),
+                        "qtd": int(qtd_fase),
+                        "valor": float(valor_fase),
+                        "objetos": objetos_fases.get((sec, exe, fase_nome), []),
+                        **avancos_fases.get((sec, exe, fase_nome), _SEM_AVANCO),
                         # clique abre os cards das ações (ver _api_cards_acoes)
                         "recorte": {"GESTAO": gestao, "SECRETARIA_LIMPA": sec,
                                     "EXECUTOR": exe, "FASE_TEXTO": fase_nome},
                     }
                 )
+            if not fases_lista:
+                continue
 
             cartoes.append(
                 {
@@ -7689,7 +7672,7 @@ def _dados_mapa_municipios(df, largura_mapa=760):
         .sort_values("VALOR", ascending=False)
     )
     # avanço físico médio de cada município, pro velocímetro do tooltip (19/12/2026)
-    avanco_por_municipio_norm = {k: _avanco_medio_tooltip(p) for k, p in df_com_norm.groupby("_MUN_NORM")}
+    avanco_por_municipio_norm = _avancos_do_grafico(df_com_norm, "_MUN_NORM")
     objetos_por_municipio_norm = {}
     for _, linha in resumo_objetos.iterrows():
         objetos_por_municipio_norm.setdefault(linha["_MUN_NORM"], []).append(
@@ -13468,6 +13451,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   .chave-financeiro:has(input:checked) .chave-financeiro-texto {
     color: var(--cor-texto-primario);
   }
+  __CSS_CHAVE_3M6M__
+  __CSS_CARREGAMENTO__
+  /* cores do tema */
+  .chave-financeiro .chave-3m6m { --c3-cor: var(--cor-acento-teal); --c3-fundo: var(--cor-card-elevado);
+    --c3-borda: rgba(125, 150, 185, 0.45); --c3-texto: var(--cor-texto-secundario); }
 
   /* Gráfico de pizza via conic-gradient — sem nenhuma lib externa */
   .grafico-pizza-wrap {
@@ -14813,10 +14801,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         <div class="preview-grafico-card">
           <div class="preview-grafico-card-cabecalho">
             <h4 id="titulo-previsao-fase">Previsão de Conclusão</h4>
-            <label class="chave-financeiro" title="Alterna entre a visão por trimestre e a visão semestral: até dezembro do ano atual, 1º semestre do ano seguinte e depois disso (junto com as ações com data a definir).">
-              <span class="chave-financeiro-texto">Semestral</span>
-              <input type="checkbox" id="chave-prazo-semestre" role="switch">
-              <span class="chave-financeiro-trilho"><span class="chave-financeiro-bolinha"></span></span>
+            <label class="chave-financeiro" title="3M: por trimestre. 6M: por semestre — até dezembro do ano atual, 1º semestre do ano seguinte e depois disso (junto com as ações com data a definir).">
+              <input type="checkbox" id="chave-prazo-semestre" role="switch" aria-label="__ROTULO_CHAVE_3M6M__">
+              __CHAVE_3M6M__
             </label>
           </div>
           <div id="preview-grafico-prazo"></div>
@@ -15732,6 +15719,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     }
     var observador = new IntersectionObserver(function () {
       if (clicouEm) return;   // rolagem suave do clique ainda em curso
+      if (raiz.classList.contains("dash-vazio")) return;   // carregando: seções ocultas
       marcarAtivo(secaoAtual());
     }, { root: raiz, rootMargin: "-70px 0px -55% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] });
     botoes.forEach(function (b) {
@@ -16687,7 +16675,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     });
   }
 
-  // Previsão de Conclusão da Fase: chave "Semestral" alterna entre o gráfico
+  // Previsão de Conclusão da Fase: chave 3M | 6M alterna entre o gráfico
   // por trimestre (dados.prazo) e o semestral (dados.prazoSemestre: até dez
   // do ano atual, 1º sem do seguinte, depois disso + a definir) — pedido do
   // usuário em 18/11/2026. A escolha vale até fechar o programa e sobrevive
@@ -17835,7 +17823,9 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   }
 
 
+__JS_CARREGAMENTO__
   var _pedidoDashboard = 0;
+  var _dashDesenhado = false;   // já há números na tela?
   // Busca os dados atualizados e (re)desenha o dashboard — chamada tanto no
   // carregamento inicial da página (o dashboard agora É a tela inicial)
   // quanto sempre que os filtros mudam através de um dos atalhos no topo
@@ -17861,22 +17851,24 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     }
 
     var filtros = montarFiltrosAtuais();
-    var cards = document.getElementById("preview-cards");
-    cards.innerHTML = '<div class="preview-destaque-carteira"><div class="preview-destaque-bloco"><div class="rotulo">Investimento total da carteira</div><div class="valor">—</div><div class="subtexto">Carregando…</div></div></div>';
     // Com a busca digitada, cada tecla pede o dash de novo: só a resposta
     // do último pedido é desenhada (as atrasadas são descartadas).
     var minhaVez = ++_pedidoDashboard;
     var corpoDash = document.getElementById("preview-corpo");
+    window.dashCarregando(corpoDash, !_dashDesenhado, _dashDesenhado ? "Atualizando os números…" : "Carregando os números da carteira…");
 
     var resultado;
     try {
       resultado = await chamarAPI("pre_visualizar", filtros);
     } catch (erro) {
       if (minhaVez !== _pedidoDashboard) return;
+      if (!_dashDesenhado) { window.dashFalhou(corpoDash, "Não foi possível carregar os números. Confira a conexão.", carregarDashboard); return; }
+      window.dashCarregado(corpoDash);
       alert("Ocorreu um erro ao carregar o dashboard:" + NL + NL + erro);
       return;
     }
     if (minhaVez !== _pedidoDashboard) return;
+    window.dashCarregado(corpoDash);
     if (corpoDash) corpoDash.classList.remove("busca-sem-resultado");
 
     if (!resultado || resultado.ok === false) {
@@ -17890,6 +17882,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
         document.getElementById("preview-overlay").style.display = "flex";
       } else if (resultado && resultado.vazio) {
         alert("Nenhum registro encontrado para os filtros selecionados.");
+      } else if (!_dashDesenhado) {
+        window.dashFalhou(corpoDash, "Não foi possível carregar os números: " + (resultado ? (resultado.erro || resultado.mensagem) : "erro desconhecido"), carregarDashboard);
       } else {
         alert("Ocorreu um erro ao carregar o dashboard:" + NL + NL + (resultado ? resultado.erro : "erro desconhecido"));
       }
@@ -17897,6 +17891,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     }
 
     montarPreVisualizacao(resultado.dados);
+    _dashDesenhado = true;
     atualizarBotaoQualidade(resultado.aviso);
     document.getElementById("preview-overlay").style.display = "flex";
   }
@@ -19590,6 +19585,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       // via montarFiltrosAtuais().
       var filtrosRecorte = monFiltrosAtuais();
       delete filtrosRecorte.TOP30;
+      if (window.raMostrarCarregando) window.raMostrarCarregando();
       chamarAPI("resumo_acoes_codigos_do_recorte", filtrosRecorte).then(function (r) {
         if (pedido !== basePedidoMon) return;
         opcoesRa.descricao = r && r.ok ? (r.descricao || "") : "";
@@ -19607,7 +19603,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       preview.style.display = "flex";
       montarFiltroGestaoDash();
       montarFiltroSecretariaDash();
-      carregarDashboard();
+      if (window._adiarDashPac) window._adiarDashPac = false;   // outra seção vem a seguir
+      else carregarDashboard();
     }
   }
   window.mostrarDashDaBaseAtiva = mostrarDashDaBaseAtiva;
@@ -20459,6 +20456,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   // modo desktop, o pywebview injeta "window.pywebview" de forma assíncrona
   // (evento "pywebviewready"); no modo web esse objeto nunca existe —
   // carrega direto (chamarAPI já fala com o servidor por HTTP).
+  window._adiarDashPac = __ADIAR_DASH_PAC__;
   if (window.PAC_MODO_WEB || window.pywebview) {
     trocarBase("PAC", { tela: "dash" });
   } else {
@@ -20473,6 +20471,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
     html_paginal = html_paginal.replace("__JS_FICHA_VISUAL__", JS_FICHA_VISUAL)
     html_paginal = html_paginal.replace("__JS_GAUGE_DICA__", dica_objetos.JS_GAUGE)
+    html_paginal = (html_paginal.replace("__CSS_CARREGAMENTO__", carregamento.CSS)
+                    .replace("__JS_CARREGAMENTO__", carregamento.JS)
+                    # aberta direto no MONITORAMENTO ou nos PRAZOS: os números
+                    # do PAC só são pedidos quando o dash dele for aberto
+                    .replace("__ADIAR_DASH_PAC__", "true" if (abrir_monitoramento or (
+                        abrir_prazos and _secao_liberada("PRZ"))) else "false"))
+    html_paginal = (html_paginal.replace("__CSS_CHAVE_3M6M__", chave_periodo.CSS)
+                    .replace("__ROTULO_CHAVE_3M6M__", chave_periodo.ROTULO)
+                    .replace("__CHAVE_3M6M__", chave_periodo.TRILHO))
     html_paginal = html_paginal.replace("__DADOS_PAINEL__", dados_painel_json)
     # Janela "Resumo das ações prioritárias e PAC" (botão RESUMO AÇÕES do
     # dash) — ver resumo_acoes.py.
@@ -20661,7 +20668,50 @@ def _acoes_para_cards(df):
     return acoes
 
 
+def _recorte_pac(filtros):
+    # Só o que muda as ações do recorte: listas em ordem fixa, sem as vazias e
+    # sem as opções de relatório (colunas, financeiro detalhado).
+    fora = {"COLUNAS_DETALHAMENTO", "FINANCEIRO_DETALHADO", "MONITORAMENTO", "PRAZOS", "BUSCA"}
+    recorte = {k: sorted(map(str, v)) if isinstance(v, list) else v
+               for k, v in (filtros or {}).items() if v and k not in fora}
+    termos = _termos_busca_pac((filtros or {}).get("BUSCA"))
+    if termos:
+        recorte["BUSCA"] = sorted(set(termos))
+    return recorte
+
+
+def texto_pre_visualizar(filtros):
+    """O JSON do dash do PAC para estes filtros, calculado uma vez por recorte
+    e por dia (ver cache_respostas.py). O site manda este texto direto."""
+    return cache_respostas.CACHE.texto(
+        "pac", (id(df_original), agora_bahia().date()), _recorte_pac(filtros),
+        lambda: _calcular_pre_visualizar(filtros))
+
+
 def _api_pre_visualizar(filtros):
+    return json.loads(texto_pre_visualizar(filtros))
+
+
+def aquecer_dashes():
+    """Deixa prontas as duas respostas que toda abertura pede (PAC sem filtro
+    e MONITORAMENTO completo), para ninguém esperar por elas. Roda em segundo
+    plano: no programa, com a tela inicial aberta; no site, quando ele sobe."""
+    for nome, preparar in (
+            ("PAC", lambda: texto_pre_visualizar(_filtros_pac_vazios())),
+            ("MONITORAMENTO", lambda: _modulo_resumo_acoes().texto_dados(
+                {"_codigos": _api_resumo_acoes_codigos_do_recorte({}).get("codigos")}))):
+        try:
+            preparar()
+        except Exception:
+            log.exception("Dash do %s não preparado antes (será calculado na abertura)", nome)
+
+
+def _filtros_pac_vazios():
+    return {k: [] for k in ("GESTAO", "EIXO", "STATUS", "FASE", "ORGAO", "EXECUTOR", "OBJETO", "MUNICIPIO", "FONTE",
+                            "CLAUSULA_SUSPENSIVA", "TERMO_COMPROMISSO", "OBRA_NAO_INICIADA")}
+
+
+def _calcular_pre_visualizar(filtros):
     # Filtra os dados e devolve os números já agregados (sem gerar nenhum
     # PDF) para o JS desenhar os mesmos 4 gráficos do Painel Geral em CSS —
     # um preview rápido de como o relatório vai sair, sem precisar gerar o
@@ -21968,6 +22018,7 @@ def abrir_interface_filtros(df_base):
             log.warning("Atualização em fundo da documentação HTML ignorada: %s", exc)
 
     threading.Thread(target=_atualizar_docs_fundo, daemon=True).start()
+    threading.Thread(target=aquecer_dashes, daemon=True).start()
 
     janela = webview.create_window(
         "CGAPE - BALANÇO PAC",

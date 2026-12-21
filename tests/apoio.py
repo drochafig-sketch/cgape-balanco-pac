@@ -15,6 +15,9 @@ ARQUIVO_PRINCIPAL = os.path.join(RAIZ, "CGAPE - BALANÇO PAC.py")
 if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)
 
+# os testes nunca gravam nem usam a cópia das bases deste computador
+os.environ["CGAPE_SEM_BASE_LOCAL"] = "1"
+
 _pac = None
 
 

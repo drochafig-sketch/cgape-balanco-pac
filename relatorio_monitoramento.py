@@ -460,6 +460,7 @@ def base():
             _BASE = cache_bases.pronta("mon", caminho)
             if _BASE is None:
                 _BASE = ler_base(caminho)
+                cache_bases.guardar_local("mon", caminho, _BASE)
             _DATA_BASE = datetime.fromtimestamp(
                 os.path.getmtime(caminho_planilha()))
     return _BASE

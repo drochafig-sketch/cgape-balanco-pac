@@ -52,8 +52,11 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
+import agrupamentos
 import conversoes
+import chave_periodo
 import dica_objetos
+import ficha_pdf
 import identidade_visual as iv
 import interface_mobile
 import relogio
@@ -710,10 +713,24 @@ def calcular_metricas(df):
     # fase > objeto > fonte > (contratado, a contratar) — slides de composição
     # por fase (um por fase), mesmo critério dos cruzamentos acima
     objeto = df[pac.col_objeto].fillna("NÃO INFORMADO").astype(str)
+    # Os cruzamentos (fase x objeto, eixo x executor, executor x objeto) somam
+    # só as linhas de cada par, em vez de filtrar a base inteira para cada
+    # número: é o cálculo que mais pesava ao abrir o dash (21/12/2026).
+    valores_np = {k: (agrupamentos.numeros(c), agrupamentos.numeros(a)) for k, (c, a) in fontes_eixo.items()}
+    tem_contratado, tem_a_contratar = (contratado >= 0.5).to_numpy(), (a_contratar_linha >= 0.5).to_numpy()
+
+    def _linhas_por_par(externa, interna):
+        saida = {}
+        for (e_, i_), ix in agrupamentos.posicoes(externa, interna).items():
+            saida.setdefault(e_, {})[i_] = ix
+        return saida
+
+    def _somas_fontes(ix):
+        return {k: (float(c[ix].sum()), float(a[ix].sum())) for k, (c, a) in valores_np.items()}
+
+    linhas_fase_objeto = _linhas_por_par(fase, objeto)
     m["fase_objeto"] = {
-        f: {o: {k: (float(c[(fase == f) & (objeto == o)].sum()), float(a[(fase == f) & (objeto == o)].sum()))
-                for k, (c, a) in fontes_eixo.items()}
-            for o in set(objeto[fase == f])}
+        f: {o: _somas_fontes(ix) for o, ix in linhas_fase_objeto.get(f, {}).items()}
         for f in m["fases_ordem"]
     }
 
@@ -723,14 +740,11 @@ def calcular_metricas(df):
     # `a_contratar_linha` ≥ 0,5 dentro de cada grupo — mesmo recorte usado
     # pra somar os valores, só que contando linhas em vez de somar. Usado
     # nas tabelas de detalhamento por objeto/executor do HTML.
-    def _contagem(mascara_externa, serie_chave):
-        return {
-            chave: (int((mascara_externa & (serie_chave == chave) & (contratado >= 0.5)).sum()),
-                    int((mascara_externa & (serie_chave == chave) & (a_contratar_linha >= 0.5)).sum()))
-            for chave in set(serie_chave[mascara_externa])
-        }
+    def _contagem(linhas):
+        return {chave: (int(tem_contratado[ix].sum()), int(tem_a_contratar[ix].sum()))
+                for chave, ix in linhas.items()}
 
-    m["fase_objeto_qtd"] = {f: _contagem(fase == f, objeto) for f in m["fases_ordem"]}
+    m["fase_objeto_qtd"] = {f: _contagem(linhas_fase_objeto.get(f, {})) for f in m["fases_ordem"]}
 
     # eixo > executor > fonte > (contratado, a contratar) — Composição por
     # Eixo/Executor do HTML (pedido do usuário em 11/11/2026), mesmo critério
@@ -743,23 +757,21 @@ def calcular_metricas(df):
     secretaria_linha = (df["SECRETARIA_LIMPA"] if "SECRETARIA_LIMPA" in df.columns else df[pac.col_orgao]
                         ).fillna("NÃO INFORMADO").astype(str).str.strip()
     secretaria_linha = secretaria_linha.where(secretaria_linha != "", "NÃO INFORMADO")
+    linhas_eixo_executor = _linhas_por_par(eixo, executor)
     m["eixo_executor"] = {
-        e: {x: {k: (float(c[(eixo == e) & (executor == x)].sum()), float(a[(eixo == e) & (executor == x)].sum()))
-                for k, (c, a) in fontes_eixo.items()}
-            for x in set(executor[eixo == e])}
+        e: {x: _somas_fontes(ix) for x, ix in linhas_eixo_executor.get(e, {}).items()}
         for e in m["eixos_ordem"]
     }
-    m["eixo_executor_qtd"] = {e: _contagem(eixo == e, executor) for e in m["eixos_ordem"]}
+    m["eixo_executor_qtd"] = {e: _contagem(linhas_eixo_executor.get(e, {})) for e in m["eixos_ordem"]}
     # executor > objeto > fonte > (contratado, a contratar) — Composição por
     # Executor/Objeto (pedido do usuário em 11/11/2026). Executores do maior
     # pro menor investimento.
+    linhas_executor_objeto = _linhas_por_par(executor, objeto)
     m["executor_objeto"] = {
-        x: {o: {k: (float(c[(executor == x) & (objeto == o)].sum()), float(a[(executor == x) & (objeto == o)].sum()))
-                for k, (c, a) in fontes_eixo.items()}
-            for o in set(objeto[executor == x])}
-        for x in set(executor)
+        x: {o: _somas_fontes(ix) for o, ix in linhas.items()}
+        for x, linhas in linhas_executor_objeto.items()
     }
-    m["executor_objeto_qtd"] = {x: _contagem(executor == x, objeto) for x in set(executor)}
+    m["executor_objeto_qtd"] = {x: _contagem(linhas) for x, linhas in linhas_executor_objeto.items()}
     m["executores_ordem"] = sorted(
         m["executor_objeto"],
         key=lambda x: (-sum(c + a for f in m["executor_objeto"][x].values() for c, a in f.values()), x))
@@ -4608,7 +4620,7 @@ def _mi_bi_dash(valor):
 def _html_visao_geral_dash(df, filtro_base=None):
     """Conteúdo da página "Visão Geral" da Apresentação HTML: a mesma Visão
     Geral do dash (cards de quantidade/investimento, previsão de conclusão
-    da fase com a chave Semestral, resumo financeiro com "Detalhar
+    da fase com a chave 3M | 6M, resumo financeiro com "Detalhar
     contratado", panorama das fases e termo de compromisso), com os mesmos
     números (pac._dados_pre_visualizacao) e cores (pac.cores_visao_geral) —
     pedido do usuário em 18/11/2026. Só no HTML (VISAO_DASH)."""
@@ -4702,8 +4714,7 @@ def _html_visao_geral_dash(df, filtro_base=None):
       <div class="vgd-grade">
         <div class="vgd-card vgd-alterna">
           <div class="vgd-cab"><h4>Previsão de Conclusão{(" - " + _html_esc(d["statusUnico"])) if d.get("statusUnico") else ""}</h4>
-            {chave("Semestral", "Alterna entre a visão por trimestre e a semestral (até dezembro do ano atual, "
-                                "1º semestre do ano seguinte e depois disso, junto com as ações com data a definir)")}</div>
+            <label class="vgd-chave" title="3M: por trimestre. 6M: por semestre — até dezembro do ano atual, 1º semestre do ano seguinte e depois disso (junto com as ações com data a definir)"><input type="checkbox" role="switch" aria-label="{chave_periodo.ROTULO}">{chave_periodo.TRILHO}</label></div>
           <div class="vgd-vista-a">{barras(d["prazo"])}</div>
           <div class="vgd-vista-b">{barras(d["prazoSemestre"], ultima_vermelha=True, chave_filtro="ps")}</div>
         </div>
@@ -4762,6 +4773,11 @@ CSS_VISAO_GERAL_DASH = """
     .vgd-col-barra { width:62%; min-height:2px; border-radius:3px 3px 0 0; }
     .vgd-col-rotulo { font-size:12.5px; color:#5B6576; margin-top:6px; text-align:center; white-space:nowrap; }
     .vgd-muitas { height:210px; }
+    /* 6M: três rótulos longos ("Após jun/2027 e a definir") quebram em duas
+       linhas em vez de um passar por cima do outro (21/12/2026) */
+    .vgd-vista-b .vgd-col { max-width:150px; }
+    .vgd-vista-b .vgd-col-barra { max-width:46px; }
+    .vgd-vista-b .vgd-col-rotulo { white-space:normal; line-height:1.25; min-height:2.5em; }
     .vgd-muitas .vgd-col-rotulo { transform:rotate(-40deg); transform-origin:center; height:34px; margin-top:12px; }
     .vgd-pizza-wrap { display:flex; align-items:center; gap:22px; }
     .vgd-pizza { position:relative; flex:none; width:170px; height:170px; border-radius:50%; }
@@ -5070,7 +5086,7 @@ JS_IMPRESSAO = """
   }
 
   window.prepararImpressao = function () {
-    if (desfazer) return;
+    if (desfazer || document.documentElement.classList.contains('imprimindo-ficha')) return;   // PDF só da ficha (ficha_pdf.py)
     desfazer = [];
     Array.prototype.slice.call(document.querySelectorAll('.slide-continua')).filter(aparece).forEach(function (s) {
       s.querySelectorAll('table.quadro-obj').forEach(dividirQuadro);
@@ -5434,7 +5450,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <title>Apresentação CGAPE</title>
-<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{dica_objetos.CSS}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}</style>
+<style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{chave_periodo.CSS}{dica_objetos.CSS}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}{ficha_pdf.CSS}</style>
 </head>
 <body>
 <button type="button" class="btn-gerar-pdf" onclick="gerarPdfCompleto()" title="Gerar PDF" aria-label="Gerar PDF">
@@ -6024,6 +6040,7 @@ function gerarPdfCompleto() {{
 {js_monitoramento}
 {js_prazos}
 <script>{interface_mobile.JS_BUSCA_HTML}</script>
+<script>{ficha_pdf.JS}</script>
 <script>{JS_IMPRESSAO}</script>
 </body>
 </html>''')
