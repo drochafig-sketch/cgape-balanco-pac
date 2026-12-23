@@ -14380,7 +14380,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     .preview-secao-titulo { padding: 12px 14px; gap: 10px; }
     .secao-num { font-size: 18px; min-width: 24px; }
     .secao-nome { font-size: 16px; }
-    .secao-desc { font-size: 12.5px; }
+    /* No celular só o nome da seção: a descrição tomava a tela inteira. */
+    .secao-desc { display: none; }
     .preview-secao-corpo { padding: 14px 12px 18px; }
 
     #preview-grafico-prazo {
