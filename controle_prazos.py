@@ -1004,6 +1004,13 @@ HTML_JANELA = r"""
     border-left:3px solid var(--cor-acento-prazos); box-shadow:-8px 0 24px rgba(0,0,0,.25); padding:22px 20px;
     overflow-y:auto; z-index:6; transform:translateX(105%); transition:transform .25s; visibility:hidden; }
   .prz-painel.aberto { transform:none; visibility:visible; }
+  /* ficha aberta pela busca geral do dash, dentro da janela de ficha (27/12/2026) */
+  .prz-painel.prz-ficha-solta { position:static; width:auto; max-width:none; height:auto; transform:none; visibility:visible;
+    box-shadow:none; border-left:none; padding:6px 4px; overflow:visible; background:transparent; }
+  .prz-painel.prz-ficha-solta .trilha { margin-right:0; }
+  .prz-ficha-solta { --prz-venc:#C62828; --prz-crit:#E65100; --prz-aten:#C99400; --prz-ok:#2E7D32; --prz-sem:#8C97A6; --prz-concl:#0B5CAD; }
+  html[data-tema="escuro"] .prz-ficha-solta { --prz-venc:#EF5350; --prz-crit:#FF8A3D; --prz-aten:#F2C14E; --prz-ok:#4CAF50;
+    --prz-sem:#8D9CB2; --prz-concl:#5B9BE6; }
   .prz-painel-fechar { position:absolute; top:12px; right:12px; border:none; background:none; font-size:22px; line-height:1;
     color:var(--cor-texto-secundario); cursor:pointer; padding:2px 6px; }
   .prz-painel-fechar:hover { color:var(--cor-acento-prazos-texto); }
@@ -1898,11 +1905,12 @@ HTML_JANELA = r"""
     }
   });
   var painel = document.getElementById("przPainel");
-  function abrirPainel(d) {
+  // conteúdo da ficha (comAcoes: botões EDITAR/EXCLUIR de quem edita) — também
+  // usado sozinho pela busca geral do dash (window.przFichaHtml, 27/12/2026)
+  function fichaConteudo(d, comAcoes) {
     var a = alertaDe(d), cor = ALERTA_COR[a];
     function campo(rot, val) { return '<div class="campo"><b>' + rot + "</b><span>" + val + "</span></div>"; }
-    document.getElementById("przPainelConteudo").innerHTML =
-      '<div class="trilha">' + esc(d.ministerio) + " › " + esc(d.eixo) + " › " + esc(d.projeto) + "</div>" +
+    return '<div class="trilha">' + esc(d.ministerio) + " › " + esc(d.eixo) + " › " + esc(d.projeto) + "</div>" +
       "<h3>" + esc(d.descricao || d.projeto) + "</h3>" +
       '<div class="campo"><b>Alerta</b><span class="prz-selo" style="--c:' + cor + '">' + esc(a) + "</span></div>" +
       '<div class="campo" style="--c:' + cor + '"><b>Contagem</b><span class="contagem-grande">' + esc(contagemTxt(d)) + "</span></div>" +
@@ -1914,10 +1922,13 @@ HTML_JANELA = r"""
       (d.fonte ? campo("Fonte", escLinks(d.fonte)) : "") +
       (d.ultima_atualizacao ? campo("Última atualização", esc(d.ultima_atualizacao)) : "") +
       campo("ID", esc(d.id)) +
-      (PRZ.podeEditar ? '<div class="prz-painel-acoes"><button type="button" class="editar">EDITAR</button>' +
+      (!comAcoes ? "" : PRZ.podeEditar ? '<div class="prz-painel-acoes"><button type="button" class="editar">EDITAR</button>' +
         '<button type="button" class="excluir">EXCLUIR</button></div>'
         : PRZ.editorSemRede ? '<div class="prz-painel-aviso">Edição indisponível: esta máquina não acessa a pasta da rede ' +
           '(X:) onde fica o cadastro. Conecte-se à rede e abra o Controle de Prazos de novo.</div>' : "");
+  }
+  function abrirPainel(d) {
+    document.getElementById("przPainelConteudo").innerHTML = fichaConteudo(d, true);
     painel._id = String(d.id);
     var acoes = document.querySelector("#przPainelConteudo .prz-painel-acoes");
     if (acoes) {
@@ -2277,6 +2288,30 @@ HTML_JANELA = r"""
   window.przLimpar = limpar;
   window.przBuscaAtual = function () { return PRZ.busca; };
   window.przDefinirBusca = function (t) { caixaBusca.value = String(t || ""); definirBusca(t); };
+  // Busca geral do dash em cards (busca_dash.py, 27/12/2026): as ações com
+  // TODAS as palavras de `texto`, dentro dos demais filtros deste dash (sem a
+  // busca já aplicada), no formato dos cards de lá; e a ficha só de leitura.
+  window.przBuscaGeral = function (texto) {
+    var antes = PRZ.busca;
+    PRZ.busca = String(texto || "");
+    try {
+      return PRZ.itens.filter(function (d) { return passa(d); }).map(function (d) {
+        var a = alertaDe(d);
+        return {id: String(d.id), o: d.descricao || d.projeto || "(sem descrição)",
+          mun: [d.ministerio, d.eixo, d.projeto].filter(Boolean).join(" · "), ex: d.responsavel || "",
+          ds: d.observacoes || "", sit: d.status || "",
+          rot: ["Prazo", "Alerta"], dt: d.data_prazo ? dataLocal(d.data_prazo).toLocaleDateString("pt-BR") : "A definir",
+          val: a + " · " + contagemTxt(d), cor: ALERTA_COR[a], v: Number(d.investimento) || 0};
+      });
+    } finally { PRZ.busca = antes; }
+  };
+  window.przTemFiltros = function () {
+    return BLOCOS.some(function (b) { return PRZ.sel[b.chave].size; });
+  };
+  window.przFichaHtml = function (id) {
+    var d = PRZ.itens.find(function (x) { return String(x.id) === String(id); });
+    return d ? '<div class="prz-painel prz-ficha-solta">' + fichaConteudo(d, false) + "</div>" : "";
+  };
   window.przCabecalho = function () {
     return {titulo: "CONTROLE DE PRAZOS",
       data: PRZ.atualizado ? "Controle de Prazos (Pautas do Gabinete) atualizado em " + PRZ.atualizado

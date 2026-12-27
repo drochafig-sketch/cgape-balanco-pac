@@ -838,6 +838,53 @@ def api_mapa():
 
 
 # ---- dados ------------------------------------------------------------------
+def _ra_linhas_do_recorte(caminho, filtros=None):
+    """As linhas de _ra_base (já com as entregues juntadas, se pedido) no
+    recorte de `filtros` — o MESMO critério de resumo_acoes_dados (conferido
+    em tests/test_busca_dash.py), mas sem montar o dash: a busca geral em
+    cards (api_busca_dash) roda a cada palavra digitada (27/12/2026)."""
+    base = _ra_base(caminho)
+    filtros = filtros or {}
+    juntados = []
+    if filtros.get("entregue"):
+        base, juntados = _ra_juntar_entregues(base)
+    marca = pd.Series(True, index=base.index)
+    codigos = filtros.get("_codigos")
+    if codigos is not None and "Código" in base.columns:
+        marca &= base["Código"].astype(str).str.strip().isin({str(c).strip() for c in codigos})
+    busca_geral = str(filtros.get("busca") or "").strip()
+    if busca_geral:
+        marca &= _ra_contem_todos(base["_busca"], _ra_termos(busca_geral))
+    busca_cols = {r: str(t).strip() for r, t in (filtros.get("bcol") or {}).items() if str(t or "").strip()}
+    if busca_cols:
+        for rot, tipo, _c, serie in _ra_colunas_tabela(base):
+            if rot in busca_cols:
+                marca &= _ra_contem_todos(_ra_texto_coluna(tipo, serie), _ra_termos(busca_cols[rot]))
+    if filtros.get("top30"):
+        marca &= base["_top30"]
+    for c, _, _ in RA_DATAS:
+        if "_d_" + c not in base.columns:
+            continue
+        faixa = filtros.get("d_" + c) or {}
+        de = pd.to_datetime(faixa.get("de") or None, errors="coerce")
+        ate = pd.to_datetime(faixa.get("ate") or None, errors="coerce")
+        if pd.notna(de) or pd.notna(ate):
+            d = base["_d_" + c]
+            marca &= d.notna()
+            if pd.notna(de):
+                marca &= d >= de
+            if pd.notna(ate):
+                marca &= d <= ate
+    for c, _, _ in RA_FILTROS:
+        valores = filtros.get(c)
+        if not valores or "_f_" + c not in base.columns:
+            continue
+        if juntados and c == "status":
+            valores = list(dict.fromkeys(RA_STATUS_ENTREGUE if v in juntados else v for v in valores))
+        marca &= base["_f_" + c].isin(valores)
+    return base[marca]
+
+
 def resumo_acoes_dados(caminho, filtros=None):
     """Quadro por eixo e status, já formatado para a página e para o slide.
     filtros: {chave de RA_FILTROS: [valores], "d_<chave>": {de, ate},
@@ -1776,6 +1823,23 @@ def _fichas_mon_tabela(parte):
         f = _ficha_mon_valores(parte, i)
         linhas[str(int(i))] = [f.get(k, "") for k in _RA_FICHA_CAMPOS]
     return {"campos": _RA_FICHA_CAMPOS, "linhas": linhas, "esquema": RA_FICHA_ESQUEMA}
+
+
+def api_busca_dash(filtros=None, limite=60):
+    """Busca geral do dash em cards (busca_dash.py, 27/12/2026): as ações do
+    recorte de `filtros` (com a busca digitada em filtros["busca"]), do
+    maior investimento pro menor. Vão só os `limite` primeiros cards, com a
+    quantidade e o investimento da busca inteira."""
+    try:
+        caminho = caminho_planilha()
+        if not caminho:
+            return {"ok": False, "mensagem": _sem_planilha()}
+        df = _ra_linhas_do_recorte(caminho, filtros).sort_values("_valor", ascending=False, kind="stable")
+        total = float(pd.to_numeric(df["_valor"], errors="coerce").fillna(0).sum())
+        return {"ok": True, "n": int(len(df)), "total": round(total, 2),
+                **_dados_cards_acoes(df.iloc[:max(1, int(limite or 60))])}
+    except Exception as exc:
+        return {"ok": False, "mensagem": f"Erro ao buscar as ações: {exc}"}
 
 
 def api_ficha(indice):
@@ -4739,6 +4803,20 @@ HTML_JANELA = r"""
       caixa.value = texto;
       aplicar(texto);
     };
+    // Busca geral do dash em cards (busca_dash.py, 27/12/2026): digitar no
+    // campo abre os cards (os eventos não chegam aos ouvintes acima); o
+    // botão FILTRAR O DASH de lá aplica a busca por aqui, e os cards usam os
+    // demais filtros deste dash.
+    window.raAplicarBuscaGeral = function (texto) {
+      window.raDefinirBuscaGeral(texto);
+      clearTimeout(raBuscaTimer);
+      if (document.getElementById("ra-overlay").classList.contains("aberto")) raConsultar();
+    };
+    window.raFiltrosSemBusca = function () {
+      var f = JSON.parse(JSON.stringify(raFiltros || {}));
+      delete f.busca;
+      return f;
+    };
   })();
   function raSincronizarBuscaGeral() {
     var caixa = document.getElementById("raBuscaGeral");
@@ -5385,6 +5463,7 @@ HTML_JANELA = r"""
       else alert((r && r.mensagem) || "Não foi possível abrir a ficha da ação.");
     }).catch(function (e) { alert("Não foi possível abrir a ficha da ação: " + e); });
   }
+  window.raAbrirFichaDash = raAbrirFicha;   // cards da busca geral do dash (busca_dash.py)
   // opc (opcional): {titulo, partes: [subtítulo], filtros} — usado pelo
   // botão AÇÕES NO RECORTE do painel (window.raAbrirCardsDoRecorte)
   function raAbrirCards(alvo, nomeMunicipio, opc) {

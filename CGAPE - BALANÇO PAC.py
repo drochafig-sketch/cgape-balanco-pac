@@ -46,6 +46,7 @@ import openpyxl
 
 import identidade_visual as iv
 import interface_mobile
+import busca_dash
 import conversoes
 import agrupamentos
 import cache_respostas
@@ -18869,6 +18870,23 @@ __JS_CARREGAMENTO__
     corpo.scrollTop = 0;
   };
 
+  // Ficha com o conteúdo já pronto (busca geral do dash, busca_dash.py —
+  // 27/12/2026): a das ações do Controle de Prazos (window.przFichaHtml),
+  // na mesma janela e por cima da busca, sem o botão de PDF do PAC.
+  window.abrirFichaLivre = function (titulo, html) {
+    _fichaDadosAtuais = null;
+    _fichaVeioDaBusca = false;
+    document.getElementById("ficha-topo-objeto").textContent = titulo || "Ficha";
+    document.getElementById("ficha-topo-item").textContent = "";
+    var corpo = document.getElementById("ficha-corpo");
+    corpo.innerHTML = html || "";
+    var ov = document.getElementById("ficha-overlay");
+    ov.style.zIndex = "400";
+    document.getElementById("ficha-btn-gerar-pdf").style.display = "none";
+    ov.style.display = "flex";
+    corpo.scrollTop = 0;
+  };
+
   // Esc fecha só a ficha (e não a janela de cards ou o dash por baixo dela)
   window.addEventListener("keydown", function (ev) {
     if (ev.key !== "Escape") return;
@@ -19026,6 +19044,10 @@ __JS_CARREGAMENTO__
       if (e.key === "Escape" && campo.value) { e.stopPropagation(); campo.value = ""; aplicar(true); }
     });
     limpar.addEventListener("click", function () { campo.value = ""; aplicar(true); campo.focus(); });
+    // Desde 27/12/2026 digitar aqui abre os cards da busca geral
+    // (busca_dash.py), que tira os eventos deste campo antes destes
+    // ouvintes; o botão FILTRAR O DASH de lá aplica o texto por esta função.
+    window.pacAplicarBusca = function (texto) { campo.value = String(texto || ""); aplicar(true); };
   })();
 
   // Campo de busca do topo do painel de filtros (#filtros-busca-geral-campo)
@@ -20552,6 +20574,9 @@ __JS_CARREGAMENTO__
         injetar += "\n<script>" + JS_ACESSO_RAPIDO_SITE + "</script>"
         # Interface mobile (15/12/2026): depois de todos os <style> injetados
         # acima, para as regras de celular valerem sobre eles.
+        # Busca geral dos dashes em cards, como no HTML (busca_dash.py,
+        # 27/12/2026): depois dos três dashes, cujos campos ela assume.
+        injetar += busca_dash.CSS + busca_dash.JS
         injetar += interface_mobile.CSS_PAINEL + interface_mobile.JS_PAINEL
         html_paginal = html_paginal.replace("</body>", injetar + "\n</body>", 1)
     except Exception:
@@ -20606,6 +20631,36 @@ def _api_cards_acoes(filtros, recorte):
         import traceback
         traceback.print_exc()
         return {"ok": False, "erro": str(erro)}
+
+
+def _limite_busca_dash(limite):
+    try:
+        return max(1, min(int(limite or 60), 3000))
+    except (TypeError, ValueError):
+        return 60
+
+
+def _api_busca_dash_pac(filtros, limite=60):
+    # Busca geral do dash (pedido do usuário em 27/12/2026: "o campo de busca
+    # do dash com o mesmo comportamento do campo de busca do html"): as ações
+    # do PAC com TODAS as palavras digitadas (filtros["BUSCA"]), dentro dos
+    # demais filtros do dash, em cards. Vai só a página pedida (`limite`
+    # cards, do maior investimento pro menor), com o total da busca inteira.
+    try:
+        df = _filtrar_dataframe(filtros)
+        investimento = _serie_investimento_ajustado(df)
+        ordem = investimento.sort_values(ascending=False, kind="stable").index
+        return {"ok": True, "n": int(len(df)), "total": round(float(investimento.sum()), 2),
+                "acoes": _acoes_para_cards(df.loc[ordem[:_limite_busca_dash(limite)]])}
+    except Exception as erro:
+        import traceback
+        traceback.print_exc()
+        return {"ok": False, "erro": str(erro)}
+
+
+def _api_busca_dash_mon(filtros=None, limite=60):
+    # mesma busca geral do dash, nas Ações em Monitoramento (resumo_acoes.py)
+    return _modulo_resumo_acoes().api_busca_dash(filtros, _limite_busca_dash(limite))
 
 
 def _api_cards_panorama(filtros, filtro):
@@ -20663,6 +20718,8 @@ def _acoes_para_cards(df):
             "dt": data.strftime("%d/%m/%Y") if pd.notna(data) else "A definir",
             "fase": 1 if na_exec else 0,
             "v": round(float(investimento.loc[idx]), 2),
+            # status, no selo do card da busca geral do dash (27/12/2026)
+            "st": str(r.get("STATUS_TEXTO", "") or "") if pd.notna(r.get("STATUS_TEXTO", "")) else "",
             "ficha": ficha,
         })
     acoes.sort(key=lambda a: -a["v"])
@@ -21628,6 +21685,12 @@ def abrir_interface_filtros(df_base):
 
         def cards_acoes(self, filtros, recorte):
             return _api_cards_acoes(filtros, recorte)
+
+        def busca_dash_pac(self, filtros, limite=60):
+            return _api_busca_dash_pac(filtros, limite)
+
+        def busca_dash_mon(self, filtros=None, limite=60):
+            return _api_busca_dash_mon(filtros, limite)
 
         def cards_panorama(self, filtros, filtro):
             return _api_cards_panorama(filtros, filtro)

@@ -578,6 +578,9 @@ _api("resumo_acoes", _rota_texto(lambda filtros=None: pac._modulo_resumo_acoes()
 _api("tabela_dash_xlsx", _rota_json(pac._api_tabela_dash_xlsx, "PAC"))
 _api("cards_acoes", _rota_json(pac._api_cards_acoes, "PAC"))
 _api("cards_panorama", _rota_json(pac._api_cards_panorama, "PAC"))
+# Busca geral do dash em cards (busca_dash.py) — 27/12/2026
+_api("busca_dash_pac", _rota_json(pac._api_busca_dash_pac, "PAC"))
+_api("busca_dash_mon", _rota_json(pac._api_busca_dash_mon, PAC_MON))
 _api("mon_dados_painel", _rota_json_pronta(pac._api_mon_dados_painel, "MON"))
 _api("resumo_acoes_base", _rota_json_pronta(pac._api_resumo_acoes_base, PAC_MON))
 # Janela "Resumo das ações prioritárias e PAC" do dash (resumo_acoes.py).
