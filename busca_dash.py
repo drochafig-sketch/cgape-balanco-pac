@@ -185,7 +185,10 @@ JS = "<script>" + r"""
                    filtros: window.przTemFiltros ? window.przTemFiltros() : false,
                    itens: todos.slice(0, limite).map(function (x) {
             return { o: x.o, mun: x.mun, ex: x.ex, ds: x.ds, sit: x.sit, dt: x.dt, val: x.val, rot: x.rot, cor: x.cor, semAvanco: true,
-                     abrir: function () { if (window.abrirFichaLivre && window.przFichaHtml) window.abrirFichaLivre("Ficha · Controle de Prazos", window.przFichaHtml(x.id)); } };
+                     abrir: function () {
+                       if (window.przAbrirFichaBusca) window.przAbrirFichaBusca(x.id);
+                       else if (window.abrirFichaLivre && window.przFichaHtml) window.abrirFichaLivre("Ficha · Controle de Prazos", window.przFichaHtml(x.id));
+                     } };
           }) };
         });
       }
@@ -319,6 +322,21 @@ JS = "<script>" + r"""
     if (restaurar !== false) Object.keys(CAMPOS).forEach(restaurarCampo);
   }
   window.buscaDashFechar = function () { fechar(true); };
+  // refaz a busca de uma base (ex.: depois de editar/excluir um prazo pela
+  // ficha), mantendo a aba, a quantidade já mostrada e a rolagem
+  window.buscaDashAtualizar = function (chave) {
+    if (!aberto) return;
+    var meu = pedido;
+    BASES.forEach(function (b, i) {
+      if (chave && b.chave !== chave) return;
+      pedirBase(i, (res[i] && res[i].limite) || POR_VEZ, meu).then(function () {
+        if (meu !== pedido || !aberto) return;
+        var y = corpo.scrollTop;
+        desenhar();
+        corpo.scrollTop = y;
+      });
+    });
+  };
 
   // ---- eventos dos três campos: chegam aqui antes dos ouvintes de cada dash ----
   document.addEventListener("input", function (ev) {
@@ -371,7 +389,7 @@ JS = "<script>" + r"""
   // Esc fecha os cards (a ficha aberta por cima trata o próprio Esc antes)
   window.addEventListener("keydown", function (ev) {
     if (ev.key !== "Escape" || !aberto) return;
-    if (document.querySelector("#cards-acoes-fundo.aberta, #raOcFundo.aberta")) return;
+    if (document.querySelector("#cards-acoes-fundo.aberta, #raOcFundo.aberta, .prz-form-fundo.aberto")) return;
     ev.stopImmediatePropagation();
     ev.preventDefault();
     fechar(true);

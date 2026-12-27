@@ -1008,6 +1008,15 @@ HTML_JANELA = r"""
   .prz-painel.prz-ficha-solta { position:static; width:auto; max-width:none; height:auto; transform:none; visibility:visible;
     box-shadow:none; border-left:none; padding:6px 4px; overflow:visible; background:transparent; }
   .prz-painel.prz-ficha-solta .trilha { margin-right:0; }
+  .prz-painel.prz-ficha-editavel { position:relative; }
+  .prz-painel.prz-ficha-editavel .trilha { margin-right:40px; }
+  .prz-ficha-editavel .prz-painel-whats { top:2px; right:4px; }
+  /* formulário e aviso abertos pela ficha da busca geral: no <body>, acima da
+     ficha (z-index 400) — 27/12/2026 */
+  .prz-form-fundo.prz-solto { z-index:450; }
+  .prz-toast.prz-solto { z-index:460; }
+  .prz-solto { --prz-venc:#C62828; }
+  html[data-tema="escuro"] .prz-solto { --prz-venc:#EF5350; }
   .prz-ficha-solta { --prz-venc:#C62828; --prz-crit:#E65100; --prz-aten:#C99400; --prz-ok:#2E7D32; --prz-sem:#8C97A6; --prz-concl:#0B5CAD; }
   html[data-tema="escuro"] .prz-ficha-solta { --prz-venc:#EF5350; --prz-crit:#FF8A3D; --prz-aten:#F2C14E; --prz-ok:#4CAF50;
     --prz-sem:#8D9CB2; --prz-concl:#5B9BE6; }
@@ -1340,6 +1349,11 @@ HTML_JANELA = r"""
   var toastTimer = null;
   function avisar(msg) {
     var t = document.getElementById("przToast");
+    // fora do dash (ficha da busca geral por cima): o aviso vai para o <body>
+    var fora = !overlay.classList.contains("aberto") || fichaSoltaAberta();
+    if (fora && t.parentNode !== document.body) document.body.appendChild(t);
+    else if (!fora && t.parentNode !== overlay) overlay.insertBefore(t, formFundo);
+    t.classList.toggle("prz-solto", fora);
     t.textContent = msg;
     t.classList.add("visivel");
     clearTimeout(toastTimer);
@@ -1994,9 +2008,14 @@ HTML_JANELA = r"""
       }).join("");
     });
   }
-  function abrirForm(d) {
+  var relFundoRef = document.getElementById("przRelFundo");
+  function abrirForm(d, solto) {
     if (!PRZ.podeEditar) return;
     formEditando = d || null;
+    // aberto da ficha da busca geral (que fica por cima de tudo): o formulário
+    // sai da janela do dash e vai para o <body>, acima da ficha
+    if (solto) { document.body.appendChild(formFundo); formFundo.classList.add("prz-solto"); }
+    else if (formFundo.parentNode !== overlay) { overlay.insertBefore(formFundo, relFundoRef); formFundo.classList.remove("prz-solto"); }
     preencherListas();
     var sel = document.getElementById("przFormStatus");
     var status = (PRZ.opcoes.status || ["A definir", "Aguardando", "Em andamento", "Concluído"]).slice();
@@ -2026,21 +2045,70 @@ HTML_JANELA = r"""
     formFundo.classList.remove("aberto");
     formFundo.setAttribute("aria-hidden", "true");
     formEditando = null;
+    if (formFundo.parentNode !== overlay) { overlay.insertBefore(formFundo, relFundoRef); formFundo.classList.remove("prz-solto"); }
   }
-  function depoisDeGravar(r, msgOk, idAbrir) {
+  function acharItem(id) { return PRZ.itens.find(function (x) { return String(x.id) === String(id); }); }
+  // depois de gravar pela ficha da busca geral: a ficha, os cards da busca e,
+  // se estiver aberto, o painel do dash mostram os dados novos
+  function atualizarForaDoDash() {
+    atualizarFichaSolta();
+    if (painel.classList.contains("aberto") && painel._id) {
+      var p = acharItem(painel._id);
+      if (p) abrirPainel(p); else fecharPainel();
+    }
+    if (window.buscaDashAtualizar) window.buscaDashAtualizar("PRZ");
+  }
+  function depoisDeGravar(r, msgOk, idAbrir, solto) {
     if (r && r.ok) {
       PRZ.gravouAgora = true;
       avisar(msgOk);
-      if (idAbrir) painel._id = String(idAbrir);
+      if (idAbrir && !solto) painel._id = String(idAbrir);
       return carregar(true).then(function () {
+        if (solto) { atualizarForaDoDash(); return; }
         if (idAbrir) {
-          var d = PRZ.itens.find(function (x) { return String(x.id) === String(idAbrir); });
+          var d = acharItem(idAbrir);
           if (d) abrirPainel(d);
         }
       });
     }
-    if (r && r.conflito) carregar(true);
+    if (r && r.conflito) carregar(true).then(function () { if (solto) atualizarForaDoDash(); });
     throw new Error((r && (r.mensagem || r.erro)) || "Não foi possível gravar.");
+  }
+  // ---- ficha da busca geral do dash com EDITAR / EXCLUIR / WhatsApp (27/12/2026) ----
+  var fichaSoltaId = null;
+  function fichaSoltaAberta() {
+    var ov = document.getElementById("ficha-overlay");
+    return !!(fichaSoltaId && ov && ov.style.display === "flex" && document.querySelector("#ficha-corpo .prz-ficha-solta[data-prz-id]"));
+  }
+  function htmlFichaSolta(d) {
+    var w = document.getElementById("przPainelWhats");
+    return '<div class="prz-painel prz-ficha-solta prz-ficha-editavel" data-prz-id="' + esc(d.id) + '">' +
+      '<button type="button" class="prz-painel-whats" title="Compartilhar esta ação no WhatsApp" aria-label="Compartilhar esta ação no WhatsApp">' +
+      (w ? w.innerHTML : "") + "</button>" + fichaConteudo(d, true) + "</div>";
+  }
+  function ligarFichaSolta(d) {
+    var el = document.querySelector("#ficha-corpo .prz-ficha-solta");
+    if (!el) return;
+    el.querySelector(".prz-painel-whats").onclick = function () { compartilharWhats(d); };
+    var ac = el.querySelector(".prz-painel-acoes");
+    if (ac) {
+      ac.querySelector(".editar").onclick = function () { abrirForm(d, true); };
+      ac.querySelector(".excluir").onclick = function () { excluir(d, true); };
+    }
+  }
+  function atualizarFichaSolta() {
+    if (!fichaSoltaAberta()) return;
+    var d = acharItem(fichaSoltaId), corpo = document.getElementById("ficha-corpo");
+    if (!d) { fecharFichaSolta(); return; }
+    var y = corpo.scrollTop;
+    corpo.innerHTML = htmlFichaSolta(d);
+    ligarFichaSolta(d);
+    corpo.scrollTop = y;
+  }
+  function fecharFichaSolta() {
+    fichaSoltaId = null;
+    var b = document.getElementById("ficha-btn-fechar");
+    if (b && document.getElementById("ficha-overlay").style.display === "flex") b.click();
   }
   form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -2054,21 +2122,25 @@ HTML_JANELA = r"""
     if (formEditando) item.id = formEditando.id;
     formSalvar.disabled = true;
     formErro.textContent = "";
-    var editando = !!formEditando;
+    var editando = !!formEditando, solto = formFundo.classList.contains("prz-solto");
     api("prazos_salvar", item, PRZ.revisao).then(function (r) {
-      return depoisDeGravar(r, editando ? "Ação atualizada" : "Ação cadastrada", r && r.id).then(fecharForm);
+      return depoisDeGravar(r, editando ? "Ação atualizada" : "Ação cadastrada", r && r.id, solto).then(fecharForm);
     }).catch(function (err) {
       formSalvar.disabled = false;
       formErro.textContent = String(err && err.message || err);
     });
   });
-  function excluir(d) {
+  function excluir(d, solto) {
     if (!PRZ.podeEditar) return;
     if (!window.confirm('Excluir a ação "' + (d.descricao || d.projeto) + '" (ID ' + d.id + ')?\n\n' +
         "Ela sai do Controle de Prazos para todos. Fica registrada no histórico e na cópia de segurança.")) return;
     api("prazos_excluir", d.id, PRZ.revisao).then(function (r) {
-      fecharPainel();
-      return depoisDeGravar(r, "Ação excluída", null);
+      if (r && r.ok) {
+        if (painel._id === String(d.id)) fecharPainel();
+        if (solto) fecharFichaSolta();
+        else fecharPainel();
+      }
+      return depoisDeGravar(r, "Ação excluída", null, solto);
     }).catch(function (err) { window.alert(String(err && err.message || err)); });
   }
   document.getElementById("przNova").onclick = function () { abrirForm(null); };
@@ -2312,6 +2384,23 @@ HTML_JANELA = r"""
     var d = PRZ.itens.find(function (x) { return String(x.id) === String(id); });
     return d ? '<div class="prz-painel prz-ficha-solta">' + fichaConteudo(d, false) + "</div>" : "";
   };
+  // ficha da busca geral com os recursos do painel do dash: EDITAR (formulário
+  // por cima da ficha), EXCLUIR e WhatsApp (pedido do usuário em 27/12/2026)
+  window.przAbrirFichaBusca = function (id) {
+    var d = acharItem(id);
+    if (!d || !window.abrirFichaLivre) return;
+    fichaSoltaId = String(d.id);
+    window.abrirFichaLivre("Ficha · Controle de Prazos", htmlFichaSolta(d));
+    ligarFichaSolta(d);
+  };
+  // Esc com o formulário aberto fecha só o formulário (e não a ficha, os
+  // cards da busca ou o dash por baixo) — também fora da janela do dash
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !formFundo.classList.contains("aberto")) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    fecharForm();
+  }, true);
   window.przCabecalho = function () {
     return {titulo: "CONTROLE DE PRAZOS",
       data: PRZ.atualizado ? "Controle de Prazos (Pautas do Gabinete) atualizado em " + PRZ.atualizado

@@ -18891,6 +18891,8 @@ __JS_CARREGAMENTO__
   window.addEventListener("keydown", function (ev) {
     if (ev.key !== "Escape") return;
     if (document.getElementById("ficha-overlay").style.display !== "flex") return;
+    // formulário dos PRAZOS aberto por cima da ficha: o Esc fecha só ele (controle_prazos.py)
+    if (document.querySelector(".prz-form-fundo.aberto")) return;
     ev.stopImmediatePropagation();
     ev.preventDefault();
     fecharFicha();

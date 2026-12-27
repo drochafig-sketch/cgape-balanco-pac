@@ -100,10 +100,14 @@ class PaginaDoDash(unittest.TestCase):
             self.assertIn(trecho, principal)
         for trecho in ("window.raAplicarBuscaGeral", "window.raFiltrosSemBusca", "window.raAbrirFichaDash"):
             self.assertIn(trecho, resumo_acoes.HTML_JANELA + open(resumo_acoes.__file__, encoding="utf-8").read())
-        for trecho in ("window.przBuscaGeral", "window.przFichaHtml", "window.przTemFiltros", ".prz-ficha-solta"):
+        # a ficha dos PRAZOS aberta pela busca edita/exclui/compartilha como o painel do dash
+        for trecho in ("window.przBuscaGeral", "window.przFichaHtml", "window.przTemFiltros", ".prz-ficha-solta",
+                       "window.przAbrirFichaBusca", "fichaConteudo(d, true)", "abrirForm(d, true)", "excluir(d, true)",
+                       ".prz-form-fundo.prz-solto", "window.buscaDashAtualizar"):
             self.assertIn(trecho, open(controle_prazos.__file__, encoding="utf-8").read())
         # os três campos dos dashes e o botão de aplicar como filtro
-        for trecho in ('"dash-busca-geral-campo"', '"raBuscaGeral"', '"przBuscaGeral"', "FILTRAR O DASH", "stopImmediatePropagation"):
+        for trecho in ('"dash-busca-geral-campo"', '"raBuscaGeral"', '"przBuscaGeral"', "FILTRAR O DASH", "stopImmediatePropagation",
+                       "window.przAbrirFichaBusca(x.id)", "window.buscaDashAtualizar = ", ".prz-form-fundo.aberto"):
             self.assertIn(trecho, busca_dash.JS)
         self.assertNotIn("__RETRATO__", busca_dash.JS)
         self.assertNotIn("@MOBILE", busca_dash.CSS)
