@@ -45,7 +45,7 @@ Arquivos principais:
 
 1. **O repositório no GitHub é PÚBLICO.** Nunca ponha no código, nos commits
    ou em arquivos versionados: senhas, nomes de pessoas, e-mails, CPF ou
-   listas de alerta. Senhas ficam só como hash (`acesso.gerar_registro`).
+   listas de alerta. Senhas ficam só como hash PBKDF2 com sal (`acesso.py`).
    Usuários e alertas do DOE ficam em arquivos **fora do Git**, na pasta de
    rede.
 2. **"Hoje" e "agora" são sempre no horário da Bahia**: use
