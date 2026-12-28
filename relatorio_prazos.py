@@ -740,14 +740,14 @@ def _pdf(linhas, res, info):
     util = larg_pag - 2 * margem
 
     st = {
-        "cel": ParagraphStyle("cel", fontName=F, fontSize=8.5, leading=10.5, textColor=c(NAVY)),
-        "celb": ParagraphStyle("celb", fontName=FB, fontSize=8.5, leading=10.5, textColor=c(NAVY)),
-        "num": ParagraphStyle("num", fontName=FB, fontSize=8.5, leading=10.5, textColor=c(NAVY), alignment=1),
-        "dir": ParagraphStyle("dir", fontName=FB, fontSize=8.5, leading=10.5, textColor=c(NAVY), alignment=2),
+        "cel": ParagraphStyle("cel", fontName=F, fontSize=9.5, leading=12, textColor=c(NAVY)),
+        "celb": ParagraphStyle("celb", fontName=FB, fontSize=9.5, leading=12, textColor=c(NAVY)),
+        "num": ParagraphStyle("num", fontName=FB, fontSize=9.5, leading=12, textColor=c(NAVY), alignment=1),
+        "dir": ParagraphStyle("dir", fontName=FB, fontSize=9.5, leading=12, textColor=c(NAVY), alignment=2),
         "cabc": ParagraphStyle("cabc", fontName=FB, fontSize=8, leading=10, textColor=colors.white, alignment=1),
         "cabd": ParagraphStyle("cabd", fontName=FB, fontSize=8, leading=10, textColor=colors.white, alignment=2),
-        "pq": ParagraphStyle("pq", fontName=F, fontSize=7.5, leading=9.2, textColor=c(CINZA)),
-        "cab": ParagraphStyle("cab", fontName=FB, fontSize=8, leading=10, textColor=colors.white),
+        "pq": ParagraphStyle("pq", fontName=F, fontSize=8.5, leading=10.5, textColor=c(CINZA)),
+        "cab": ParagraphStyle("cab", fontName=FB, fontSize=8.5, leading=10.5, textColor=colors.white),
         "sec": ParagraphStyle("sec", fontName=FB, fontSize=12, leading=15, textColor=c(NAVY), spaceBefore=8, spaceAfter=4),
         "kv": ParagraphStyle("kv", fontName=FB, fontSize=18, leading=21, alignment=1),
         "kr": ParagraphStyle("kr", fontName=FB, fontSize=7, leading=9, alignment=1, textColor=c(CINZA)),
@@ -778,96 +778,109 @@ def _pdf(linhas, res, info):
         cv.drawRightString(larg_pag - margem, 7 * mm, f"página {doc.page}")
         cv.restoreState()
 
-    el = []
-    # indicadores
-    cel_k, cores_k = [], []
-    itens_k = [("AÇÕES", str(res["total"]), "no recorte", NAVY)]
-    itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in res["ativos"]]
-    itens_k.append(("INVESTIMENTO", moeda(res["inv_total"], True) if res["n_inv"] else "—",
-                    f"{res['n_inv']} de {res['total']} com valor", VERMELHO))
-    for rot, val, sub, cor in itens_k:
-        cel_k.append([Paragraph(e(rot), st["kr"]),
-                      Paragraph(f'<font color="#{cor}">{e(val)}</font>', st["kv"]),
-                      Paragraph(e(sub), st["ks"])])
-        cores_k.append(cor)
-    larg_k = util / len(itens_k)
-    tk = Table([[Table([[p] for p in cel], colWidths=[larg_k - 6]) for cel in cel_k]],
-               colWidths=[larg_k] * len(itens_k))
-    est_k = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("BACKGROUND", (0, 0), (-1, -1), c("F2F4F7")),
-             ("BOX", (0, 0), (-1, -1), 0.5, c("D8DCE3")), ("INNERGRID", (0, 0), (-1, -1), 2, colors.white)]
-    for i, cor in enumerate(cores_k):
-        est_k.append(("LINEABOVE", (i, 0), (i, 0), 3, c(cor)))
-    tk.setStyle(TableStyle(est_k))
-    el += [tk, Spacer(1, 6)]
+    def elementos(dividir):
+        el = []
+        # indicadores
+        cel_k, cores_k = [], []
+        itens_k = [("AÇÕES", str(res["total"]), "no recorte", NAVY)]
+        itens_k += [(a.upper(), str(res["cont"][a]), ALERTA_DESC[a], ALERTA_COR[a]) for a in res["ativos"]]
+        itens_k.append(("INVESTIMENTO", moeda(res["inv_total"], True) if res["n_inv"] else "—",
+                        f"{res['n_inv']} de {res['total']} com valor", VERMELHO))
+        for rot, val, sub, cor in itens_k:
+            cel_k.append([Paragraph(e(rot), st["kr"]),
+                          Paragraph(f'<font color="#{cor}">{e(val)}</font>', st["kv"]),
+                          Paragraph(e(sub), st["ks"])])
+            cores_k.append(cor)
+        larg_k = util / len(itens_k)
+        tk = Table([[Table([[p] for p in cel], colWidths=[larg_k - 6]) for cel in cel_k]],
+                   colWidths=[larg_k] * len(itens_k))
+        est_k = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("BACKGROUND", (0, 0), (-1, -1), c("F2F4F7")),
+                 ("BOX", (0, 0), (-1, -1), 0.5, c("D8DCE3")), ("INNERGRID", (0, 0), (-1, -1), 2, colors.white)]
+        for i, cor in enumerate(cores_k):
+            est_k.append(("LINEABOVE", (i, 0), (i, 0), 3, c(cor)))
+        tk.setStyle(TableStyle(est_k))
+        el += [tk, Spacer(1, 6)]
 
-    # resumo por órgão
-    el.append(Paragraph("Resumo por órgão / ministério", st["sec"]))
-    cab = [Paragraph("Órgão / Ministério", st["cab"])] + [Paragraph(e(a), st["cabc"]) for a in res["ativos"]] + \
-          [Paragraph("Total", st["cabc"]), Paragraph("Investimento", st["cabd"])]
-    dados = [cab]
-    for nome, o in res["orgaos"]:
-        dados.append([Paragraph(e(nome), st["celb"])] +
-                     [Paragraph(f'<font color="#{ALERTA_COR[a] if o[a] else "8A93A3"}">{o[a] or "–"}</font>', st["num"])
-                      for a in res["ativos"]] +
-                     [Paragraph(str(o["total"]), st["num"]),
-                      Paragraph(e(moeda(o["inv"], True)) if o["n_inv"] else "–", st["dir"])])
-    na = len(res["ativos"])
-    lc = [util * (0.76 - 0.07 * na)] + [util * 0.07] * na + [util * 0.07, util * 0.17]
-    to = Table(dados, colWidths=lc, repeatRows=1)
-    to.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), c(NAVY)), ("LINEBELOW", (0, 0), (-1, 0), 2, c(VERMELHO)),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, c("F7F8FA")]),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.4, c("D8DCE3")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (1, 1), (-2, -1), "CENTER"), ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    el += [to, Spacer(1, 4)]
-
-    # ações por alerta
-    lc = [util * 0.36, util * 0.18, util * 0.13, util * 0.12, util * 0.11, util * 0.10]
-    for a, lst in grupos(linhas):
-        cor = ALERTA_COR[a]
-        tit = Paragraph(f'<font color="#{cor}">{e(a.upper())}</font> · {len(lst)} '
-                        f'{"ação" if len(lst) == 1 else "ações"} <font size="9" color="#{CINZA}">({e(ALERTA_DESC[a])})</font>',
-                        st["sec"])
-        dados = [[Paragraph(t, st["cab"]) for t in ("Ação", "Órgão · Eixo · Projeto", "Prazo", "Situação",
-                                                    "Status · Responsável", "Investimento")]]
-        for x in lst:
-            desc = f'<b>{e(x["descricao"])}</b>'
-            if x["observacoes"]:
-                obs = x["observacoes"] if len(x["observacoes"]) <= 300 else x["observacoes"][:297] + "…"
-                desc += f'<br/><font size="7.5" color="#{CINZA}">Obs.: {e(obs)}</font>'
-            prazo = e(x["data_txt"]) + (f'<br/><font size="7.5" color="#{CINZA}">{e(x["prazo_informado"])}</font>'
-                                        if x["prazo_informado"] else "")
-            dados.append([
-                Paragraph(desc, st["cel"]),
-                Paragraph(e(" · ".join(v for v in (x["ministerio"], x["eixo"], x["projeto"]) if v)), st["pq"]),
-                Paragraph(prazo, st["cel"]),
-                Paragraph(f'<font color="#{cor}"><b>{e(x["situacao"])}</b></font>', st["cel"]),
-                Paragraph(e(x["status"] or "—") + f'<br/><font size="7.5" color="#{CINZA}">{e(x["responsavel"])}</font>',
-                          st["cel"]),
-                Paragraph(e(moeda(x["investimento"])) if x["investimento"] is not None else "–", st["cel"]),
-            ])
-        t = Table(dados, colWidths=lc, repeatRows=1)
-        t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), c(NAVY)), ("LINEBELOW", (0, 0), (-1, 0), 2, c(cor)),
-            ("LINEBEFORE", (0, 1), (0, -1), 3, c(cor)),
+        # resumo por órgão
+        el.append(Paragraph("Resumo por órgão / ministério", st["sec"]))
+        cab = [Paragraph("Órgão / Ministério", st["cab"])] + [Paragraph(e(a), st["cabc"]) for a in res["ativos"]] + \
+              [Paragraph("Total", st["cabc"]), Paragraph("Investimento", st["cabd"])]
+        dados = [cab]
+        for nome, o in res["orgaos"]:
+            dados.append([Paragraph(e(nome), st["celb"])] +
+                         [Paragraph(f'<font color="#{ALERTA_COR[a] if o[a] else "8A93A3"}">{o[a] or "–"}</font>', st["num"])
+                          for a in res["ativos"]] +
+                         [Paragraph(str(o["total"]), st["num"]),
+                          Paragraph(e(moeda(o["inv"], True)) if o["n_inv"] else "–", st["dir"])])
+        na = len(res["ativos"])
+        lc = [util * (0.76 - 0.07 * na)] + [util * 0.07] * na + [util * 0.07, util * 0.17]
+        to = Table(dados, colWidths=lc, repeatRows=1)
+        to.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), c(NAVY)), ("LINEBELOW", (0, 0), (-1, 0), 2, c(VERMELHO)),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, c("F7F8FA")]),
-            ("LINEBELOW", (0, 1), (-1, -1), 0.4, c("D8DCE3")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
+            ("LINEBELOW", (0, 1), (-1, -1), 0.4, c("D8DCE3")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (1, 1), (-2, -1), "CENTER"), ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
             ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
-        el.append(KeepTogether([tit, t]) if len(lst) <= 3 else tit)
-        if len(lst) > 3:
-            el.append(t)
-    if not linhas:
-        el.append(Paragraph("Nenhuma ação no recorte.", st["cel"]))
+        el += [to, Spacer(1, 4)]
 
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=margem, rightMargin=margem,
-                            topMargin=26 * mm, bottomMargin=13 * mm, title="Relatório · Controle de Prazos",
-                            author="CGAPE")
-    doc.build(el, onFirstPage=topo, onLaterPages=topo)
+        # ações por alerta
+        # fonte maior e observação completa, sem corte em 300 caracteres (pedido
+        # do usuário em 28/12/2026); a coluna Ação ficou mais larga e a linha
+        # só continua na página seguinte (splitInRow) se não couber numa página inteira
+        lc = [util * 0.38, util * 0.16, util * 0.10, util * 0.12, util * 0.11, util * 0.13]
+        for a, lst in grupos(linhas):
+            cor = ALERTA_COR[a]
+            tit = Paragraph(f'<font color="#{cor}">{e(a.upper())}</font> · {len(lst)} '
+                            f'{"ação" if len(lst) == 1 else "ações"} <font size="9" color="#{CINZA}">({e(ALERTA_DESC[a])})</font>',
+                            st["sec"])
+            dados = [[Paragraph(t, st["cab"]) for t in ("Ação", "Órgão · Eixo · Projeto", "Prazo", "Situação",
+                                                        "Status · Responsável", "Investimento")]]
+            for x in lst:
+                desc = f'<b>{e(x["descricao"])}</b>'
+                if x["observacoes"]:
+                    obs = e(x["observacoes"].strip()).replace("\r\n", "\n").replace("\n", "<br/>")
+                    desc += f'<br/><font size="8.5" color="#{CINZA}">Obs.: {obs}</font>'
+                prazo = e(x["data_txt"]) + (f'<br/><font size="8.5" color="#{CINZA}">{e(x["prazo_informado"])}</font>'
+                                            if x["prazo_informado"] else "")
+                dados.append([
+                    Paragraph(desc, st["cel"]),
+                    Paragraph(e(" · ".join(v for v in (x["ministerio"], x["eixo"], x["projeto"]) if v)), st["pq"]),
+                    Paragraph(prazo, st["cel"]),
+                    Paragraph(f'<font color="#{cor}"><b>{e(x["situacao"])}</b></font>', st["cel"]),
+                    Paragraph(e(x["status"] or "—") + f'<br/><font size="8.5" color="#{CINZA}">{e(x["responsavel"])}</font>',
+                              st["cel"]),
+                    Paragraph(e(moeda(x["investimento"])) if x["investimento"] is not None else "–", st["cel"]),
+                ])
+            t = Table(dados, colWidths=lc, repeatRows=1, splitInRow=dividir)
+            t.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), c(NAVY)), ("LINEBELOW", (0, 0), (-1, 0), 2, c(cor)),
+                ("LINEBEFORE", (0, 1), (0, -1), 3, c(cor)),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, c("F7F8FA")]),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.4, c("D8DCE3")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            el.append(KeepTogether([tit, t]) if len(lst) <= 3 else tit)
+            if len(lst) > 3:
+                el.append(t)
+        if not linhas:
+            el.append(Paragraph("Nenhuma ação no recorte.", st["cel"]))
+
+        return el
+
+    from reportlab.platypus.doctemplate import LayoutError
+    for dividir in (0, 1):
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=margem, rightMargin=margem,
+                                topMargin=26 * mm, bottomMargin=13 * mm, title="Relatório · Controle de Prazos",
+                                author="CGAPE")
+        try:
+            doc.build(elementos(dividir), onFirstPage=topo, onLaterPages=topo)
+            break
+        except LayoutError:   # observação maior que uma página: divide a linha
+            if dividir:
+                raise
     return buf.getvalue()
 
 
