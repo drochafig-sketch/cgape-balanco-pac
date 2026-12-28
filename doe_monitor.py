@@ -127,11 +127,53 @@ def _sem_secoes(caminho):
         return False
 
 
-def api_atualizar(dias=None, ver_alertas=False):
-    """Baixa do site oficial as edições dos últimos `dias` dias que ainda não
-    estão na pasta e, havendo novidade, refaz a análise. Devolve
-    {"ok", "mensagem", "doe"}."""
+_RX_DATA_ARQUIVO = re.compile(r"^doe_(\d{4}-\d{2}-\d{2})(?:_suplemento)?_completo\.md$")
+
+
+def _datas_na_pasta(pasta):
+    """Datas que já têm diário (edição normal ou suplemento) na pasta."""
+    from datetime import date
+    datas = set()
+    try:
+        for nome in os.listdir(pasta):
+            m = _RX_DATA_ARQUIVO.match(nome)
+            if m:
+                try:
+                    datas.add(date.fromisoformat(m.group(1)))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return datas
+
+
+def _dias_a_consultar(pasta, hoje, dias=None):
+    """Dias a consultar no site, do mais antigo ao mais novo.
+
+    Com `dias`: os últimos `dias` dias, como sempre foi. Sem `dias` (botão
+    ATUALIZAR DOE), desde 28/12/2026: os últimos DIAS_ATUALIZAR dias sempre
+    (o suplemento pode sair depois) e, além deles, todo dia dos últimos
+    DIAS_MAXIMO que ainda não tem diário na pasta. Antes eram só os últimos 7:
+    com o botão parado de 04/12 a 23/12, os diários de 05 a 16/12 nunca foram
+    baixados. Pasta vazia: só os últimos DIAS_ATUALIZAR."""
     from datetime import timedelta
+    if dias is not None:
+        return [hoje - timedelta(n) for n in range(dias - 1, -1, -1)]
+    tem = _datas_na_pasta(pasta)
+    if not tem:
+        return [hoje - timedelta(n) for n in range(DIAS_ATUALIZAR - 1, -1, -1)]
+    lista = []
+    for n in range(DIAS_MAXIMO - 1, -1, -1):
+        dia = hoje - timedelta(n)
+        if n < DIAS_ATUALIZAR or dia not in tem:
+            lista.append(dia)
+    return lista
+
+
+def api_atualizar(dias=None, ver_alertas=False):
+    """Baixa do site oficial as edições que ainda não estão na pasta e, havendo
+    novidade, refaz a análise. Quais dias: _dias_a_consultar. Devolve {"ok", "mensagem", "doe"}."""
+    automatico = dias is None
     # 1 a DIAS_MAXIMO dias (auditoria de segurança, achado M6): sem teto, um
     # pedido de 100.000 dias faria o CGAPE consultar o site do DOE por horas.
     try:
@@ -152,8 +194,10 @@ def api_atualizar(dias=None, ver_alertas=False):
             return {"ok": False, "mensagem": f"Pasta do DOE inacessível ({pasta}): {exc}"}
         novos, erros, sem = [], [], []
         hoje = relogio.hoje_bahia()
-        for n in range(dias - 1, -1, -1):
-            dia = hoje - timedelta(n)
+        consultar = _dias_a_consultar(pasta, hoje, None if automatico else dias)
+        if automatico and len(consultar) > DIAS_ATUALIZAR:
+            dias = DIAS_MAXIMO   # para a mensagem "nenhum diário novo nos últimos N dias"
+        for dia in consultar:
             try:
                 resp = json.loads(_doe_texto(f"{DOE_SITE}/apifront/portal/edicoes/edicoes_from_data/{dia.isoformat()}"))
                 edicoes = [] if resp.get("erro") else resp.get("itens", [])
@@ -490,7 +534,7 @@ HTML_JANELA = r"""
       <h2 class="doe-titulo" id="doeTituloPrincipal" style="margin:0">DIÁRIO OFICIAL DO ESTADO (DOE)
         <small id="doeMeta">Publicações de todas as secretarias</small></h2>
       <div class="doe-botoes">
-        <button type="button" id="doeAtualizar" title="Baixa do site oficial (dool.egba.ba.gov.br) os diários dos últimos 7 dias que ainda não estão na pasta e refaz a análise">ATUALIZAR DOE</button>
+        <button type="button" id="doeAtualizar" title="Baixa do site oficial (dool.egba.ba.gov.br) os diários que ainda não estão na pasta, desde o último baixado (até 30 dias), e refaz a análise">ATUALIZAR DOE</button>
         <button type="button" id="doeFechar" class="doe-fechar" title="Fechar (Esc)" aria-label="Fechar">×</button>
       </div>
     </header>
