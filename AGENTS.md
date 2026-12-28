@@ -103,3 +103,14 @@ Planilhas, imagens e a pasta "APRESENTAÇÃO - CGAPE" são lidas ao lado do
 ## Onde olhar quando algo der errado
 
 O log fica em `%LOCALAPPDATA%\CGAPE\cgape.log`.
+
+## Economia automática de créditos (roteamento de modelos)
+
+Faça a gestão de modelos de forma **100% automática**, sem esperar o usuário perguntar qual modelo usar:
+
+1. **Triagem silenciosa a cada pedido:** classifique a complexidade da tarefa imediatamente e delegue o trabalho pesado para o subagente do porte certo (`invoke_subagent`):
+   - **Checagens rápidas / listagens / contagens** → `Model="flash_lite"`.
+   - **Buscas em arquivos grandes (`CGAPE - BALANÇO PAC.py`), leitura de logs, edições diretas/mecânicas, execução de `unittest`, build do `.exe` (PyInstaller) e Git** → delegue automaticamente a `research` (leitura) ou `self` (edição/comandos) com **`Model="flash"`**, poupando modelos principais caros.
+   - **Lógica crítica / segurança / bugs complexos** → se a conversa principal estiver em modelo leve (`Helium`/`Hydrogen`), escale automaticamente o núcleo difícil para `invoke_subagent(TypeName="self", Model="pro")` e mantenha testes e build localmente.
+2. **Menos turnos = menos créditos:** agrupe leituras, buscas e edições independentes no mesmo turno e encadeie comandos relacionados no terminal.
+

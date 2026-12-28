@@ -1,0 +1,23 @@
+{
+  "roteador-automatico-modelos": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "hooks\\rodar_hook.bat",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hooks\\rodar_hook.bat",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
