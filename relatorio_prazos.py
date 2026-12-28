@@ -1024,12 +1024,43 @@ def _pptx(linhas, res, info):
 
     # --- slides das ações: fluxo contínuo por alerta (o selo do alerta abre
     # cada grupo e se repete, "continuação", quando o grupo vira de slide) ---
-    def corta(t, n):
-        t = " ".join(str(t or "").split())
-        return t if len(t) <= n else t[:n - 1].rstrip() + "…"
+    # Desde 28/12/2026 (pedido do usuário): fonte maior, observação completa e
+    # nenhum texto cortado. A altura de cada cartão acompanha o texto (estimada
+    # pela largura média da letra); observação maior que o slide continua no
+    # slide seguinte, num cartão marcado "continuação".
+    import textwrap
+
+    PT_TRILHA, PT_DESC, PT_META, PT_OBS = 10, 13, 10, 10.5
+    LARG_ESQ_CM, LARG_DIR_CM = 23.2, 7.8   # área útil de texto dos dois lados
+
+    def quebrar(txt, pt, larg_cm):
+        """[(nº do parágrafo, linha)] do texto quebrado na largura."""
+        por_linha = max(20, int(larg_cm / 2.54 * 72 / (pt * 0.53)))
+        out = []
+        for i, par in enumerate(str(txt or "").replace("\r\n", "\n").split("\n")):
+            out += [(i, l) for l in (textwrap.wrap(par, por_linha) or [""])]
+        return out
+
+    def alt_linhas(n, pt):
+        return cm(n * pt * 1.22 / 72 * 2.54)
+
+    def paragrafos(lin, pt, neg, cor, prefixo=None):
+        """Junta as linhas quebradas de volta nos parágrafos originais."""
+        pars, atual, ultimo = [], None, None
+        for i, l in lin:
+            if i != ultimo:
+                atual = []
+                pars.append(atual)
+                ultimo = i
+            atual.append(l)
+        res = [[(" ".join(p), pt, neg, cor)] for p in pars]
+        if prefixo and res:
+            res[0].insert(0, (prefixo, pt, True, cor))
+        return res
 
     Y_INI, Y_FIM = cm(2.4), H - cm(1.0)
-    ALT_CAB, ALT_ITEM = cm(1.05), cm(2.15)
+    ALT_CAB, ALT_MIN = cm(1.05), cm(2.15)
+    PAD = cm(0.5)   # margens de cima/baixo do cartão + espaço entre cartões
     estado = {"sl": None, "y": Y_FIM}
 
     def novo_slide():
@@ -1054,32 +1085,76 @@ def _pptx(linhas, res, info):
               ancora=MSO_ANCHOR.MIDDLE)
         estado["y"] += ALT_CAB
 
+    def cartao(cor, esq, dir_, alt):
+        sl, y = estado["sl"], estado["y"]
+        caixa(sl, x0, y, W - 2 * x0, alt - cm(0.2), "FFFFFF", linha="D8DCE3")
+        caixa(sl, x0, y, cm(0.18), alt - cm(0.2), cor)
+        texto(sl, x0 + cm(0.4), y + cm(0.05), cm(LARG_ESQ_CM + 0.2), alt - cm(0.3), esq)
+        if dir_:
+            texto(sl, W - x0 - cm(8.2), y + cm(0.05), cm(LARG_DIR_CM + 0.2), alt - cm(0.3), dir_,
+                  alin=PP_ALIGN.RIGHT)
+        estado["y"] += alt
+
     for a, lst in grupos(linhas):
         cor = ALERTA_COR[a]
         for k, x in enumerate(lst):
-            precisa = ALT_ITEM + (ALT_CAB if k == 0 else 0)
-            if estado["sl"] is None or estado["y"] + precisa > Y_FIM:
-                novo_slide()
-                selo_grupo(a, len(lst), k > 0)
-            elif k == 0:
-                selo_grupo(a, len(lst), False)
-            sl, y, alt = estado["sl"], estado["y"], ALT_ITEM
-            caixa(sl, x0, y, W - 2 * x0, alt - cm(0.2), "FFFFFF", linha="D8DCE3")
-            caixa(sl, x0, y, cm(0.18), alt - cm(0.2), cor)
             trilha = " · ".join(v for v in (x["ministerio"], x["eixo"], x["projeto"]) if v)
             meta = f"Status: {x['status'] or '—'}   ·   Responsável: {x['responsavel']}"
-            texto(sl, x0 + cm(0.4), y + cm(0.05), cm(23.4), alt - cm(0.3),
-                  [[(corta(trilha, 140), 9, False, CINZA)],
-                   [(corta(x["descricao"], 170) or "(sem descrição)", 12, True, NAVY)],
-                   [(meta, 9, False, CINZA)]])
-            dir_ = [[(x["situacao"], 14, True, cor)],
-                    [("Prazo: ", 9, False, CINZA), (x["data_txt"], 10, True, NAVY)]]
+            l_tri = quebrar(trilha, PT_TRILHA, LARG_ESQ_CM) if trilha else []
+            l_desc = quebrar(x["descricao"] or "(sem descrição)", PT_DESC, LARG_ESQ_CM)
+            l_meta = quebrar(meta, PT_META, LARG_ESQ_CM)
+            l_obs = quebrar(x["observacoes"], PT_OBS, LARG_ESQ_CM) if x["observacoes"] else []
+            topo = (paragrafos(l_tri, PT_TRILHA, False, CINZA) + paragrafos(l_desc, PT_DESC, True, NAVY)
+                    + paragrafos(l_meta, PT_META, False, CINZA))
+            alt_topo = (alt_linhas(len(l_tri), PT_TRILHA) + alt_linhas(len(l_desc), PT_DESC)
+                        + alt_linhas(len(l_meta), PT_META))
+
+            dir_ = [[(x["situacao"], 15, True, cor)],
+                    [("Prazo: ", 10, False, CINZA), (x["data_txt"], 11, True, NAVY)]]
+            alt_dir = alt_linhas(1, 15) + alt_linhas(1, 11)
             if x["prazo_informado"]:
-                dir_[1].append((f"  ({corta(x['prazo_informado'], 30)})", 8, False, CINZA))
+                l_pi = quebrar(f"({x['prazo_informado']})", 9.5, LARG_DIR_CM)
+                dir_ += paragrafos(l_pi, 9.5, False, CINZA)
+                alt_dir += alt_linhas(len(l_pi), 9.5)
             if x["investimento"] is not None:
-                dir_.append([(moeda(x["investimento"]), 11, True, VERMELHO)])
-            texto(sl, W - x0 - cm(8.2), y + cm(0.05), cm(8.0), alt - cm(0.3), dir_, alin=PP_ALIGN.RIGHT)
-            estado["y"] += alt
+                dir_.append([(moeda(x["investimento"]), 12, True, VERMELHO)])
+                alt_dir += alt_linhas(1, 12)
+
+            # cabe o cartão inteiro (ou ao menos o topo + 3 linhas da obs) aqui?
+            primeiro, resto = True, l_obs
+            selo_feito = k > 0          # o selo abre o grupo (1ª ação) e cada slide novo
+            while primeiro or resto:
+                if estado["sl"] is None:
+                    novo_slide()
+                    selo_grupo(a, len(lst), k > 0 or not primeiro)
+                    selo_feito = True
+                fresco = estado["y"] <= Y_INI + ALT_CAB   # nada no slide além do selo
+                cab = 0 if selo_feito else ALT_CAB
+                base = alt_topo if primeiro else alt_linhas(len(l_desc), PT_DESC)
+                livre = Y_FIM - estado["y"] - cab - base - PAD
+                cabe_obs = max(0, int(livre / alt_linhas(1, PT_OBS)))
+                nao_cabe = cabe_obs < min(len(resto), 3) or \
+                    (primeiro and estado["y"] + cab + max(alt_dir, base) + PAD > Y_FIM)
+                if nao_cabe and not fresco:
+                    novo_slide()
+                    selo_grupo(a, len(lst), k > 0 or not primeiro)
+                    selo_feito = True
+                    continue
+                if not selo_feito:
+                    selo_grupo(a, len(lst), False)
+                    selo_feito = True
+                if fresco:
+                    cabe_obs = max(cabe_obs, 3)   # slide novo: sempre avança, sem laço infinito
+                pedaco, resto = resto[:cabe_obs], resto[cabe_obs:]
+                obs_pars = paragrafos(pedaco, PT_OBS, False, "4A5568",
+                                      prefixo="Obs.: " if primeiro else "Obs. (continuação): ")
+                if primeiro:
+                    alt = max(ALT_MIN, max(alt_topo + alt_linhas(len(pedaco), PT_OBS), alt_dir) + PAD)
+                    cartao(cor, topo + obs_pars, dir_, alt)
+                else:
+                    alt = base + alt_linhas(len(pedaco), PT_OBS) + PAD
+                    cartao(cor, paragrafos(l_desc, PT_DESC, True, NAVY) + obs_pars, None, alt)
+                primeiro = False
     if not linhas:
         texto(sl, x0, cm(8), cm(20), cm(1), [[("Nenhuma ação no recorte.", 14, False, CINZA)]])
 
