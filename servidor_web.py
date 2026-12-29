@@ -615,7 +615,7 @@ _api("prazos_exportar_excel", _rota_binario(pac._api_prazos_exportar_excel, XLSX
 _api("prazos_relatorio", _rota_binario(pac._api_prazos_relatorio, None, "PRZ", disposicao="attachment"))
 
 # Diário Oficial (DOE, doe_monitor.py) — 26/11/2026
-for _nome in ("doe_dados", "doe_atualizar"):
+for _nome in ("doe_dados", "doe_atualizar", "doe_cruzamento"):
     _api(_nome, _rota_json(getattr(pac, "_api_" + _nome), "DOE"))
 
 # Painel de Gestão do Administrador (painel_admin.py) — 11/12/2026

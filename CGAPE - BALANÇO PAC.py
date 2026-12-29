@@ -21101,6 +21101,70 @@ def _api_doe_atualizar(dias=None):
     return _modulo_doe().api_atualizar(dias, ver_alertas=acesso.pode_alerta_doe(_sessao_atual()))
 
 
+# Cruzamento do DOE com as bases (pedido do usuário em 29/12/2026): liga os
+# atos de licitações e contratos às ações do PAC, do Monitoramento e do
+# Controle de Prazos (doe_cruzamento.py). Só entram as bases que o usuário
+# pode ver (seções PAC, MON e PRZ); o resultado fica em cache até mudar o
+# DOE ou alguma base.
+_CACHE_CRUZAMENTO = {"chave": None, "ligacoes": None}
+
+
+def _acoes_para_cruzamento(secoes):
+    import doe_cruzamento as dc
+    acoes, bases = [], []
+    if "PAC" in secoes:
+        textos = [c for c in df.columns if any(p in c for p in ("OBSERVAC", "DETALHE STATUS", "PROPOSTA",
+                                                                 "PENDENCIA", "PROVIDENCIA"))]
+        acoes += dc.acoes_pac(df, dict(id=col_item, titulo=col_objeto, municipio=col_municipio,
+                                       executor=col_executor, secretaria=col_orgao,
+                                       empresa=col_empresa_contratada, textos=textos))
+        bases.append("PAC")
+    if "MON" in secoes:
+        planilha = caminho_recurso("Ações do Cronograma.xlsx")
+        if os.path.exists(planilha):
+            acoes += dc.acoes_monitoramento(
+                planilha, dc.ler_de_para(caminho_recurso("DE-PARA SECRETARIA EXECUTOR.xlsx")))
+            bases.append("Monitoramento")
+    if "PRZ" in secoes:
+        try:
+            acoes += dc.acoes_prazos(_modulo_controle_prazos()._carregar()[0].get("itens", []))
+            bases.append("Controle de Prazos")
+        except Exception as erro:   # sem o cadastro, o cruzamento segue com as outras bases
+            log.warning("Cruzamento do DOE sem o Controle de Prazos: %s", erro)
+    return acoes, bases
+
+
+def _mtime_ou_zero(caminho):
+    try:
+        return os.path.getmtime(caminho)
+    except OSError:
+        return 0
+
+
+def _api_doe_cruzamento():
+    if not _secao_liberada("DOE"):
+        return dict(_SEM_ACESSO_DOE)
+    try:
+        import doe_cruzamento as dc
+        doe = _modulo_doe()
+        dados = doe.carregar()
+        if not dados:
+            return {"ok": False, "mensagem": "Ainda não há diários na pasta do DOE."}
+        secoes = tuple(s for s in ("PAC", "MON", "PRZ") if _secao_liberada(s))
+        prz = _modulo_controle_prazos()
+        chave = (secoes, dados.get("gerado_em"), id(df),
+                 _mtime_ou_zero(caminho_recurso("Ações do Cronograma.xlsx")),
+                 _mtime_ou_zero(prz.caminho_dados()))
+        if _CACHE_CRUZAMENTO["chave"] != chave:
+            acoes, bases = _acoes_para_cruzamento(secoes)
+            _CACHE_CRUZAMENTO.update(chave=chave, ligacoes=dc.cruzar(dados.get("diarios", []), acoes),
+                                     bases=bases)
+        return {"ok": True, "ligacoes": _CACHE_CRUZAMENTO["ligacoes"], "bases": _CACHE_CRUZAMENTO["bases"]}
+    except Exception as erro:
+        log.exception("Erro no cruzamento do DOE com as bases")
+        return {"ok": False, "mensagem": f"Erro ao cruzar o DOE com as bases: {erro}"}
+
+
 # Cadastro do Controle de Prazos no próprio sistema (pedido do usuário em
 # 25/11/2026): a permissão é conferida AQUI, no Python — a tela só esconde os
 # botões; quem não é editor (acesso.EDITORES_PRAZOS) nunca grava.
@@ -21977,6 +22041,9 @@ def abrir_interface_filtros(df_base):
 
         def doe_atualizar(self, dias=None):
             return _api_doe_atualizar(dias)
+
+        def doe_cruzamento(self):
+            return _api_doe_cruzamento()
 
         # Login (25/11/2026) — ver acesso.py e montar_html_login
         def login(self, usuario=None, senha=None):

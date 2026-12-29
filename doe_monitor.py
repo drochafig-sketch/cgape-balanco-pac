@@ -667,6 +667,14 @@ HTML_JANELA = r"""
   .doe-tabela td.trecho { min-width:28em; }
   .doe-tabela mark { background:#FFE082; color:#000; font-weight:700; padding:0 2px; border-radius:3px; }
   .doe-lista { margin:0; padding-left:18px; font-size:13px; line-height:1.6; }
+  /* cruzamento com as bases (29/12/2026) */
+  .doe-cruz-filtros { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-bottom:10px; font-size:12.5px; color:var(--cor-texto-secundario); }
+  .doe-cruz-filtros label { display:flex; gap:6px; align-items:center; font-weight:700; }
+  .doe-cruz-filtros select { font:inherit; color:var(--cor-texto-primario); background:var(--cor-card); border:1px solid var(--cor-card-elevado); border-radius:8px; padding:5px 8px; }
+  .doe-cruz-filtros span { flex:1; min-width:320px; }
+  .doe-tabela td.doe-cruz-acao { min-width:18em; max-width:28em; }
+  .doe-tabela td.doe-cruz-ato { min-width:28em; }
+  .doe-tabela td small { color:var(--cor-texto-secundario); }
   .doe-btn-cab { font-weight:800; }
   /* cartão DOE na barra de botões dos dashes: mesma classe do vizinho */
   @media (max-width:900px) { .doe-kpis { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
@@ -678,8 +686,10 @@ HTML_JANELA = r"""
   if (!overlay) return;
   document.body.appendChild(overlay);
   var DOE = null, carregando = null, deHome = false;
+  // cruzamento com as bases (29/12/2026): carregado só ao abrir a aba
+  var CRUZ = null, carregandoCruz = null;
   var LS_SEC = "cgapeDoeSecretariasV1";
-  var E = {assin: false, dias: [], busca: "", aba: "atos", ordem: {}, sec: lerSec()};
+  var E = {assin: false, dias: [], busca: "", aba: "atos", ordem: {}, sec: lerSec(), cBase: "", cNivel: ""};
   var LIMITE = 1500;
 
   function lerSec() { try { var v = JSON.parse(localStorage.getItem(LS_SEC) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -722,6 +732,27 @@ HTML_JANELA = r"""
       DOE = r.doe; montarControles(); return DOE;
     }, function (e) { carregando = null; mostrarErro("Erro ao ler o DOE: " + e); return null; });
     return carregando;
+  }
+  function carregarCruz() {
+    if (CRUZ || carregandoCruz) return;
+    carregandoCruz = api("doe_cruzamento").then(function (r) {
+      carregandoCruz = null;
+      CRUZ = r && r.ok ? r : {ligacoes: [], bases: [], erro: (r && r.mensagem) || "Não foi possível cruzar o DOE com as bases."};
+      render();
+    }, function (e) { carregandoCruz = null; CRUZ = {ligacoes: [], bases: [], erro: "Erro ao cruzar o DOE com as bases: " + e}; render(); });
+  }
+  function linhasCruz() {
+    if (!CRUZ) return [];
+    var dias = {};
+    diasFiltrados().forEach(function (d) { dias[chaveDia(d)] = rotDia(d); });
+    return CRUZ.ligacoes.filter(function (a) {
+      var k = a.data + (a.suplemento ? "_s" : "");
+      if (!(k in dias) || !passaSec(a)) return false;
+      if (E.cBase && a.base !== E.cBase) return false;
+      if (E.cNivel && a.nivel !== E.cNivel) return false;
+      return passaBusca([a.secretaria, a.tipo, a.sei, a.objeto, a.empresa, a.valor, a.nivel, a.motivo, a.base,
+                         a.acao_id, a.acao, a.municipio, a.executor, a.empresa_base]);
+    }).map(function (a) { return Object.assign({_data: a.data, _dia: dias[a.data + (a.suplemento ? "_s" : "")]}, a); });
   }
   function mostrarErro(msg) {
     document.getElementById("doeConteudo").innerHTML = '<div class="doe-vazio">' + esc(msg) + "</div>";
@@ -819,7 +850,8 @@ HTML_JANELA = r"""
   }
 
   var ABAS = [
-    ["atos", "Nomeações e exonerações"], ["licitacoes", "Licitações e contratos"], ["decretos", "Decretos"],
+    ["atos", "Nomeações e exonerações"], ["licitacoes", "Licitações e contratos"],
+    ["cruzamento", "Cruzamento com as bases"], ["decretos", "Decretos"],
     ["casa_civil", "Portarias da Casa Civil"], ["colegiados", "Conselhos e comissões"], ["sobre", "Sobre os dados"]
   ];
   var ABA_ALERTA = ["alertas", "⚠ Alerta de nomes"];
@@ -831,6 +863,8 @@ HTML_JANELA = r"""
            ["simbolo", "Símbolo"], ["lotacao", "Lotação"], ["orgao", "Órgão (no ato)"]],
     licitacoes: [["_data", "Diário"], ["secretaria", "Secretaria"], ["tipo", "Tipo"], ["empresa", "Empresa"],
                  ["objeto", "Objeto / resumo"], ["valor", "Valor"], ["sei", "Processo SEI"], ["data", "Data"]],
+    cruzamento: [["_data", "Diário"], ["nivel", "Ligação"], ["acao", "Ação na base"], ["tipo", "Ato no DOE"],
+                 ["valor", "Valor"], ["sei", "Processo SEI"]],
     decretos: [["_data", "Diário"], ["tipo", "Tipo"], ["numero", "Número"], ["data", "Data"], ["ementa", "Resumo (ementa)"]],
     casa_civil: [["_data", "Diário"], ["numero", "Número / data"], ["texto", "Resumo"]],
     colegiados: [["_data", "Diário"], ["orgao", "Órgão"], ["colegiado", "Colegiado / encargo"], ["membros", "Nomeados"]]
@@ -840,7 +874,10 @@ HTML_JANELA = r"""
     if (!DOE) return;
     var cont = {};
     if (E.aba === "alertas" && !DOE.ver_alertas) E.aba = "atos";
-    abas().forEach(function (a) { if (a[0] !== "sobre") cont[a[0]] = linhas(a[0]); });
+    abas().forEach(function (a) {
+      if (a[0] === "cruzamento") { if (CRUZ) cont.cruzamento = linhasCruz(); }
+      else if (a[0] !== "sobre") cont[a[0]] = linhas(a[0]);
+    });
     alerta();
     var nom = cont.atos.filter(function (a) { return a.tipo === "Nomeação"; }).length;
     var soma = cont.licitacoes.reduce(function (s, a) { var v = valorNum(a.valor); return s + (v || 0); }, 0);
@@ -860,6 +897,18 @@ HTML_JANELA = r"""
         "<li>Dias de terça a sábado sem diário na pasta: " + esc(DOE.sem_arquivo.join(", ") || "nenhum") + ".</li></ul>";
       return;
     }
+    var aviso = "";
+    if (E.aba === "cruzamento") {
+      if (!CRUZ) { alvo.innerHTML = '<div class="doe-vazio">Cruzando os atos do DOE com as bases… pode levar alguns segundos.</div>'; carregarCruz(); return; }
+      if (CRUZ.erro) { alvo.innerHTML = '<div class="doe-vazio">' + esc(CRUZ.erro) + "</div>"; return; }
+      var opc = function (v, rot, atual) { return '<option value="' + esc(v) + '"' + (v === atual ? " selected" : "") + ">" + esc(rot) + "</option>"; };
+      aviso = '<div class="doe-cruz-filtros"><label>Base <select id="doeCruzBase">' + opc("", "Todas as bases", E.cBase) +
+        CRUZ.bases.map(function (b) { return opc(b, b, E.cBase); }).join("") + '</select></label>' +
+        '<label>Ligação <select id="doeCruzNivel">' + opc("", "Confirmadas e prováveis", E.cNivel) +
+        opc("Confirmado", "Só confirmadas (mesmo SEI)", E.cNivel) + opc("Provável", "Só prováveis", E.cNivel) + "</select></label>" +
+        '<span>Atos de licitações e contratos do DOE ligados a ações de ' + esc(CRUZ.bases.join(", ") || "nenhuma base") +
+        '. <b>Confirmado</b>: mesmo processo SEI. <b>Provável</b>: mesmo contrato ou empresa, com o mesmo órgão e a empresa ou o município da ação citados no ato — confira antes de usar.</span></div>';
+    }
     var lista = cont[E.aba], cols = COLS[E.aba].filter(function (c) { return !(E.dias.length === 1 && c[0] === "_data"); });
     var o = E.ordem[E.aba];
     if (o) {
@@ -871,7 +920,6 @@ HTML_JANELA = r"""
     } else if (E.dias.length !== 1) {
       lista = lista.slice().sort(function (a, b) { return a._data < b._data ? 1 : a._data > b._data ? -1 : 0; });
     }
-    var aviso = "";
     if ((E.aba === "decretos" || E.aba === "casa_civil" || E.aba === "colegiados" || E.aba === "alertas") && E.sec.length) {
       aviso = '<div class="doe-aviso">O filtro de secretarias não se aplica a esta aba.</div>';
     }
@@ -896,6 +944,13 @@ HTML_JANELA = r"""
       return "<tr>" + cols.map(function (c) {
         var v = a[c[0]];
         if (c[0] === "_data") return '<td class="nowrap">' + esc(a._dia) + "</td>";
+        if (E.aba === "cruzamento") {
+          if (c[0] === "nivel") return '<td><span class="doe-tag ' + (v === "Confirmado" ? "nom" : "cit") + '">' + esc(v) + "</span><br><small>" + esc(a.motivo) + "</small></td>";
+          if (c[0] === "acao") return '<td class="doe-cruz-acao"><small>' + esc(a.base) + " · " + esc(a.acao_id) + "</small><br><b>" + esc(a.acao) + "</b><br><small>" +
+            esc([a.municipio, a.executor, a.empresa_base].filter(Boolean).join(" · ")) + "</small></td>";
+          if (c[0] === "tipo") return '<td class="doe-cruz-ato"><b>' + esc(a.tipo) + "</b><br><small>" + esc(a.secretaria) + (a.empresa && a.empresa !== "—" ? " · " + esc(a.empresa) : "") +
+            "</small><br>" + esc(a.objeto) + "</td>";
+        }
         if (c[0] === "tipo" && E.aba === "atos") return '<td><span class="doe-tag ' + (v === "Nomeação" ? "nom" : "exo") + '">' + esc(v) + "</span></td>";
         if (c[0] === "valor") return '<td class="num">' + esc(v) + "</td>";
         if (E.aba === "alertas" && c[0] === "tipo") return '<td><span class="doe-tag ' + (v === "Nomeação" ? "nom" : v === "Exoneração" ? "exo" : "cit") + '">' + esc(v) + "</span></td>";
@@ -971,6 +1026,10 @@ HTML_JANELA = r"""
   document.getElementById("doeAbas").onclick = function (ev) {
     var b = ev.target.closest("button[data-aba]"); if (!b) return; E.aba = b.dataset.aba; render();
   };
+  document.getElementById("doeConteudo").onchange = function (ev) {
+    if (ev.target.id === "doeCruzBase") { E.cBase = ev.target.value; render(); }
+    if (ev.target.id === "doeCruzNivel") { E.cNivel = ev.target.value; render(); }
+  };
   document.getElementById("doeConteudo").onclick = function (ev) {
     var lk = ev.target.closest("[data-assin]");
     if (lk) { ev.preventDefault(); E.assin = lk.dataset.assin === "1"; render(); return; }
@@ -1006,7 +1065,7 @@ HTML_JANELA = r"""
     var b = this; b.disabled = true; b.textContent = "ATUALIZANDO…";
     status("Baixando do site oficial os diários dos últimos dias que faltam e refazendo a análise… pode levar alguns minutos.");
     api("doe_atualizar").then(function (r) {
-      if (r && r.doe) { DOE = r.doe; montarControles(); render(); }
+      if (r && r.doe) { DOE = r.doe; CRUZ = null; montarControles(); render(); }
       status((r && r.mensagem) || "Sem resposta.", !(r && r.ok));
     }, function (e) { status("Erro ao atualizar o DOE: " + e, true); })
       .then(function () { b.disabled = false; b.textContent = "ATUALIZAR DOE"; });
