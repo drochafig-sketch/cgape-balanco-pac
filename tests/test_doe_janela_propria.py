@@ -27,6 +27,12 @@ class TestDoeJanelaPropria(unittest.TestCase):
         self.assertIn('api("doe_janela_fechar")', js)
         self.assertIn("window.PAC_MODO_WEB", js)
 
+    def test_janela_propria_espera_a_ponte_do_desktop(self):
+        # 29/12/2026: a janela própria pedia os dados antes do pywebview
+        # existir e caía no fetch do site ("<!DOCTYPE ... is not valid JSON").
+        js = doe_monitor.HTML_JANELA
+        self.assertIn("window.DOE_JANELA_PROPRIA && !(window.pywebview && window.pywebview.api)", js)
+
     def test_api_desktop_tem_os_metodos(self):
         with open(os.path.join(RAIZ, "CGAPE - BALANÇO PAC.py"), encoding="utf-8") as f:
             fonte = f.read()

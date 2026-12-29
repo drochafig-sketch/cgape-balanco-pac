@@ -696,7 +696,10 @@ HTML_JANELA = r"""
   function gravarSec() { try { localStorage.setItem(LS_SEC, JSON.stringify(E.sec)); } catch (e) {} }
   async function api(nome) {
     var args = Array.prototype.slice.call(arguments, 1);
-    if (window.pywebview && !window.pywebview.api) {   // desktop: ponte ainda subindo
+    // desktop: ponte ainda subindo. Na janela própria (29/12/2026) o pedido sai
+    // antes até de window.pywebview existir — espera também nesse caso.
+    if ((window.pywebview && !window.pywebview.api) ||
+        (window.DOE_JANELA_PROPRIA && !(window.pywebview && window.pywebview.api))) {
       await new Promise(function (ok) { window.addEventListener("pywebviewready", ok, {once: true}); });
     }
     if (window.pywebview && window.pywebview.api && window.pywebview.api[nome]) {
