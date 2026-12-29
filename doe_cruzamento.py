@@ -8,7 +8,8 @@ Regras (decididas com o usuário: ligações seguras + prováveis, marcadas):
 
   - CONFIRMADO: o mesmo número de processo SEI no ato e na ação (coluna
     "Processo SEI" ou qualquer texto da ação, como Observações).
-  - PROVÁVEL, por contrato: o mesmo número de contrato (ex.: 015/2019) E o
+  - PROVÁVEL, por contrato: o mesmo número de contrato (ex.: 015/2019, ou
+    151-CT222-2026 no formato da SEINFRA) E o
     órgão compatível (sigla do executor/secretaria da ação no ato) E a
     empresa da ação citada no ato (ação sem empresa: o município). O mesmo
     número se repete entre unidades de um órgão. Num contrato com várias
@@ -31,6 +32,9 @@ SEI = re.compile(r"\d{3}\.\d{3,5}\.?\d{4}\.\d{7}-\d{2}")
 CONTRATO_DOE = re.compile(
     r"(?i)\bCONTRATO\b[^0-9]{0,40}?(?:N[º°o.]*\s*)?(\d{1,4})\s*/\s*(\d{2,4})\b")
 CONTRATO_BASE = re.compile(r"(\d{1,4})\s*/\s*(\d{2,4})")
+# formato da SEINFRA (29/12/2026): "151-CT222-2026/SEINFRA" no DOE e
+# "151-CT222-2026*" na base, também com "/", travessão ou espaços
+CONTRATO_CT = re.compile(r"(?<!\d)(\d{1,4})\s*[-–]\s*CT\s*(\d{1,4})\s*[-/–]\s*(\d{4}|\d{2})(?!\d)", re.I)
 SUFIXOS_EMPRESA = re.compile(r"\b(LTDA|EIRELI|S A|SA|ME|EPP|CIA|COMPANHIA|SOCIEDADE ANONIMA)\b")
 SIGLA = re.compile(r"\(([A-Z][A-Z0-9/\-]{1,14})\)")
 MIN_EMPRESA = 8     # nome da empresa (sem sufixos) com menos letras não liga
@@ -64,12 +68,21 @@ def chave_contrato(numero: str, ano: str) -> str:
     return f"{int(numero)}/{_ano4(ano)}"
 
 
+def _contratos_ct(texto):
+    """(chaves no formato da SEINFRA, texto sem esses trechos) — o número do
+    meio ("CT157/2025") não pode virar um contrato à parte."""
+    chaves = {f"{int(n)}-CT{int(ct)}/{_ano4(a)}" for n, ct, a in CONTRATO_CT.findall(texto)}
+    return chaves, CONTRATO_CT.sub(" ", texto)
+
+
 def contratos_base(texto) -> set:
-    return {chave_contrato(n, a) for n, a in CONTRATO_BASE.findall(str(texto or ""))}
+    chaves, resto = _contratos_ct(str(texto or ""))
+    return chaves | {chave_contrato(n, a) for n, a in CONTRATO_BASE.findall(resto)}
 
 
 def contratos_doe(texto) -> set:
-    return {chave_contrato(n, a) for n, a in CONTRATO_DOE.findall(str(texto or ""))}
+    chaves, resto = _contratos_ct(str(texto or ""))
+    return chaves | {chave_contrato(n, a) for n, a in CONTRATO_DOE.findall(resto)}
 
 
 def chave_empresa(nome) -> str:

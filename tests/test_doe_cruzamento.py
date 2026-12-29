@@ -72,6 +72,29 @@ class TesteRegras(unittest.TestCase):
         ato = {"tipo": "1º TERMO ADITIVO AO CONTRATO Nº 001/2026", "objeto": "cadeiras de rodas. Salvador - BA, 21/12/2026"}
         self.assertEqual(dc.cruzar([diario(ato)], [a]), [])
 
+    def test_contrato_no_formato_da_seinfra(self):
+        # 29/12/2026: "151-CT222-2026/SEINFRA" no DOE e "151-CT222-2026*" na base
+        k = "151-CT222/2026"
+        for txt in ("151-CT222-2026*", "151–CT222-2026", "151 -CT 222-2026", "151-CT222/2026"):
+            self.assertEqual(dc.contratos_base(txt), {k}, txt)
+        self.assertEqual(dc.contratos_doe("RESUMO DO CONTRATO DE EMPREITADA Nº 151-CT222-2026/SEINFRA"), {k})
+        self.assertEqual(dc.contratos_doe("Termo Aditivo ao Contrato nº 021-CT157/2025"), {"21-CT157/2025"})
+        # o número do meio não vira um contrato "157/2025" à parte
+        self.assertEqual(dc.contratos_base("021-CT157/2025*"), {"21-CT157/2025"})
+        self.assertEqual(dc.contratos_base("CT N.º 002/2026"), {"2/2026"})
+
+    def test_contrato_seinfra_liga_com_orgao_e_empresa(self):
+        a = dc.acao("Monitoramento", "COAPI_II-647", "Lote 18", "Alagoinhas", "SEINFRA", "SEINFRA",
+                    empresa="QG CONSTRUÇÕES E ENGENHARIA LTDA", contratos=dc.contratos_base("151-CT222-2026*"))
+        outra = dc.acao("Monitoramento", "COAPI_II-650", "Lote 21", "Alagoinhas", "SEINFRA", "SEINFRA",
+                        empresa="QG CONSTRUÇÕES E ENGENHARIA LTDA", contratos=dc.contratos_base("149-CT220-2026*"))
+        ato = {"secretaria": "Secretaria de Infraestrutura (SEINFRA)",
+               "tipo": "RESUMO DO CONTRATO DE EMPREITADA Nº 151-CT222-2026/SEINFRA",
+               "empresa": "QG CONSTRUÇÕES E ENGENHARIA LTDA", "objeto": "Pavimentação (Alagoinhas)"}
+        r = dc.cruzar([diario(ato)], [a, outra])
+        self.assertEqual([(x["acao_id"], x["motivo"]) for x in r],
+                         [("COAPI_II-647", "Contrato nº 151-CT222/2026, órgão e empresa")])
+
     def test_siglas_ignoram_palavras_comuns(self):
         self.assertEqual(dc.siglas("14 - Gov. Estado - CONDER"), {"CONDER"})
         self.assertEqual(dc.siglas("CONV/PREF/SESAB"), {"SESAB"})
