@@ -10806,14 +10806,7 @@ html[data-tema="escuro"] .home-cartao-prazos:hover, html[data-tema="escuro"] .ho
     if doe_liberado:
         try:
             injetar = (
-                "<style>\n"
-                "#doe-overlay { --cor-fundo:#EDEFF3; --cor-card:#FFFFFF; --cor-card-elevado:#F2F4F7;"
-                " --cor-texto-primario:#0B1F3F; --cor-texto-secundario:#5B6576; --cor-texto-terciario:#8C97A6;"
-                " --cor-acento-teal:#0B5CAD; --cor-acento-teal-texto:#0B5CAD;"
-                " --fonte:'Roboto', 'Segoe UI', Arial, sans-serif; }\n"
-                "html[data-tema=\"escuro\"] #doe-overlay { --cor-fundo:#0A1628; --cor-card:#13233B;"
-                " --cor-card-elevado:#1C304D; --cor-texto-primario:#EAF0F7; --cor-texto-secundario:#AEBBCD;"
-                " --cor-texto-terciario:#8D9CB2; --cor-acento-teal:#2371C6; --cor-acento-teal-texto:#7DBBF3; }\n"
+                "<style>\n" + _modulo_doe().CSS_CORES +
                 "</style>\n" + _modulo_doe().HTML_JANELA
             )
             pagina = pagina.replace("</body>", injetar + "\n</body>", 1)
@@ -21682,6 +21675,100 @@ def abrir_interface_filtros(df_base):
             threading.Timer(0.1, _navegar_quando_livre).start()
         return caminho
 
+    # DOE em janela própria do Windows — pedido do usuário em 29/12/2026:
+    # poder deixar o DOE numa tela secundária e continuar usando o resto do
+    # programa. Uma janela só: clicar de novo em DOE traz a que já está
+    # aberta para a frente. Fecha junto com a janela principal e no "Sair".
+    estado_doe = {"janela": None, "minimizada": False}
+
+    # Entrega do retorno da API à prova de troca de tela — ver o comentário
+    # perto do create_window da janela principal (20/11/2026).
+    _padrao_entrega = re.compile(
+        r'^window\.pywebview\._returnValuesCallbacks\["([^"]*)"\]\["([^"]*)"\]\((.*)\)$',
+        re.DOTALL)
+
+    def _proteger_entrega_js(win):
+        original = win.evaluate_js
+
+        def _evaluate_js_seguro(script, *args, **kwargs):
+            casou = _padrao_entrega.match(script) if isinstance(script, str) else None
+            if casou:
+                func, id_valor, retorno = casou.groups()
+                script = (
+                    "(function(){var p=window.pywebview,m=p&&p._returnValuesCallbacks,"
+                    f'f=m&&m["{func}"],c=f&&f["{id_valor}"];if(typeof c==="function")c({retorno});}})()'
+                )
+            return original(script, *args, **kwargs)
+
+        win.evaluate_js = _evaluate_js_seguro
+
+    def _abrir_janela_doe():
+        if not _secao_liberada("DOE"):
+            return {"ok": False, "erro": "Sem acesso ao DOE."}
+        existente = estado_doe["janela"]
+        if existente is not None:
+            try:
+                if estado_doe["minimizada"]:
+                    existente.restore()
+                existente.show()
+                existente.on_top = True     # traz para a frente...
+                existente.on_top = False    # ...sem prender por cima das outras
+                return {"ok": True, "ja_aberta": True}
+            except Exception as exc:
+                log.warning("Janela do DOE não respondeu; abrindo outra: %s", exc)
+                estado_doe["janela"] = None
+        caminho = os.path.join(
+            tempfile.gettempdir(), f"pac_doe_janela_{os.getpid()}.html")
+        arquivos_temp_telas["doe_janela"] = caminho
+        with open(caminho, "w", encoding="utf-8") as f:
+            f.write(_modulo_doe().pagina_janela_propria())
+        nova = webview.create_window(
+            "CGAPE - DIÁRIO OFICIAL (DOE)",
+            url=caminho,
+            js_api=APIFiltros(),
+            width=1500,
+            height=900,
+            background_color="#0A1628",
+        )
+        _proteger_entrega_js(nova)
+
+        def _ao_fechar():
+            if estado_doe["janela"] is nova:
+                estado_doe["janela"] = None
+
+        def _minimizou():
+            estado_doe["minimizada"] = True
+
+        def _voltou():
+            estado_doe["minimizada"] = False
+
+        nova.events.closed += _ao_fechar
+        nova.events.minimized += _minimizou
+        nova.events.restored += _voltou
+        nova.events.maximized += _voltou
+        estado_doe["janela"] = nova
+        estado_doe["minimizada"] = False
+        return {"ok": True}
+
+    def _fechar_janela_doe(atraso=0.0):
+        # atraso: quando o pedido vem da própria janela do DOE (botão ×),
+        # deixa a resposta da chamada chegar antes de destruí-la.
+        alvo = estado_doe["janela"]
+        if alvo is None:
+            return
+        estado_doe["janela"] = None
+
+        def _destruir():
+            try:
+                alvo.destroy()
+            except Exception:
+                pass
+
+        if atraso:
+            threading.Timer(atraso, _destruir).start()
+        else:
+            _destruir()
+
     class APIFiltros:
         # Ponte entre o JS do painel e as funções Python já existentes.
         # NÃO usa mais nenhum diálogo do Tkinter (messagebox/filedialog/
@@ -22045,6 +22132,14 @@ def abrir_interface_filtros(df_base):
         def doe_cruzamento(self):
             return _api_doe_cruzamento()
 
+        # DOE em janela própria do Windows (29/12/2026) — ver _abrir_janela_doe
+        def doe_janela_abrir(self):
+            return _abrir_janela_doe()
+
+        def doe_janela_fechar(self):
+            _fechar_janela_doe(atraso=0.2)
+            return {"ok": True}
+
         # Login (25/11/2026) — ver acesso.py e montar_html_login
         def login(self, usuario=None, senha=None):
             return _api_login(usuario, senha)
@@ -22056,6 +22151,7 @@ def abrir_interface_filtros(df_base):
             return _api_acesso_livre()
 
         def sair(self):
+            _fechar_janela_doe()
             return _api_sair()
 
         def prazos_dados(self):
@@ -22177,22 +22273,10 @@ def abrir_interface_filtros(df_base):
     # instante ANTES dessa entrega. Aqui a entrega só chama o callback se ele
     # ainda existir; na página nova ela vira um não-faz-nada (quem pediu o
     # valor era a página que já saiu).
-    _padrao_entrega = re.compile(
-        r'^window\.pywebview\._returnValuesCallbacks\["([^"]*)"\]\["([^"]*)"\]\((.*)\)$',
-        re.DOTALL)
-    _evaluate_js_original = janela.evaluate_js
-
-    def _evaluate_js_seguro(script, *args, **kwargs):
-        casou = _padrao_entrega.match(script) if isinstance(script, str) else None
-        if casou:
-            func, id_valor, retorno = casou.groups()
-            script = (
-                "(function(){var p=window.pywebview,m=p&&p._returnValuesCallbacks,"
-                f'f=m&&m["{func}"],c=f&&f["{id_valor}"];if(typeof c==="function")c({retorno});}})()'
-            )
-        return _evaluate_js_original(script, *args, **kwargs)
-
-    janela.evaluate_js = _evaluate_js_seguro
+    _proteger_entrega_js(janela)
+    # Fechar a janela principal fecha também a do DOE (senão o programa
+    # continuaria rodando só com ela) — 29/12/2026.
+    janela.events.closed += lambda: _fechar_janela_doe()
     # No Windows, o pywebview usa o WebView2 (motor do Edge) por padrão,
     # já presente de fábrica no Windows 10/11 — não exige instalar nada
     # além do pacote "pywebview" (pip install pywebview) para empacotar

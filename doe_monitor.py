@@ -1070,7 +1070,14 @@ HTML_JANELA = r"""
     }, function (e) { status("Erro ao atualizar o DOE: " + e, true); })
       .then(function () { b.disabled = false; b.textContent = "ATUALIZAR DOE"; });
   };
+  // Janela própria do Windows (29/12/2026): no programa de desktop o DOE abre
+  // numa janela separada (pode ir para outra tela e fica aberta enquanto se
+  // usa o resto do programa). PROPRIA = esta página é essa janela. No site
+  // (PAC_MODO_WEB) continua a janela embutida.
+  var PROPRIA = !!window.DOE_JANELA_PROPRIA;
+  if (PROPRIA) { document.getElementById("doeFechar").title = "Fechar a janela do DOE"; }
   function fechar() {
+    if (PROPRIA) { menuAberto(false); api("doe_janela_fechar"); return; }
     overlay.classList.remove("aberto"); overlay.setAttribute("aria-hidden", "true"); menuAberto(false);
     if (deHome && window.irParaHome) window.irParaHome();
   }
@@ -1078,13 +1085,22 @@ HTML_JANELA = r"""
   document.addEventListener("keydown", function (ev) {
     if (ev.key !== "Escape" || !overlay.classList.contains("aberto")) return;
     if (!menu.hidden) { menuAberto(false); return; }
+    if (PROPRIA) return;   // Esc não fecha a janela própria sem querer
     fechar();
   });
 
-  window.doeAbrir = function (opcoes) {
+  function abrirAqui(opcoes) {
     deHome = !!(opcoes && opcoes.deHome);
     overlay.classList.add("aberto"); overlay.setAttribute("aria-hidden", "false");
     carregar().then(function (d) { if (d) render(); });
+  }
+  window.doeAbrir = function (opcoes) {
+    if (!PROPRIA && !window.PAC_MODO_WEB && window.pywebview) {
+      api("doe_janela_abrir").then(function (r) { if (!(r && r.ok)) abrirAqui(opcoes); },
+                                   function () { abrirAqui(opcoes); });
+      return;
+    }
+    abrirAqui(opcoes);
   };
 
   // Botão DOE no cabeçalho dos dashes (PAC, MONITORAMENTO e PRAZOS), logo
@@ -1114,3 +1130,34 @@ HTML_JANELA = r"""
 })();
 </script>
 """
+
+# Cores da janela (as do painel), para páginas que não as definem: a HOME e a
+# janela própria do DOE.
+CSS_CORES = (
+    "#doe-overlay { --cor-fundo:#EDEFF3; --cor-card:#FFFFFF; --cor-card-elevado:#F2F4F7;"
+    " --cor-texto-primario:#0B1F3F; --cor-texto-secundario:#5B6576; --cor-texto-terciario:#8C97A6;"
+    " --cor-acento-teal:#0B5CAD; --cor-acento-teal-texto:#0B5CAD;"
+    " --fonte:'Roboto', 'Segoe UI', Arial, sans-serif; }\n"
+    "html[data-tema=\"escuro\"] #doe-overlay { --cor-fundo:#0A1628; --cor-card:#13233B;"
+    " --cor-card-elevado:#1C304D; --cor-texto-primario:#EAF0F7; --cor-texto-secundario:#AEBBCD;"
+    " --cor-texto-terciario:#8D9CB2; --cor-acento-teal:#2371C6; --cor-acento-teal-texto:#7DBBF3; }\n"
+)
+
+
+def pagina_janela_propria():
+    """Página da janela própria do DOE no desktop (29/12/2026): só o DOE,
+    ocupando a janela inteira, no tema do programa (cgapeTemaV2)."""
+    return (
+        "<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<title>CGAPE - DIÁRIO OFICIAL (DOE)</title>\n"
+        "<script>(function(){var t=\"escuro\";try{t=localStorage.getItem(\"cgapeTemaV2\")||\"escuro\";}catch(e){}"
+        "if(t===\"escuro\")document.documentElement.setAttribute(\"data-tema\",\"escuro\");})();"
+        "window.DOE_JANELA_PROPRIA = true;</script>\n"
+        "<style>\n" + CSS_CORES +
+        "html, body { margin:0; height:100%; background:#EDEFF3; }\n"
+        "html[data-tema=\"escuro\"], html[data-tema=\"escuro\"] body { background:#0A1628; }\n"
+        "#doe-overlay { padding:0; background:var(--cor-fundo); }\n"
+        "#doe-janela { width:100%; border-radius:0; box-shadow:none; }\n"
+        "</style>\n</head>\n<body>\n" + HTML_JANELA +
+        "\n<script>window.doeAbrir();</script>\n</body>\n</html>\n"
+    )
