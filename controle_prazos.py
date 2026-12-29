@@ -734,7 +734,7 @@ HTML_JANELA = r"""
         <label>Investimento (R$)
           <span class="prz-moeda"><span aria-hidden="true">R$</span><input name="investimento" inputmode="numeric" autocomplete="off" maxlength="22" placeholder="0,00" title="Digite só os números: a vírgula e os pontos entram sozinhos (ex.: 125000000 → 1.250.000,00)"></span></label>
         <label class="largo">Observações
-          <textarea name="observacoes" rows="4" maxlength="4000" aria-describedby="przObsLgpdDica"></textarea>
+          <textarea name="observacoes" rows="14" maxlength="4000" aria-describedby="przObsLgpdDica"></textarea>
           <small id="przObsLgpdDica" style="display:block;margin-top:4px;font-size:11.5px;color:var(--cor-texto-secundario)">Minimização de dados (LGPD): registre apenas informações técnicas da pauta; evite inserir CPF ou dados pessoais sensíveis.</small></label>
         <label class="largo">Fonte
           <input name="fonte" maxlength="300" placeholder="ex.: slide da pauta, ofício, reunião de 10/11…"></label>
@@ -1080,6 +1080,8 @@ HTML_JANELA = r"""
     border:1px solid var(--cor-card-elevado); border-radius:7px; padding:8px 10px; outline:none; resize:vertical; }
   .prz-form-corpo input:focus, .prz-form-corpo select:focus, .prz-form-corpo textarea:focus { border-color:var(--cor-acento-prazos); }
   .prz-form-corpo .invalido { border-color:var(--prz-venc); }
+  /* Observações mais alta no formulário de edição (29/12/2026) */
+  .prz-form-corpo textarea[name="observacoes"] { min-height:300px; }
   html[data-tema="escuro"] .prz-form-corpo input[type="date"] { color-scheme:dark; }
   .prz-form-erro { color:var(--prz-venc); font-size:12.5px; font-weight:700; padding:0 20px; min-height:4px; }
   .prz-form-erro:empty { display:none; }
