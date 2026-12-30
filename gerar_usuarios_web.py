@@ -5,7 +5,7 @@ cadastro de usuários — ver DEPLOY_WEB.md, "Login no site (Render)".
     python gerar_usuarios_web.py nome.sobrenome [outro.login ...]
 
 Leva só as contas pedidas e só os campos que o login usa (sem histórico de
-senhas, cargo ou observações). O arquivo tem hash de senha: fica fora do
+senhas, cargo ou observações; o e-mail vai). O arquivo tem hash de senha: fica fora do
 projeto e do git, e deve ser apagado depois de colado no Render.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import sys
 import acesso
 import revogar_senhas_expostas
 
-CAMPOS = ("nome", "secoes", "sal", "hash", "iteracoes", "versao_sessao")
+CAMPOS = ("nome", "email", "secoes", "sal", "hash", "iteracoes", "versao_sessao")
 
 
 def montar(dados: dict, logins: list[str], expostos: dict) -> dict:

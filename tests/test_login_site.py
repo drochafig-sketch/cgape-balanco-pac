@@ -64,6 +64,12 @@ class TesteGerarArquivo(BaseCadastro):
         self.assertLessEqual(set(saida["usuarios"]["maria.souza"]),
                              set(gerar_usuarios_web.CAMPOS) | {"perfil", "permissoes", "ativo"})
 
+    def test_leva_o_email(self):
+        acesso.alterar_usuario("maria.souza", email="maria.souza@exemplo.gov.br", por="gestor.admin")
+        saida = gerar_usuarios_web.montar(self.ler(), ["maria.souza", "gestor.admin"], {})
+        self.assertEqual(saida["usuarios"]["maria.souza"]["email"], "maria.souza@exemplo.gov.br")
+        self.assertEqual(saida["usuarios"]["gestor.admin"].get("email", ""), "")
+
     def test_recusa_conta_exposta_provisoria_inativa_ou_inexistente(self):
         dados = self.ler()
         exposto = {"maria.souza": [{"hash": dados["usuarios"]["maria.souza"]["hash"]}]}
