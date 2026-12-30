@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigia de Sincronização — Tutorial</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1c2533; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  header { border-bottom: 3px solid #1f5fa8; padding-bottom: 10px; margin-bottom: 16px; }
+  header .sup { font-size: 8.5pt; letter-spacing: .08em; text-transform: uppercase; color: #1f5fa8; font-weight: 700; }
+  h1 { font-size: 20pt; margin: 2px 0 4px; color: #10243f; }
+  header p { margin: 0; color: #4a5668; }
+  h2 { font-size: 13pt; color: #10243f; margin: 20px 0 6px; padding-top: 4px; border-top: 1px solid #d9e1ec; break-after: avoid; }
+  h2 .n { display: inline-block; background: #1f5fa8; color: #fff; border-radius: 4px; padding: 0 7px; margin-right: 6px; font-size: 11pt; }
+  h3 { font-size: 11pt; margin: 12px 0 4px; color: #1f5fa8; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  a.lk { color: #1f5fa8; text-decoration: underline; text-underline-offset: 2px; }
+  a.lk:hover { background: #1f5fa8; color: #fff; }
+  code, .cam { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #eef2f7; padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; break-inside: avoid; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid #dfe5ee; }
+  th { background: #eef2f7; color: #10243f; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  .caixa { border-left: 4px solid #1f5fa8; background: #f3f7fc; padding: 8px 12px; margin: 8px 0 10px; border-radius: 0 6px 6px 0; break-inside: avoid; }
+  .atencao { border-left-color: #c47a00; background: #fdf6e8; }
+  .passos { counter-reset: p; list-style: none; padding-left: 0; }
+  .passos > li { counter-increment: p; position: relative; padding-left: 34px; margin: 8px 0; break-inside: avoid; }
+  .passos > li::before { content: counter(p); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+    background: #1f5fa8; color: #fff; font-weight: 700; text-align: center; line-height: 24px; font-size: 10pt; }
+  .tag { display: inline-block; font-family: Consolas, monospace; font-size: 8.5pt; font-weight: 700; padding: 0 5px; border-radius: 3px; }
+  .ok { background: #e3f4e8; color: #1d7a3a; } .falta { background: #fbe4e4; color: #b42318; }
+  .aten { background: #fdf0d8; color: #9a5b00; } .info { background: #e6eefa; color: #1f5fa8; }
+  .fluxo { display: flex; gap: 6px; align-items: stretch; margin: 8px 0 10px; break-inside: avoid; }
+  .fluxo div { flex: 1; border: 1px solid #c9d5e6; border-radius: 6px; padding: 6px 8px; font-size: 9pt; background: #fbfcfe; }
+  .fluxo b { display: block; color: #1f5fa8; font-size: 9pt; margin-bottom: 2px; }
+  footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #d9e1ec; font-size: 8.5pt; color: #6b7686; }
+  /* tela (no navegador): coluna central com fundo; a impressao continua igual ao PDF */
+  @media screen {
+    html { background: #e9eef5; }
+    body { max-width: 900px; margin: 28px auto; padding: 36px 44px; background: #fff; border-radius: 10px;
+      box-shadow: 0 6px 30px rgba(16,36,63,.12); font-size: 11pt; }
+    nav.indice { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+    nav.indice a { font-size: 9pt; text-decoration: none; color: #1f5fa8; border: 1px solid #c9d5e6; border-radius: 14px; padding: 2px 10px; background: #f6f9fd; }
+    nav.indice a:hover { background: #1f5fa8; color: #fff; }
+    h2 { scroll-margin-top: 12px; }
+  }
+  @media screen and (max-width: 700px) { body { margin: 0; border-radius: 0; padding: 18px 16px; } .fluxo { flex-direction: column; } td:first-child { white-space: normal; } }
+  @media print { nav.indice { display: none; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="sup">CGAPE · Balanço PAC — guia de uso</div>
+  <h1>Vigia de Sincronização</h1>
+  <p>O que ele faz, o que roda na nuvem, como ligar em outra máquina e como conferir se está funcionando. Versão de 30/12/2026.</p>
+</header>
+<nav class="indice"><a href="#s1">1. O que é o vigia</a><a href="#s1b">2. O que roda na nuvem</a><a href="#s2">3. Só um por vez</a><a href="#s3">4. Como ligar</a><a href="#s4">5. Lista de conferência</a><a href="#s5">6. Está funcionando?</a><a href="#s6">7. Desligar</a><a href="#s7">8. Problemas comuns</a><a href="#s8">9. Outras máquinas</a></nav>
+
+<h2 id="s1"><span class="n">1</span>O que é o vigia</h2>
+<p>O vigia é um programa que roda escondido no Windows, sem janela, e começa sozinho a cada login. Ele cuida das tarefas que usam as pastas de rede (X: e S:), que só abrem de dentro da rede do órgão:</p>
+<table>
+  <tr><th>Tarefa</th><th>O que acontece</th><th>Frequência</th></tr>
+  <tr><td>Planilha PAC</td><td>Quando a planilha da pasta <span class="cam">PANORAMA\2026</span> é salva, ele copia para a pasta do programa e envia ao GitHub. É assim que o .exe passa a mostrar os dados novos.</td><td>a cada 5 s</td></tr>
+  <tr><td>GitHub → pasta</td><td>Traz as alterações de código feitas em outra máquina. Se veio código novo, baixa o .exe pronto, gerado na nuvem (seção 2).</td><td>a cada 5 min</td></tr>
+  <tr><td>Controle de Prazos → site</td><td>Quando o cadastro do Controle de Prazos muda, envia a cópia nova ao site (Render) e pede para ele ser republicado. Se nada mudou, não envia.</td><td>a cada 10 min</td></tr>
+  <tr><td>Relatório da SEAP</td><td>Baixa o PDF diário do site da SEAP para <span class="cam">COAPI 2\2026\20. SISTEMA PRISIONAL\SEAP\RELATÓRIOS&nbsp;&nbsp;ESTATÍSTICOS</span>.</td><td>a cada 15 min (a cada 2 min das 16h às 19h, até chegar o do dia)</td></tr>
+  <tr><td>Gráfico de Fluxo</td><td>Lança no Sistema Prisional os números de cada relatório novo da SEAP (Salvador/RMS e Interior). Os campos do Card PCBA ficam em branco para completar na tela.</td><td>junto com o relatório</td></tr>
+  <tr><td>Espelho COAHS</td><td>Copia o projeto (o que está no GitHub + o .exe) para <span class="cam">S:\00 NOVA REDE - COAM\venv</span>.</td><td>quando algo muda</td></tr>
+</table>
+
+<h2 id="s1b"><span class="n">2</span>O que roda na nuvem (não depende de computador ligado)</h2>
+<p>Desde 30/12/2026, duas tarefas rodam no próprio GitHub (GitHub Actions), mesmo com todos os computadores desligados:</p>
+<table>
+  <tr><th>Tarefa</th><th>O que acontece</th><th>Se a nuvem falhar</th></tr>
+  <tr><td>Ações do Cronograma</td><td>A cada hora, baixa a planilha do serviço público da CONDER e atualiza no GitHub, só quando o conteúdo mudou.</td><td>Se passar 3 h sem conseguir, o vigia baixa por conta própria até a nuvem voltar.</td></tr>
+  <tr><td>.exe do programa</td><td>A cada mudança de código, roda todos os testes, gera o .exe e o publica na página do repositório (release “exe-atual”). O vigia baixa de lá.</td><td>Se a nuvem não entregar em 45 min, o vigia tenta gerar o .exe na própria máquina.</td></tr>
+</table>
+<p>Para acompanhar: na página do repositório no GitHub, aba <b>Actions</b>.</p>
+
+<h2 id="s2"><span class="n">3</span>Mais de uma máquina: só um vigia trabalha por vez</h2>
+<p>O vigia pode ficar ligado em mais de um computador, mas só um trabalha de cada vez. Os outros ficam de <b>reserva</b>. Isso evita lançamento em dobro no Gráfico de Fluxo e envios repetidos ao GitHub.</p>
+<div class="fluxo">
+  <div><b>Máquina que trabalha</b>Grava o próprio nome no arquivo <span class="cam">_vigia_ativo.trava</span> (na pasta do projeto) e o renova a cada 30 s.</div>
+  <div><b>Máquina de reserva</b>Lê esse arquivo a cada minuto. Enquanto ele estiver sendo renovado, só espera.</div>
+  <div><b>Troca automática</b>Se o arquivo ficar <strong>15 min</strong> sem renovação (máquina desligada), a reserva assume sozinha.</div>
+</div>
+<div class="caixa">Ao rodar o <b>DESLIGAR_SINCRONIZACAO_AO_MUDAR.bat</b> numa máquina, ela libera a trava e a outra assume na hora, sem esperar os 15 minutos.</div>
+
+<h2 id="s3"><span class="n">4</span>Como ligar em outra máquina</h2>
+<h3>Antes de começar (uma vez só)</h3>
+<ul>
+  <li><b>Git for Windows</b>: instale pelo site <a class="cam lk" href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a>.</li>
+  <li><b>Python 3</b>: instale pelo site <a class="cam lk" href="https://www.python.org/downloads/windows/" target="_blank" rel="noopener">python.org</a>, marcando a opção <b>"Add python.exe to PATH"</b> na primeira tela do instalador. Quem usa a máquina não precisa saber Python: o vigia só usa o Python para rodar os próprios scripts, escondido.</li>
+  <li><b>Acesso à rede</b> <span class="cam">\\tuba\Coapi</span>. Não precisa ser pela letra X:; o vigia também acha as pastas pelo caminho de rede.</li>
+</ul>
+<h3>Passo a passo</h3>
+<ol class="passos">
+  <li>Abra a pasta do projeto pela rede, com a letra que existir nessa máquina. Se não houver letra, digite na barra do Explorador de Arquivos:<br>
+    <span class="cam">\\tuba\Coapi\COAPI\NOTAS TÉCNICAS COAPI\2024-2026\PANORAMA\2026\Superados\venv</span></li>
+  <li>Dê dois cliques em <b>LIGAR_SINCRONIZACAO_AO_MUDAR.bat</b>.</li>
+  <li>Uma janela preta mostra a <b>lista de conferência</b> (seção 5). As bibliotecas Python que faltarem são instaladas sozinhas: pode levar alguns minutos na primeira vez.</li>
+  <li>Se aparecer <span class="tag falta">[FALTA]</span>, feche a janela, resolva o item e rode o arquivo de novo.</li>
+  <li>Se estiver tudo certo, aperte qualquer tecla. O vigia é ligado e passa a começar sozinho a cada login.</li>
+</ol>
+<div class="caixa atencao"><b>Login no GitHub:</b> se a conferência mostrar <span class="tag aten">[ATENCAO] Sem acesso ao GitHub</span>, abra um terminal na pasta do projeto, rode <code>git fetch</code> e faça o login na janela que abrir. Depois rode o LIGAR de novo.</div>
+
+<h3>Chave do Render (para o Controle de Prazos ir ao site)</h3>
+<p>Cada máquina precisa da própria chave. Sem ela, o vigia faz todo o resto, mas, enquanto essa máquina for a que trabalha, o Controle de Prazos não vai ao site.</p>
+<ol class="passos">
+  <li>No site do Render: <b>Account Settings → API Keys → Create API Key</b>. Escolha o workspace <b>My Workspace</b>.</li>
+  <li>Permissões (ligue só estas):
+    <ul>
+      <li><b>Services</b>: "Web and private services…" em <b>Read</b>; "Environment variables and secret files" em <b>Write</b>.</li>
+      <li><b>Deploys</b>: "Deployment information" em <b>Read</b>; "Run deployments" em <b>Run</b>.</li>
+    </ul></li>
+  <li>Copie a chave (começa com <code>rnd_</code>; o Render só mostra uma vez).</li>
+  <li>No Bloco de Notas, cole a linha abaixo trocando <code>rnd_SUA_CHAVE</code> pela chave, e salve como <span class="cam">%LOCALAPPDATA%\CGAPE\render_api.json</span> (em "Tipo", escolha <b>Todos os arquivos</b>):<br>
+    <code>{"api_key": "rnd_SUA_CHAVE", "servico_id": "srv-da6p4j8u01pc738rqpo0"}</code></li>
+  <li>Para conferir, rode na pasta do projeto: <code>python enviar_prazos_render.py</code>. Deve aparecer "Enviado ao site".</li>
+</ol>
+<div class="caixa atencao">A chave dá acesso à conta do Render: não a coloque na pasta do projeto, não a envie por e-mail ou mensagem e não a mostre em telas compartilhadas.</div>
+
+<h2 id="s4"><span class="n">5</span>A lista de conferência</h2>
+<table>
+  <tr><th>Linha</th><th>O que significa</th></tr>
+  <tr><td><span class="tag ok">[OK] Git</span></td><td>O Git foi encontrado.</td></tr>
+  <tr><td><span class="tag ok">[OK] Acesso ao GitHub</span></td><td>A máquina consegue baixar e enviar ao GitHub (internet e login funcionando).</td></tr>
+  <tr><td><span class="tag ok">[OK] Python</span></td><td>O Python foi encontrado e funciona.</td></tr>
+  <tr><td><span class="tag ok">[OK] openpyxl</span> <span class="tag ok">[OK] python-pptx</span> <span class="tag ok">[OK] reportlab</span></td><td>Bibliotecas do Controle de Prazos (e do Cronograma, quando a nuvem falha).</td></tr>
+  <tr><td><span class="tag ok">[OK] pandas</span> <span class="tag ok">[OK] numpy</span></td><td>Bibliotecas dos painéis de documentação.</td></tr>
+  <tr><td><span class="tag ok">[OK] pymupdf</span></td><td>A biblioteca que lê o PDF da SEAP.</td></tr>
+  <tr><td><span class="tag ok">[OK] Acesso</span></td><td>As pastas do Sistema Prisional (dados do Gráfico de Fluxo e relatórios da SEAP) estão acessíveis.</td></tr>
+  <tr><td><span class="tag info">[INFO] Espelho COAHS</span></td><td>A máquina não tem o S:, e o espelho para o COAHS será pulado. Não é erro.</td></tr>
+  <tr><td><span class="tag ok">[OK] Chave do Render</span></td><td>A máquina tem a chave para enviar o Controle de Prazos ao site. Se aparecer <span class="tag aten">[ATENCAO]</span>, veja "Chave do Render" na seção 4.</td></tr>
+  <tr><td><span class="tag info">[INFO] Vigia ativo</span></td><td>Mostra qual máquina está trabalhando agora.</td></tr>
+</table>
+<p>Para refazer só a conferência, sem ligar nada, rode no PowerShell, dentro da pasta do projeto:<br>
+<code>powershell -ExecutionPolicy Bypass -File VIGIAR_GITHUB.ps1 -Verificar</code></p>
+
+<h2 id="s5"><span class="n">6</span>Como saber se está funcionando</h2>
+<ul>
+  <li><b>Registro:</b> o arquivo <span class="cam">_vigia_sincronizacao.log</span>, na pasta do projeto, anota tudo o que o vigia faz. Cada linha traz o nome da máquina, por exemplo <code>[TCCOAPI16D] Planilha PAC da pasta 2026 enviada ao GitHub.</code></li>
+  <li><b>Quem está trabalhando:</b> abra <span class="cam">_vigia_ativo.trava</span> no Bloco de Notas. Antes do "|" está o nome da máquina.</li>
+  <li><b>Início no login:</b> o arquivo <span class="cam">%LOCALAPPDATA%\CGAPE\vigia_inicio.log</span> de cada máquina registra se o vigia subiu. Ele espera até 30 min a rede conectar.</li>
+  <li><b>Mensagens comuns no registro:</b>
+    <ul>
+      <li>"Este vigia assumiu o trabalho": esta máquina passou a trabalhar.</li>
+      <li>"Vigia de reserva: quem trabalha agora é a máquina …": esta máquina está esperando, o que é normal.</li>
+      <li>"SEAP: Baixado(s) …" e "Gráfico de Fluxo — lançado(s) …": relatório baixado e lançado.</li>
+      <li>"Controle de Prazos enviado ao site (Render) …": o cadastro mudou e foi enviado ao site.</li>
+      <li>".exe gerado na nuvem baixado …": chegou código novo e o .exe pronto foi baixado.</li>
+      <li>"Ações do Cronograma: a nuvem (GitHub Actions) não atualiza há mais de 3 h …": o vigia passou a baixar como reserva.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="s6"><span class="n">7</span>Como desligar</h2>
+<p>Dê dois cliques em <b>DESLIGAR_SINCRONIZACAO_AO_MUDAR.bat</b> na máquina que você quer desligar. Ele para o vigia, tira o início automático e libera a trava. Nada é apagado do GitHub nem do COAHS. Para voltar, rode o LIGAR de novo.</p>
+
+<h2 id="s7"><span class="n">8</span>Problemas comuns</h2>
+<table>
+  <tr><th>Situação</th><th>O que fazer</th></tr>
+  <tr><td>O .exe não mostra a planilha nova</td><td>Veja no registro se o vigia está rodando. Depois feche e abra o CGAPE, porque ele só lê a planilha ao abrir.</td></tr>
+  <tr><td>Nenhuma linha nova no registro</td><td>O vigia não subiu. Rode o LIGAR de novo e veja o <span class="cam">vigia_inicio.log</span>.</td></tr>
+  <tr><td>"SEAP: não consegui baixar"</td><td>Internet ou site da SEAP fora do ar. Ele tenta de novo sozinho em 10 min.</td></tr>
+  <tr><td>"Gráfico de Fluxo — erro: unidades novas…"</td><td>O relatório da SEAP mudou de formato (unidade nova ou removida). A regra de cálculo precisa ser revista; nada é lançado até lá.</td></tr>
+  <tr><td>Duas máquinas e nenhuma assume</td><td>Uma delas pode ter ficado com a trava. Rode o DESLIGAR nela, ou espere os 15 min.</td></tr>
+  <tr><td>O site não mostra os prazos novos</td><td>Procure no registro "Controle de Prazos no site". "Não configurado" quer dizer que a máquina que trabalha não tem a chave do Render (seção 4). Depois de um envio, o site leva de 1 a 2 min para ser republicado.</td></tr>
+  <tr><td>O .exe não atualizou depois de mudança no código</td><td>Veja a aba <b>Actions</b> do GitHub: se "Gerar .exe" falhou, o vigia tenta gerar na máquina depois de 45 min (só onde houver o ambiente de montagem).</td></tr>
+</table>
+
+<h2 id="s8"><span class="n">9</span>Outras máquinas</h2>
+<ul>
+  <li><b>Não precisam gerar o .exe:</b> ele vem pronto da nuvem. O ambiente de montagem (PyInstaller) só é usado se a nuvem falhar.</li>
+  <li><b>Cada uma precisa da própria chave do Render</b> para enviar o Controle de Prazos ao site (seção 4).</li>
+  <li><b>Sem S:, o espelho para o COAHS é pulado.</b> As demais tarefas funcionam normalmente.</li>
+</ul>
+
+<footer>Arquivos envolvidos (pasta do projeto): VIGIAR_GITHUB.ps1 · LIGAR_SINCRONIZACAO_AO_MUDAR.bat · DESLIGAR_SINCRONIZACAO_AO_MUDAR.bat · iniciar_vigia_local.ps1 · enviar_prazos_render.py · baixar_relatorio_seap.py · preencher_fluxo_seap.py · .github/workflows (nuvem) · _vigia_sincronizacao.log · _vigia_ativo.trava. Fora da pasta, em cada máquina: %LOCALAPPDATA%\CGAPE\render_api.json.</footer>
+</body>
+</html>
