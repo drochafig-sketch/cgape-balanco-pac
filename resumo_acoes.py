@@ -4546,8 +4546,9 @@ HTML_JANELA = r"""
   #raOcFundo { display:none; position:fixed; inset:0; z-index:350; background:rgba(5,10,20,.6);
     align-items:center; justify-content:center; padding:24px; }
   #raOcFundo.aberta { display:flex; }
+  /* janela mais larga e 4 colunas em telas 16:9 (pedido do usuário, 30/12/2026) */
   .ra-oc-janela { background:var(--cor-fundo); color:var(--cor-texto-primario); border-radius:12px;
-    width:min(1200px, 100%); max-height:100%; display:flex; flex-direction:column;
+    width:min(1640px, 100%); max-height:100%; display:flex; flex-direction:column;
     box-shadow:0 18px 50px rgba(0,0,0,.45); border:1px solid var(--cor-card-elevado); }
   .ra-oc-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:12px;
     padding:16px 20px; border-bottom:2px solid var(--cor-acento-teal); }
@@ -4558,6 +4559,7 @@ HTML_JANELA = r"""
   .ra-oc-fechar:hover { color:var(--cor-texto-primario); }
   .ra-oc-corpo { overflow:auto; padding:16px 20px 20px; display:grid;
     grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; align-content:start; }
+  @media (min-width:1280px) { .ra-oc-corpo { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
   .ra-oc-card { background:var(--cor-card); border-radius:10px; padding:14px 16px; box-shadow:var(--sombra-card);
     display:flex; flex-direction:column; gap:10px; border-left:4px solid var(--ra-cor-inv); }
   /* clicável: abre a Ficha Cadastral (pedido de 22/11/2026) */

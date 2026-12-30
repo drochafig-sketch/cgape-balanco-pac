@@ -13592,7 +13592,8 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   #cards-acoes-fundo { display: none; position: fixed; inset: 0; z-index: 96;
     background: rgba(0,0,0,0.6); align-items: center; justify-content: center; padding: 24px; }
   #cards-acoes-fundo.aberta { display: flex; }
-  .cards-acoes-janela { width: min(1240px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  /* janela mais larga, mantendo 4 colunas em telas 16:9 (pedido do usuário, 30/12/2026) */
+  .cards-acoes-janela { width: min(1640px, 100%); max-height: 100%; display: flex; flex-direction: column;
     background: var(--cor-fundo); color: var(--cor-texto-primario); border-radius: 12px;
     box-shadow: 0 12px 40px rgba(0,0,0,.45); overflow: hidden; }
   .cards-acoes-cabecalho { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
@@ -13604,6 +13605,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
   .cards-acoes-fechar:hover { color: var(--cor-texto-primario); }
   .cards-acoes-corpo { overflow-y: auto; padding: 18px 22px 22px; display: grid; gap: 16px;
     grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-content: start; }
+  @media (min-width: 1280px) { .cards-acoes-corpo { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .cards-vazio { color: var(--cor-texto-secundario); font-size: 14px; }
   .cards-acao { background: var(--cor-card); border: 1px solid var(--cor-card-elevado);
     border-top: 4px solid var(--cor-acento-teal); border-radius: 10px; padding: 16px 18px; cursor: pointer;
