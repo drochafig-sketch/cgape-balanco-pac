@@ -27,6 +27,11 @@
 #      mesmo conteudo do botao "Exportar para planilha" do site
 #      app.conder.ba.gov.br/cronogramaacoes) e, se o conteudo mudou, faz
 #      commit SO dela e envia ao GitHub. Nao e recolhida do OneDrive.
+#      Desde 30/12/2026 quem faz isso e o GitHub Actions (cronograma.yml);
+#      o vigia so baixa como reserva, se a nuvem ficar 3 h sem conseguir.
+#   1d) CONTROLE DE PRAZOS -> SITE (30/12/2026): enviar_prazos_render.py.
+#   .exe (30/12/2026): gerado na nuvem (exe.yml, release "exe-atual") e
+#      baixado pelo vigia; so e gerado na maquina se a nuvem falhar 45 min.
 #   4) GITHUB -> ONEDRIVE e COAHS: os destinos recebem EXATAMENTE o que esta
 #      no GitHub (origin/master) + o .exe. Alteracoes locais ainda nao
 #      enviadas ao GitHub NAO vao para la. Espelho (/MIR): o que nao estiver
@@ -224,10 +229,31 @@ function Enviar-Pendentes {
 }
 
 # ---- 1b) Acoes do Cronograma: servico da CONDER -> GitHub (a cada hora) -----
+# 30/12/2026: quem baixa e o GitHub Actions (.github/workflows/cronograma.yml),
+# sem depender de computador ligado. O vigia so baixa como RESERVA, se a
+# nuvem ficar mais de 3 h sem rodar com sucesso.
+$RepoGithub = "drochafig-sketch/cgape-balanco-pac"
+function Nuvem-CronogramaOk {
+    try {
+        $r = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoGithub/actions/workflows/cronograma.yml/runs?status=success&per_page=1" `
+            -Headers @{ "User-Agent" = "cgape-vigia" } -TimeoutSec 30
+        if (-not $r.workflow_runs) { return $false }
+        $quando = [datetime]::Parse($r.workflow_runs[0].updated_at, $null, [Globalization.DateTimeStyles]::AdjustToUniversal)
+        return (((Get-Date).ToUniversalTime() - $quando).TotalHours -lt 3)
+    } catch { return $false }
+}
 $script:ProximoCronograma = [datetime]::MinValue
+$script:CronogramaReserva = $false
 function Importar-Cronograma {
     if ((Get-Date) -lt $script:ProximoCronograma) { return }
     $script:ProximoCronograma = (Get-Date).AddSeconds($IntervaloCronograma)
+    if (Nuvem-CronogramaOk) {
+        if ($script:CronogramaReserva) { Registrar "Acoes do Cronograma: a nuvem voltou a atualizar; o vigia deixa de baixar." }
+        $script:CronogramaReserva = $false
+        return
+    }
+    if (-not $script:CronogramaReserva) { Registrar "Acoes do Cronograma: a nuvem (GitHub Actions) nao atualiza ha mais de 3 h; o vigia baixa como reserva." }
+    $script:CronogramaReserva = $true
     $script_ = Join-Path $Repo "importar_cronograma.py"
     if (-not (Test-Path $Python) -or -not (Test-Path $script_)) { return }
     Atualizar-DoGithub
@@ -446,7 +472,40 @@ function Recolher-Destino($d) {
 
 # ---- .exe ---------------------------------------------------------------------
 $script:ExePendente = $false
+# 30/12/2026: o .exe e gerado na nuvem (.github/workflows/exe.yml, release
+# "exe-atual"). O vigia baixa de la quando a versao da nuvem tem o mesmo
+# codigo desta pasta; so gera nesta maquina se a nuvem nao entregar em 45 min.
+$UrlExeNuvem = "https://github.com/$RepoGithub/releases/download/exe-atual"
+$EsperaExeNuvem = 45   # minutos
+$script:ExeDesde = $null
+$script:ProximaConsultaExe = [datetime]::MinValue
+function Baixar-ExeNuvem {
+    if ((Get-Date) -lt $script:ProximaConsultaExe) { return $false }
+    $script:ProximaConsultaExe = (Get-Date).AddMinutes(2)
+    $tmpVer = Join-Path $env:TEMP "cgape_exe_versao.txt"
+    try { Invoke-WebRequest -Uri "$UrlExeNuvem/exe-versao.txt" -OutFile $tmpVer -UseBasicParsing -TimeoutSec 30 } catch { return $false }
+    $sha = (Get-Content $tmpVer -Raw).Trim()
+    if ($sha -notmatch '^[0-9a-f]{40}$') { return $false }
+    G cat-file -e "$sha^{commit}" | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    # a nuvem ainda nao gerou o codigo atual desta pasta
+    if (G diff --name-only $sha HEAD -- "*.py" "*.spec" "requirements-exe.txt") { return $false }
+    $dist = Join-Path $Repo "dist"
+    if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist | Out-Null }
+    $parcial = Join-Path $dist "$NomeExe.baixando"
+    try { Invoke-WebRequest -Uri "$UrlExeNuvem/CGAPE-BALANCO-PAC.exe" -OutFile $parcial -UseBasicParsing -TimeoutSec 600 } catch { return $false }
+    if ((Get-Item $parcial).Length -lt 20MB) { Remove-Item $parcial -Force; return $false }
+    Move-Item $parcial (Join-Path $dist $NomeExe) -Force
+    Registrar ".exe gerado na nuvem baixado (codigo do commit $($sha.Substring(0, 7)))."
+    $script:ExePendente = $true
+    return $true
+}
 function Gerar-Exe {
+    if (-not $script:ExeDesde) { $script:ExeDesde = Get-Date }
+    if (Baixar-ExeNuvem) { $script:PrecisaExe = $false; $script:ExeDesde = $null; return }
+    if (((Get-Date) - $script:ExeDesde).TotalMinutes -lt $EsperaExeNuvem) { return }   # espera a nuvem
+    $script:ExeDesde = $null
+    Registrar "A nuvem nao entregou o .exe do codigo novo em $EsperaExeNuvem min: tentando gerar nesta maquina."
     if (-not (Test-Path $Python)) { Registrar "Nao gerei o .exe: .venv nao encontrado."; $script:PrecisaExe = $false; return }
     & $Python -c "import PyInstaller" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -615,6 +674,9 @@ function Verificar-Ambiente {
         $raiz = [IO.Path]::GetPathRoot($d.Pasta)
         if (Test-Path -LiteralPath $raiz) { Write-Host "[OK] Espelho $($d.Nome): $($d.Pasta)" } else { Write-Host "[INFO] Espelho $($d.Nome) sera pulado nesta maquina ($raiz nao existe)." }
     }
+    # Controle de Prazos -> site (30/12/2026): cada maquina tem a propria chave
+    if (Test-Path (Join-Path $env:LOCALAPPDATA "CGAPE\render_api.json")) { Write-Host "[OK] Chave do Render (Controle de Prazos no site)." }
+    else { Write-Host "[ATENCAO] Sem %LOCALAPPDATA%\CGAPE\render_api.json: quando esta maquina for o vigia, o Controle de Prazos nao vai ao site (ver DEPLOY_WEB.md)." }
     $t = Ler-Trava
     if ($t) { Write-Host ("[INFO] Vigia ativo agora: maquina {0} (sinal ha {1} s)." -f $t.Maquina, [int]$t.Idade) }
 }

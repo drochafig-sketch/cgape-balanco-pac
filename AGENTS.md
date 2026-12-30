@@ -55,7 +55,8 @@ Arquivos principais:
 3. **Planilhas:** a planilha PAC oficial vem da pasta "2026" e é copiada
    pelo vigia. Não a "restaure" a partir do Git. Não apague planilhas de
    entrada nem saídas existentes. Não commite à mão
-   "Ações do Cronograma.xlsx" (o vigia cuida dela).
+   "Ações do Cronograma.xlsx" (o GitHub Actions cuida dela; o vigia é a
+   reserva).
 4. **Não invente regra de negócio.** Se não souber se algo é bug ou
    intenção (ex.: um filtro que esconde ações), pergunte ao usuário.
 5. Status/Fase em branco aparecem como **"NÃO INFORMADO"**. Secretaria
@@ -99,6 +100,18 @@ Arquivos principais:
 
 Planilhas, imagens e a pasta "APRESENTAÇÃO - CGAPE" são lidas ao lado do
 .exe; trocar só esses arquivos não exige gerar o .exe de novo.
+
+## Automações (30/12/2026)
+
+- **Na nuvem (GitHub Actions, não dependem de computador ligado):**
+  `.github/workflows/cronograma.yml` (Ações do Cronograma, a cada hora) e
+  `.github/workflows/exe.yml` (testes + .exe a cada mudança de código, na
+  release "exe-atual").
+- **No vigia (`VIGIAR_GITHUB.ps1`)**, porque usam as pastas de rede X: e S:
+  (planilha PAC, Controle de Prazos → Render, SEAP, espelho COAHS). Pode
+  rodar em vários PCs da rede: só um trabalha por vez e outro assume em até
+  15 min se ele desligar. O vigia baixa o .exe da nuvem e só gera localmente
+  se a nuvem falhar por 45 min.
 
 ## Onde olhar quando algo der errado
 
