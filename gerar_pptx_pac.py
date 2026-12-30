@@ -2575,6 +2575,10 @@ CSS_SLIDES_INSTITUCIONAIS = '''
     .capa-traco { width:139px; height:9px; border-radius:5px; background:#E68A00; }
     .capa-titulo { margin:30px 0 0; font-size:74px; line-height:1; font-weight:800; color:#0B1F3F; letter-spacing:.5px;
       white-space:nowrap; }
+    /* Tela mais estreita que o slide (ex.: visualizador do celular com
+       ~1080 px): o título encolhe junto em vez de sair cortado — 30/12/2026.
+       As regras de celular (interface_mobile.py) continuam valendo. */
+    @media screen { .capa-titulo { font-size:min(74px, 5.5vw); } }
     .capa-pagina { position:absolute; right:42px; bottom:18px; font-size:14px; font-weight:700; color:#5B6576; }
     @media print { .slide-capa, .capa-faixa { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }'''
 
@@ -5676,7 +5680,10 @@ function gerarPdfCompleto() {{
     document.querySelectorAll('.slide.ativo').forEach(function (s) {{ s.classList.remove('ativo'); }});
     slides[atual].classList.add('ativo');
     if (contador) contador.textContent = (atual + 1) + '/' + slides.length;
-    history.replaceState(null, '', '#' + (atual + 1));
+    // No celular, aberto por um visualizador de arquivos (content://,
+    // origem "null"), replaceState lança SecurityError e parava o script
+    // inteiro — 30/12/2026. O número no endereço é só conveniência.
+    try {{ history.replaceState(null, '', '#' + (atual + 1)); }} catch (e) {{}}
     atualizarSeletoresMonitoramento(slides[atual]);
     if (window.posicionarBuscaGeral) window.posicionarBuscaGeral();   // interface_mobile.py
     if (window.posicionarBotaoFiltros) window.posicionarBotaoFiltros();
