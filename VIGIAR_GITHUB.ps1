@@ -654,13 +654,33 @@ function Verificar-Ambiente {
         Write-Host "[FALTA] Python nao encontrado. Instale o Python 3 (python.org, marcando 'Add python.exe to PATH') e rode de novo."
     } else {
         Write-Host "[OK] Python: $Python"
-        & $Python -c "import pymupdf" 2>$null | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "Instalando o pymupdf (leitura do PDF da SEAP)..."
-            & $Python -m pip install --user --quiet pymupdf
-            & $Python -c "import pymupdf" 2>$null | Out-Null
+        # Bibliotecas das etapas do vigia (30/12/2026, pedido do usuario):
+        # instala as que faltarem, nas versoes do requirements-exe.txt.
+        $libs = @(
+            @{ Modulo = "openpyxl"; Pacote = "openpyxl";    Uso = "Controle de Prazos e Acoes do Cronograma" },
+            @{ Modulo = "pptx";     Pacote = "python-pptx"; Uso = "Controle de Prazos" },
+            @{ Modulo = "reportlab"; Pacote = "reportlab";  Uso = "Controle de Prazos" },
+            @{ Modulo = "pandas";   Pacote = "pandas";      Uso = "paineis de documentacao" },
+            @{ Modulo = "numpy";    Pacote = "numpy";       Uso = "paineis de documentacao" },
+            @{ Modulo = "pymupdf";  Pacote = "pymupdf";     Uso = "relatorio da SEAP" }
+        )
+        $versoes = @{}
+        $req = Join-Path $Repo "requirements-exe.txt"
+        if (Test-Path $req) {
+            foreach ($l in Get-Content $req) { if ($l -match '^([A-Za-z0-9_.\-]+)==(\S+)') { $versoes[$Matches[1].ToLower()] = $Matches[2] } }
         }
-        if ($LASTEXITCODE -eq 0) { Write-Host "[OK] pymupdf instalado." } else { Write-Host "[FALTA] Nao consegui instalar o pymupdf: rode '$Python -m pip install pymupdf'." }
+        foreach ($b in $libs) {
+            & $Python -c "import $($b.Modulo)" 2>$null | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                $alvo = $b.Pacote
+                if ($versoes.ContainsKey($alvo)) { $alvo = "$alvo==$($versoes[$alvo])" }
+                Write-Host "Instalando $alvo ($($b.Uso))..."
+                & $Python -m pip install --user --quiet $alvo
+                & $Python -c "import $($b.Modulo)" 2>$null | Out-Null
+            }
+            if ($LASTEXITCODE -eq 0) { Write-Host "[OK] $($b.Pacote) ($($b.Uso))." }
+            else { Write-Host "[FALTA] Nao consegui instalar $($b.Pacote) ($($b.Uso)): rode '$Python -m pip install $($b.Pacote)'." }
+        }
     }
     $code = "import sys; sys.path.insert(0, r'$Repo'); import sistema_prisional as s, baixar_relatorio_seap as b, os; print(os.path.exists(s.CAMINHO_DADOS), s.CAMINHO_DADOS); print(os.path.isdir(b.PASTA_PADRAO), b.PASTA_PADRAO)"
     if (Python-Funciona $Python) {
