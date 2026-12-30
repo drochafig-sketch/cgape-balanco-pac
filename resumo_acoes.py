@@ -5644,12 +5644,18 @@ HTML_JANELA = r"""
     var botao = document.getElementById("raGerar");
     botao.disabled = true;
     msg.textContent = "Gerando a apresentação…";
+    // janela de progresso (progresso.py, 30/12/2026)
+    if (window.cgapeProgresso) window.cgapeProgresso.abrir("Gerando a apresentação do Monitoramento",
+      { texto: "Lendo a planilha Ações do Cronograma…" });
     var pedido = ++raPedido;
     api("resumo_acoes_pptx", raFiltros).then(function (r) {
       msg.textContent = r.mensagem;
       if (r.dados && pedido === raPedido) raMontar(r.dados);
     }).catch(function (e) { msg.textContent = "Erro ao gerar a apresentação: " + e; })
-      .finally(function () { botao.disabled = false; });
+      .finally(function () {
+        if (window.cgapeProgresso) window.cgapeProgresso.fechar();
+        botao.disabled = false;
+      });
   }
   // codigosRestricao (pedido do usuário em 20/11/2026): quando o overlay é
   // aberto pelo botão "AÇÕES EM MONITORAMENTO" do dash, chega aqui com os

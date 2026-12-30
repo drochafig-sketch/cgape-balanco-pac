@@ -54,6 +54,7 @@ import carregamento
 import chave_periodo
 import dica_objetos
 import relogio
+import progresso   # indicação de progresso na geração dos relatórios (30/12/2026)
 from registro import log, avisar_uma_vez
 
 # Garante que print() nunca derrube o programa por causa de um caractere
@@ -8119,8 +8120,17 @@ def _gerar_pdf(df, arquivo_pdf, colunas_detalhamento=None, secoes=None, financei
     secoes_ativas = (normalizar_secoes_relatorio(secoes_pac)
                      if (not secoes or secoes_pac) else set())
 
+    # Indicação de progresso (30/12/2026): a primeira consulta de cada seção
+    # ativa é o momento em que ela começa a ser montada.
+    _secoes_avisadas = set()
+    progresso.definir_total(len(secoes_ativas) + (1 if monitoramento is not None else 0) + 1)
+
     def secao_ativa(chave):
-        return chave in secoes_ativas
+        ativa = chave in secoes_ativas
+        if ativa and chave not in _secoes_avisadas:
+            _secoes_avisadas.add(chave)
+            progresso.etapa("Seção: " + SECOES_RELATORIO_POR_CHAVE.get(chave, {}).get("titulo", chave))
+        return ativa
 
     # Trabalha numa cópia: mais abaixo esta função CRIA colunas derivadas
     # (EMISSAO_OS_TEXTO) e preenche vazios com fillna direto no dataframe.
@@ -9863,6 +9873,7 @@ def _gerar_pdf(df, arquivo_pdf, colunas_detalhamento=None, secoes=None, financei
         MODO_CABECALHO_PDF = None
         elementos_mon = []
         if monitoramento is not None:
+            progresso.etapa("Seção: Ações em Monitoramento")
             elementos_mon = _modulo_monitoramento().elementos_pdf(
                 monitoramento, secoes_mon, _MarcadorGestao)
         if elementos_mon:
@@ -9888,10 +9899,18 @@ def _gerar_pdf(df, arquivo_pdf, colunas_detalhamento=None, secoes=None, financei
             desenhar_background_capa if secao_ativa(
                 "CAPA") else desenhar_cabecalho
         )
+        progresso.etapa("Montando as páginas do PDF")
+
+        def _com_pagina(desenho):
+            def _desenhar(canvas, doc_atual):
+                progresso.pagina(doc_atual.page)
+                return desenho(canvas, doc_atual)
+            return _desenhar
+
         doc.build(
             elements,
-            onFirstPage=fundo_primeira_pagina,
-            onLaterPages=desenhar_cabecalho,
+            onFirstPage=_com_pagina(fundo_primeira_pagina),
+            onLaterPages=_com_pagina(desenhar_cabecalho),
             canvasmaker=NumeradorPaginasGestaoCanvas,
         )
         MODO_CABECALHO_PDF = None
@@ -19203,6 +19222,15 @@ __JS_CARREGAMENTO__
     filtros = montarFiltrosAtuais();
 
     travarBotaoGerar("Gerando…");
+    // Janela de progresso (progresso.py, 30/12/2026). PDF e PPTX abrem antes
+    // o diálogo de salvar; o HTML vai direto para Downloads.
+    var progressoAberto = !!window.cgapeProgresso;
+    if (progressoAberto) {
+      window.cgapeProgresso.abrir(
+        escolha.formato === "pptx" ? "Gerando a apresentação PPTX"
+          : escolha.formato === "html" ? "Gerando a apresentação HTML" : "Gerando o relatório PDF",
+        { texto: (escolha.formato === "html" || window.PAC_MODO_WEB) ? "Preparando…" : "Escolha onde salvar o arquivo…" });
+    }
     var resultado;
     try {
       if (escolha.formato === "pptx") {
@@ -19216,10 +19244,12 @@ __JS_CARREGAMENTO__
         resultado = await baixarPDF("escolher_local_e_gerar", filtros, escolha.secoes);
       }
     } catch (erro) {
+      if (progressoAberto) window.cgapeProgresso.fechar();
       alert("Ocorreu um erro ao gerar:" + NL + NL + erro);
       destravarBotaoGerar();
       return;
     }
+    if (progressoAberto) window.cgapeProgresso.fechar();
     destravarBotaoGerar();
 
     if (!resultado || resultado.ok === false) {
@@ -20567,6 +20597,8 @@ __JS_CARREGAMENTO__
         # "Sticky nav" (07/12/2026): por último, quando os três dashes já
         # existem na página — ver JS_TOPO_COMPACTO_DASH.
         injetar += "\n<script>" + iv.JS_TOPO_COMPACTO + JS_TOPO_COMPACTO_DASH + "</script>"
+        # Janela de progresso da geração dos relatórios (30/12/2026).
+        injetar += "\n" + progresso.HTML_JANELA
         # Link do site (Render) no Acesso Rápido dos dashes — 19/12/2026.
         injetar += "\n<script>" + JS_ACESSO_RAPIDO_SITE + "</script>"
         # Interface mobile (15/12/2026): depois de todos os <style> injetados
@@ -21211,7 +21243,9 @@ def _api_prazos_relatorio(formato=None, ids=None, recorte=None):
         return dict(_SEM_ACESSO_PRAZOS)
     try:
         mod = _modulo_controle_prazos()
-        conteudo, ext, mime = mod.relatorio_bytes(formato, ids, recorte or "")
+        with progresso.acompanhar("Gerando o relatório do Controle de Prazos",
+                                  texto=f"Montando o {str(formato or '').upper()} com {len(ids or [])} ação(ões)"):
+            conteudo, ext, mime = mod.relatorio_bytes(formato, ids, recorte or "")
         import relatorio_prazos
         nome = relatorio_prazos.nome_arquivo(ext)
         if MODO_WEB:
@@ -21790,6 +21824,10 @@ def abrir_interface_filtros(df_base):
         def iniciar_geracao(self, filtros):
             return _api_iniciar_geracao(filtros)
 
+        def progresso_geracao(self):
+            # lido pela janela de progresso (progresso.HTML_JANELA) a cada 0,5 s
+            return progresso.ler()
+
         def aviso_qualidade(self, filtros):
             return _api_aviso_qualidade(filtros)
 
@@ -21889,12 +21927,13 @@ def abrir_interface_filtros(df_base):
                     arquivo_pdf = caminho_recurso(nome_arquivo_pdf)
                     fallback_usado = True
 
-                _gerar_pdf(
-                    df, arquivo_pdf, filtros.get(
-                        "COLUNAS_DETALHAMENTO"), secoes,
-                    financeiro_detalhado=filtros.get("FINANCEIRO_DETALHADO"),
-                    monitoramento=filtros.get("MONITORAMENTO"),
-                )
+                with progresso.acompanhar("Gerando o relatório PDF"):
+                    _gerar_pdf(
+                        df, arquivo_pdf, filtros.get(
+                            "COLUNAS_DETALHAMENTO"), secoes,
+                        financeiro_detalhado=filtros.get("FINANCEIRO_DETALHADO"),
+                        monitoramento=filtros.get("MONITORAMENTO"),
+                    )
                 return {"ok": True, "arquivo": arquivo_pdf, "fallback": fallback_usado}
             except Exception as erro:
                 import traceback
@@ -21935,8 +21974,9 @@ def abrir_interface_filtros(df_base):
                 if not caminho_escolhido.lower().endswith(".pptx"):
                     caminho_escolhido += ".pptx"
 
-                conteudo = _construir_pptx_analise_financeira_bytes(
-                    filtros, secoes)
+                with progresso.acompanhar("Gerando a apresentação PPTX"):
+                    conteudo = _construir_pptx_analise_financeira_bytes(
+                        filtros, secoes)
                 with open(caminho_escolhido, "wb") as f:
                     f.write(conteudo)
                 if os.name == "nt":
@@ -21958,8 +21998,9 @@ def abrir_interface_filtros(df_base):
             # filtros_mon: filtros do overlay de Monitoramento, ver
             # _construir_html_analise_financeira_bytes.
             try:
-                conteudo = _construir_html_analise_financeira_bytes(
-                    filtros, secoes, filtros_mon)
+                with progresso.acompanhar("Gerando a apresentação HTML", unidade="recortes"):
+                    conteudo = _construir_html_analise_financeira_bytes(
+                        filtros, secoes, filtros_mon)
                 pasta_destino = (
                     PASTA_DOWNLOADS_PADRAO if os.path.isdir(
                         PASTA_DOWNLOADS_PADRAO) else PASTA_BASE

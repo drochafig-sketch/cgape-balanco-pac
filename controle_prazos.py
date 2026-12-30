@@ -2227,7 +2227,11 @@ HTML_JANELA = r"""
     var rotulo = botao.querySelector("span").textContent;
     todos.forEach(function (b) { b.disabled = true; });
     botao.querySelector("span").textContent = "gerando…";
+    // janela de progresso (progresso.py, 30/12/2026)
+    if (window.cgapeProgresso) window.cgapeProgresso.abrir("Gerando o relatório do Controle de Prazos",
+      { texto: "Montando o " + String(formato).toUpperCase() + " com " + ids.length + (ids.length === 1 ? " ação" : " ações") });
     var fim = function (msg) {
+      if (window.cgapeProgresso) window.cgapeProgresso.fechar();
       todos.forEach(function (b) { b.disabled = false; });
       botao.querySelector("span").textContent = rotulo;
       if (msg) avisar(msg);

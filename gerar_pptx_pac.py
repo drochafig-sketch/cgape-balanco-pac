@@ -45,6 +45,8 @@ import sys
 import threading
 import unicodedata
 
+import progresso
+
 import pandas as pd
 from pptx import Presentation
 from pptx.util import Emu, Pt
@@ -3323,6 +3325,9 @@ def _montar_html_variante(df, filtros, secoes, fichas_cartoes, comuns, rotulo_ge
     MON_* entram em CHAVES_HTML_SEM_DADOS (mesmo mecanismo de cache já
     usado por ORGANOGRAMA/FLUXO_TRABALHO/Canva) e saem idênticas em toda
     gestão/secretaria."""
+    # Indicação de progresso (30/12/2026): cada chamada é um recorte.
+    progresso.etapa("Montando: " + " · ".join(
+        [t for t in (rotulo_gestao, secretaria, fase or status) if t] or ["todas as ações"]))
     m = calcular_metricas(df)
     if metricas_saida is not None:
         metricas_saida[chave_gestao] = m
@@ -5220,6 +5225,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
         # 15/11/2026.
         partes_monitoramento = None
         if (not secoes) or any(c in CHAVES_MONITORAMENTO for c in secoes):
+            progresso.etapa("Calculando as Ações em Monitoramento", avancar=False)
             try:
                 ra = _modulo_resumo_acoes()
                 caminho_ra = ra.caminho_planilha()
@@ -6672,8 +6678,13 @@ def montar_apresentacao(df, filtros=None, secoes=None):
                 "TABELA_RESUMO": slide_5_tabela_resumo_fonte, "QUADRO_FASE": slide_quadro_resumo_fase,
                 "DETALHE_EIXO": slide_6_por_eixo,
                 "MAIORES_ACOES": slide_7_top10, "PENDENCIAS": slide_8_pendencias, "SINTESE": slide_9_sintese}
+    # Indicação de progresso (30/12/2026): um passo por slide + salvar.
+    a_desenhar = [c for c in escolhidas if c in desenhar]
+    titulos = {s["chave"]: s["titulo"] for s in SLIDES_APRESENTACAO}
+    progresso.definir_total(len(a_desenhar) + 1)
     for chave in escolhidas:
         if chave in desenhar:  # seções só do HTML (SLIDES_SO_NO_HTML) não têm slide
+            progresso.etapa("Slide: " + titulos.get(chave, chave))
             desenhar[chave](prs, m)
 
     return prs, m
@@ -6686,6 +6697,7 @@ def gerar_pptx_bytes(df, filtros=None, secoes=None):
     # o PDF (_api_gerar_pdf_bytes).
     import io
     prs, m = montar_apresentacao(df, filtros, secoes)
+    progresso.etapa("Salvando o arquivo")
     buffer = io.BytesIO()
     prs.save(buffer)
     return buffer.getvalue(), m
