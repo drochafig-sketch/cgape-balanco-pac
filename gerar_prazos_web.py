@@ -24,21 +24,26 @@ def montar(dados: dict, situacao_em) -> dict:
             "itens": [{k: v for k, v in r.items() if k not in FORA} for r in dados.get("itens", [])]}
 
 
+def gerar():
+    """(cópia para o site, aviso). OSError se o cadastro não puder ser lido
+    ou estiver vazio. Usada também por enviar_prazos_render.py (30/12/2026)."""
+    dados, caminho, aviso, da_rede = cp._carregar()
+    if not caminho or not dados.get("itens"):
+        raise OSError("cadastro do Controle de Prazos não encontrado ou vazio")
+    situacao = cp.relogio.agora_bahia().replace(tzinfo=None) if da_rede else cp._data_dos_dados(caminho, dados)
+    return montar(dados, situacao), aviso
+
+
 def main() -> int:
     try:
-        dados, caminho, aviso, da_rede = cp._carregar()
+        saida, aviso = gerar()
     except OSError as exc:
         print(f"Nada foi gerado: {exc}")
         return 1
-    if not caminho or not dados.get("itens"):
-        print("Nada foi gerado: cadastro do Controle de Prazos não encontrado ou vazio.")
-        return 1
-    situacao = cp.relogio.agora_bahia().replace(tzinfo=None) if da_rede else cp._data_dos_dados(caminho, dados)
-    saida = montar(dados, situacao)
     destino = os.path.join(os.path.dirname(cp.caminho_reserva_dados()), "prazos_web.json")
     cp._gravar_json_atomico(destino, saida)
     print(f"Gerado com {len(saida['itens'])} ação(ões), revisão {saida['revisao']}, "
-          f"dados de {situacao:%d/%m/%Y %H:%M}: {destino}")
+          f"dados de {saida['situacao_em'] or '?'}: {destino}")
     if aviso:
         print(f"Atenção: {aviso}.")
     return 0

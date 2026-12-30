@@ -252,6 +252,26 @@ function Importar-Cronograma {
     else { Registrar "Acoes do Cronograma commitada, mas o envio ao GitHub falhou (tenta de novo no proximo ciclo): $msg" }
 }
 
+# ---- 1d) Controle de Prazos -> site (Render), a cada 10 min (30/12/2026) ----
+# Nao passa pelo Git (o GitHub e publico): enviar_prazos_render.py grava o
+# Secret File prazos_web.json pela API do Render e pede deploy, so quando o
+# cadastro mudou. Chave da API fora do Git (%LOCALAPPDATA%\CGAPE\render_api.json).
+$script:ProximoPrazosRender = [datetime]::MinValue
+$script:AvisouPrazosRender = $false
+function Enviar-PrazosRender {
+    if ((Get-Date) -lt $script:ProximoPrazosRender) { return }
+    $script:ProximoPrazosRender = (Get-Date).AddSeconds(600)
+    $script_ = Join-Path $Repo "enviar_prazos_render.py"
+    if (-not (Test-Path $Python) -or -not (Test-Path $script_)) { return }
+    $saida = (& $Python $script_ --se-mudou 2>$null) -join " "
+    $codigo = $LASTEXITCODE
+    if ($codigo -eq 0) { Registrar "Controle de Prazos enviado ao site (Render): $saida" }
+    elseif ($codigo -eq 2) {
+        if (-not $script:AvisouPrazosRender) { Registrar "Controle de Prazos no site: $saida"; $script:AvisouPrazosRender = $true }
+    }
+    elseif ($codigo -ne 3) { Registrar "Controle de Prazos no site: $saida (tenta de novo em 10 min)" }
+}
+
 # ---- 1c) Relatorio Diario da SEAP -> pasta do Sistema Prisional (15 min; 2 min das 16h as 19h) --
 # Nao passa pelo Git: o PDF vai direto para X:\COAPI 2\...\RELATORIOS ESTATISTICOS.
 $script:ProximoSeap = [datetime]::MinValue
@@ -620,6 +640,7 @@ while ($true) {
         }
         Enviar-Planilha
         Importar-Cronograma
+        Enviar-PrazosRender
         Baixar-RelatorioSeap
         Atualizar-PaineisDoc
         if ($script:PrecisaExe) { Gerar-Exe }

@@ -149,7 +149,21 @@ para quem entra com login:
    com esse conteúdo. Salve e publique.
 3. Apague o arquivo local.
 
-A cópia não se atualiza sozinha: repita os passos quando o cadastro mudar.
+**Envio automático (30/12/2026):** o vigia (`VIGIAR_GITHUB.ps1`) roda
+`enviar_prazos_render.py --se-mudou` a cada 10 minutos. Quando o cadastro
+muda, o script grava o Secret File `prazos_web.json` pela API do Render e pede
+um deploy novo. Para ligar, na máquina do vigia:
+
+1. No Render: **Account Settings** → **API Keys** → **Create API Key**.
+2. Crie `%LOCALAPPDATA%\CGAPE\render_api.json` (fora do projeto e do Git):
+   `{"api_key": "rnd_...", "servico_id": ""}`
+3. `python enviar_prazos_render.py --listar` mostra os serviços; ponha o id
+   do site em `servico_id`.
+4. `python enviar_prazos_render.py` envia agora, para conferir.
+
+A chave dá acesso à conta do Render: não a ponha no projeto nem a envie a
+ninguém. Cada máquina que roda o vigia precisa do próprio arquivo; sem ele, o
+vigia só registra no log que o envio não está configurado.
 
 ### Senhas que estavam no histórico do git
 
