@@ -370,6 +370,7 @@ def api_criar_usuario(sessao: dict | None, payload: dict | None) -> dict:
             por=admin_user,
             permissoes=p.get("permissoes"),
             cargo=p.get("cargo") or "",
+            email=p.get("email") or "",
             observacao=p.get("observacao") or "",
             exigir_troca=bool(p.get("exigir_troca", True)),
             dias_validade=p.get("dias_validade"),
@@ -395,6 +396,7 @@ def api_alterar_usuario(sessao: dict | None, payload: dict | None) -> dict:
             por=admin_user,
             permissoes=p.get("permissoes"),
             cargo=p.get("cargo"),
+            email=p.get("email"),
             observacao=p.get("observacao"),
             forcar_troca_senha=p.get("forcar_troca_senha"),
         )
@@ -583,13 +585,13 @@ def gerar_relatorio_xlsx_bytes(sessao: dict | None, pasta_base: str) -> tuple[by
     # Aba 1: Usuários
     ws_u = wb.active
     ws_u.title = "Usuarios_e_Permissoes"
-    ws_u.append(["Usuário (Login)", "Nome", "Perfil", "Cargo / Setor", "Ativo", "Seções Liberadas",
+    ws_u.append(["Usuário (Login)", "Nome", "E-mail", "Perfil", "Cargo / Setor", "Ativo", "Seções Liberadas",
                  "Editar Prazos", "Alerta DOE", "Módulo Restrito Prazos", "Troca de Senha Pendente",
                  "Expira em", "Bloqueado", "Total Logins", "Último Login", "Senha Alterada em", "Observação"])
     for u in snap["usuarios"]:
         pm = u.get("permissoes") or {}
         ws_u.append([
-            u["usuario"], u["nome"], u["perfil"], u.get("cargo") or "",
+            u["usuario"], u["nome"], u.get("email") or "", u["perfil"], u.get("cargo") or "",
             "SIM" if u["ativo"] else "NÃO", ", ".join(u["secoes"]),
             "SIM" if pm.get("editar_prazos") else "NÃO",
             "SIM" if pm.get("alerta_doe") else "NÃO",
@@ -602,7 +604,7 @@ def gerar_relatorio_xlsx_bytes(sessao: dict | None, pasta_base: str) -> tuple[by
             _fmt_iso_br(u.get("senha_alterada_em")),
             u.get("observacao") or "",
         ])
-    estilizar(ws_u, [22, 26, 12, 20, 10, 20, 14, 14, 20, 20, 20, 12, 13, 22, 22, 32])
+    estilizar(ws_u, [22, 26, 34, 12, 20, 10, 20, 14, 14, 20, 20, 20, 12, 13, 22, 22, 32])
 
     # Aba 2: Auditoria de Acessos e Edições
     ws_e = wb.create_sheet("Acessos_e_Edicoes")
@@ -878,7 +880,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
             <button type="button" class="adm-pilula" data-f="PROVISORIA">Senha Provisória</button>
             <button type="button" class="adm-pilula" data-f="BLOQUEADOS">Bloqueados / Expirados</button>
             <button type="button" class="adm-pilula" data-f="INATIVOS">Inativos</button>
-            <input type="search" id="admBuscaUsuario" class="adm-input" aria-label="Buscar usuário por nome, login ou cargo" style="margin-left:auto;min-width:240px" placeholder="Buscar nome, login ou cargo...">
+            <input type="search" id="admBuscaUsuario" class="adm-input" aria-label="Buscar usuário por nome, login, cargo ou e-mail" style="margin-left:auto;min-width:240px" placeholder="Buscar nome, login, cargo ou e-mail...">
           </div>
           <div class="adm-tabela-wrap">
             <table class="adm-tb">
@@ -1072,6 +1074,10 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
         <div class="adm-campo">
           <label for="usrCargo">Cargo / Coordenação (opcional)</label>
           <input type="text" id="usrCargo" class="adm-input" placeholder="Ex.: Coordenador COAPI">
+        </div>
+        <div class="adm-campo">
+          <label for="usrEmail">E-mail (opcional)</label>
+          <input type="email" id="usrEmail" class="adm-input" placeholder="nome.sobrenome@casacivil.ba.gov.br" autocapitalize="off" spellcheck="false">
         </div>
       </div>
 
@@ -1422,7 +1428,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
       if (filtroUsr === "ADMINS" && u.perfil !== "admin") return false;
       if (filtroUsr === "PROVISORIA" && !u.trocar_senha) return false;
       if (filtroUsr === "BLOQUEADOS" && !(u.bloqueado_ativo || u.provisoria_expirada)) return false;
-      if (q && (u.usuario + " " + u.nome + " " + (u.cargo || "")).toLowerCase().indexOf(q) === -1) return false;
+      if (q && (u.usuario + " " + u.nome + " " + (u.cargo || "") + " " + (u.email || "")).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
 
@@ -1456,7 +1462,8 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
 
       return "<tr>" +
         "<td><b>" + esc(u.nome) + "</b>" + (ehProprio ? ' <span class="adm-tag adm-tag-verde">Você</span>' : "") +
-        "<br><small style='color:var(--adm-muted)'>" + esc(u.usuario) + (u.cargo ? " · " + esc(u.cargo) : "") + "</small></td>" +
+        "<br><small style='color:var(--adm-muted)'>" + esc(u.usuario) + (u.cargo ? " · " + esc(u.cargo) : "") + "</small>" +
+        (u.email ? "<br><small style='color:var(--adm-muted)'>✉ " + esc(u.email) + "</small>" : "") + "</td>" +
         "<td>" + tagPerfil + "</td>" +
         "<td>" + secs + "</td>" +
         "<td>" + permsHtml.join(" ") + "</td>" +
@@ -1567,6 +1574,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
     document.getElementById("usrNome").value = "";
     document.getElementById("usrPerfil").value = "usuario";
     document.getElementById("usrCargo").value = "";
+    document.getElementById("usrEmail").value = "";
     document.getElementById("usrObs").value = "";
     document.querySelectorAll('input[name="usrSec"]').forEach(function (c) {
       c.checked = (c.value === "PAC" || c.value === "MON");
@@ -1596,6 +1604,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
     document.getElementById("usrNome").value = u.nome || "";
     document.getElementById("usrPerfil").value = u.perfil || "usuario";
     document.getElementById("usrCargo").value = u.cargo || "";
+    document.getElementById("usrEmail").value = u.email || "";
     document.getElementById("usrObs").value = u.observacao || "";
     document.querySelectorAll('input[name="usrSec"]').forEach(function (c) {
       c.checked = (u.secoes || []).indexOf(c.value) !== -1;
@@ -1635,6 +1644,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
         nome: document.getElementById("usrNome").value.trim(),
         perfil: document.getElementById("usrPerfil").value,
         cargo: document.getElementById("usrCargo").value.trim(),
+        email: document.getElementById("usrEmail").value.trim(),
         observacao: document.getElementById("usrObs").value.trim(),
         secoes: secoes,
         permissoes: perms,
@@ -1658,6 +1668,7 @@ html:not([data-tema="escuro"]) .adm-tag-vermelho { color: #B71C1C; background: #
         nome: document.getElementById("usrNome").value.trim(),
         perfil: document.getElementById("usrPerfil").value,
         cargo: document.getElementById("usrCargo").value.trim(),
+        email: document.getElementById("usrEmail").value.trim(),
         observacao: document.getElementById("usrObs").value.trim(),
         secoes: secoes,
         permissoes: perms,

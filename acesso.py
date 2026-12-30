@@ -993,6 +993,17 @@ def _validar_login(chave: str) -> str:
     return chave
 
 
+def _validar_email(email) -> str:
+    """E-mail opcional do usuário: vazio é aceito; senão, formato simples
+    nome@dominio.tld, guardado em minúsculas."""
+    texto = str(email or "").strip().lower()
+    if not texto:
+        return ""
+    if len(texto) > 120 or not re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}", texto):
+        raise ValueError("e-mail inválido (use o formato nome@dominio.gov.br)")
+    return texto
+
+
 TAMANHO_MINIMO_PROVISORIA = 8
 
 
@@ -1031,8 +1042,10 @@ def criar_usuario(
     observacao="",
     exigir_troca=True,
     dias_validade=None,
+    email="",
 ):
     chave = _validar_login(usuario)
+    email = _validar_email(email)
     if perfil not in PERFIS:
         raise ValueError("perfil inválido")
     _validar_senha_definida_pelo_admin(senha_provisoria, chave, exigir_troca)
@@ -1052,6 +1065,7 @@ def criar_usuario(
             "secoes": secoes,
             "permissoes": perms,
             "cargo": str(cargo or "").strip(),
+            "email": email,
             "observacao": str(observacao or "").strip(),
             "ativo": True,
             **_novo_hash(senha_provisoria),
@@ -1124,8 +1138,10 @@ def alterar_usuario(
     observacao=None,
     novo_usuario=None,
     forcar_troca_senha=None,
+    email=None,
 ):
     chave = str(usuario or "").strip().lower()
+    email = _validar_email(email) if email is not None else None
     ator = str(por or "").strip().lower()
     nova_chave = _validar_login(novo_usuario) if (novo_usuario and str(novo_usuario).strip().lower() != chave) else None
 
@@ -1181,6 +1197,9 @@ def alterar_usuario(
         if cargo is not None and str(cargo).strip() != str(r.get("cargo") or ""):
             r["cargo"] = str(cargo).strip()
             mudancas.append("cargo atualizado")
+        if email is not None and email != str(r.get("email") or ""):
+            r["email"] = email
+            mudancas.append("e-mail atualizado")
         if observacao is not None and str(observacao).strip() != str(r.get("observacao") or ""):
             r["observacao"] = str(observacao).strip()
             mudancas.append("observação atualizada")
@@ -1270,6 +1289,7 @@ def listar_usuarios():
             "nome": r.get("nome") or chave,
             "perfil": r.get("perfil") or "usuario",
             "cargo": r.get("cargo") or "",
+            "email": r.get("email") or "",
             "observacao": r.get("observacao") or "",
             "secoes": [s for s in (r.get("secoes") or SECOES_TODAS) if s in SECOES_TODAS],
             "permissoes": permissoes_de_registro(chave, r),
