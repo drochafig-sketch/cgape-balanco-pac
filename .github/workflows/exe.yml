@@ -8,7 +8,7 @@ name: Gerar .exe
 on:
   push:
     branches: [master]
-    paths: ["**.py", "*.spec", "requirements.txt", ".github/workflows/exe.yml"]
+    paths: ["**.py", "*.spec", "requirements-exe.txt", ".github/workflows/exe.yml"]
   workflow_dispatch:
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
             echo "::error title=pip install $*::$msg"
             return 1
           }
-          instalar -r requirements.txt
+          instalar -r requirements-exe.txt
           instalar flask==3.1.2 waitress==3.0.2
 
       # cada falha vira uma anotação (visível na página da execução)
