@@ -732,6 +732,92 @@ def _ra_linha_tempo(df, eixos):
     return {"marcos": [[k, rot] for k, rot in marcos], "eixos": saida}
 
 
+def _ra_mapa_municipios(df, v_inv=None, v_valor=None, e_orc=None):
+    """Mapa da distribuição do investimento por município do recorte:
+    {data-k do desenho do mapa: [valor total, ações, tem orçamento,
+    investimento, orçamento das ações sem investimento]} — o do dash
+    (_ra_graficos) e o do HTML, ao lado da previsão de conclusão
+    (_html_mapa_conclusao, pedido do usuário em 02/01/2027)."""
+    mapa = {}
+    if "Município" not in df.columns or not len(df):
+        return mapa
+    if v_inv is None:
+        v_inv, v_valor = agrupamentos.numeros(df["_inv"]), agrupamentos.numeros(df["_valor"])
+        e_orc = df["_orc"].to_numpy(dtype=bool)
+    chave_de = {nome: _ra_chave_mapa(nome) for nome in df["Município"].unique()}
+    por_municipio = agrupamentos.posicoes(df["Município"].map(chave_de))
+    for k in sorted(por_municipio):
+        if k:
+            ix = por_municipio[k]
+            mapa[k] = [float(v_valor[ix].sum()), int(len(ix)), bool(e_orc[ix].any()),
+                       float(v_inv[ix].sum()), float(v_valor[ix][e_orc[ix]].sum())]
+    return mapa
+
+
+# Cores do mapa por município (as mesmas do dash: RA_MAPA_RAMPA/raMapaCores
+# no JS da janela) — rampa de um tom, do claro ao escuro, classes por quintil
+RA_MAPA_RAMPA = ["#CFE0F1", "#9DC1E4", "#5F9AD0", "#2F6FB3", "#0B4A8A"]
+RA_MAPA_SEM_ACAO = "#E7EBF0"
+
+
+def _ra_mapa_classes(mapa):
+    """(cor de cada município, legenda [(cor, texto)]) com as quebras por
+    quintil dos municípios com valor — a mesma conta de raPintarMapa (dash)."""
+    vals = sorted(v[0] for v in mapa.values() if v[0] > 0)
+    n = len(RA_MAPA_RAMPA)
+    quebras = []
+    for q in range(1, n):
+        v = vals[min(len(vals) - 1, int(len(vals) * q / n))] if vals else 0
+        if v > 0 and v not in quebras:
+            quebras.append(v)
+    primeira = n - 1 - len(quebras)
+
+    def classe(v):
+        c = 0
+        while c < len(quebras) and v >= quebras[c]:
+            c += 1
+        return min(c + primeira, n - 1)
+
+    cores = {k: (RA_MAPA_RAMPA[classe(v[0])] if v[0] > 0 else RA_MAPA_SEM_ACAO) for k, v in mapa.items()}
+    limites = [0] + quebras
+    legenda = []
+    for i, ini in enumerate(limites):
+        fim = limites[i + 1] if i + 1 < len(limites) else None
+        txt = ((f"até {_ra_rs(fim)}" if i == 0 else f"{_ra_rs(ini)} a {_ra_rs(fim)}") if fim
+               else f"acima de {_ra_rs(ini)}")
+        legenda.append((RA_MAPA_RAMPA[primeira + i], txt))
+    legenda.append((RA_MAPA_SEM_ACAO, "sem ação"))
+    return cores, legenda
+
+
+def _html_mapa_conclusao(mapa, fe="", fx="", fo=""):
+    """Mapa "Distribuição do investimento por município" do HTML das Ações em
+    Monitoramento, ao lado do gráfico da previsão de conclusão (16:9) e logo
+    abaixo dele no celular — pedido do usuário em 02/01/2027; o mesmo mapa
+    do dash. O desenho é o da página (.ra-mapa-guarda, copiado pelo JS em
+    ligarMapaConc); aqui vão só as cores e as dicas do recorte. fe/fx/fo:
+    eixo, secretaria e objeto do recorte (o clique num município abre os
+    cards das ações dele, como as células dos quadros)."""
+    if not mapa:
+        return ""
+    cores, legenda = _ra_mapa_classes(mapa)
+    dados = {k: [cores[k], _ra_rs(v[0]) + ("*" if v[2] else ""), _ra_rs(v[3]), _ra_rs(v[4]), _ra_qtd(v[1])]
+             for k, v in mapa.items()}
+    n = sum(1 for v in mapa.values() if v[0] > 0)
+    json_mapa = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    itens = "".join(f'<span><i style="background:{cor}"></i>{_esc(txt)}</span>' for cor, txt in legenda)
+    return ('<section class="ra-cm" '
+            f'data-fe="{_esc(fe)}" data-fx="{_esc(fx)}" data-fo="{_esc(fo)}">'
+            '<div class="ra-conc-tit"><div><h2>DISTRIBUIÇÃO DO INVESTIMENTO POR MUNICÍPIO</h2>'
+            f'<small>{n} município{"s" if n != 1 else ""} com valor no recorte'
+            '<span class="so-tela"> · clique num município para ver as ações</span></small></div></div>'
+            '<div class="ra-cm-slot"></div>'
+            f'<div class="ra-cm-leg">{itens}</div>'
+            '<div class="ra-cm-nota">Cor pelo valor total (investimento + orçamento das ações sem '
+            'investimento); classes por quintil.</div>'
+            f'<script type="application/json" class="ra-cm-dados">{json_mapa}</script></section>')
+
+
 def _ra_graficos(df, eixos):
     # Composição do VALOR TOTAL (mesma regra dos cards, pedido do usuário em
     # 19/11/2026): inv = Valor de Investimento; orc = Valor do Orçamento SÓ
@@ -763,17 +849,9 @@ def _ra_graficos(df, eixos):
         grupos.sort(key=lambda g: (-g["total"], -g["qtd"], g["nome"]))
         n_objetos = len(grupos)
         por_objeto = grupos[:RA_GRAFICO_MAX_OBJETOS]
-    mapa = {}
-    if "Município" in df.columns and len(df):
-        chave_de = {nome: _ra_chave_mapa(nome) for nome in df["Município"].unique()}
-        por_municipio = agrupamentos.posicoes(df["Município"].map(chave_de))
-        for k in sorted(por_municipio):
-            if k:
-                ix = por_municipio[k]
-                mapa[k] = [float(v_valor[ix].sum()), int(len(ix)), bool(e_orc[ix].any()),
-                           float(v_inv[ix].sum()), float(v_valor[ix][e_orc[ix]].sum())]
     return {"total": total, "eixos": por_eixo, "status": por_status,
-            "objetos": por_objeto, "n_objetos": n_objetos, "mapa": mapa,
+            "objetos": por_objeto, "n_objetos": n_objetos,
+            "mapa": _ra_mapa_municipios(df, v_inv, v_valor, e_orc),
             "linha_tempo": _ra_linha_tempo(df, eixos),
             "conclusao": _ra_conclusao_andamento(df)}
 
@@ -1623,8 +1701,10 @@ def _dados_cards_acoes(parte):
     # _fichas_mon_tabela)
     # "vn" (02/12/2026): investimento em número, pra ordenar os cards
     # (JS_CARDS_BUSCA) — "val" já vem formatado ("R$ 1,2 BI")
+    # "mk" (02/01/2027): município no desenho do mapa (_ra_chave_mapa, com os
+    # apelidos) — clique no mapa ao lado da previsão de conclusão do HTML
     campos = ["mu", "st", "ob", "nome", "mun", "ex", "ds", "av", "pz", "val", "orc",
-              "fs", "ei", "fx", "fi", "vn"]
+              "fs", "ei", "fx", "fi", "vn", "mk"]
     if parte.empty:
         return {"campos": campos, "acoes": []}
     objeto = (parte["_f_objeto"] if "_f_objeto" in parte.columns
@@ -1649,6 +1729,7 @@ def _dados_cards_acoes(parte):
              else pd.Series("", index=parte.index))
     municipio = (parte["Município"] if "Município" in parte.columns
                  else pd.Series("", index=parte.index))
+    chave_mapa = {m: (_ra_chave_mapa(m) if pd.notna(m) else "") for m in municipio.unique()}
 
     acoes = []
     for i in parte.index:
@@ -1667,6 +1748,7 @@ def _dados_cards_acoes(parte):
             str(parte.loc[i, "_f_status"]), str(parte.loc[i, "_eixo"]), str(f_sec.loc[i]),
             int(i),
             round(float(parte.loc[i, "_valor"]), 2),
+            chave_mapa.get(mu, ""),
         ])
     return {"campos": campos, "acoes": acoes}
 
@@ -2940,6 +3022,41 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
     }});
   }}
 
+  // Mapa da distribuição do investimento por município ao lado da previsão
+  // de conclusão (pedido do usuário em 02/01/2027): cópia do desenho da
+  // página (.ra-mapa-guarda), pintada com as cores do recorte (.ra-cm-dados:
+  // chave -> [cor, valor total, investimento, orçamento, ações]).
+  function ligarMapaConc(raiz){{
+    todos(raiz,".ra-cm").forEach(function(sec){{
+      var slot=sec.querySelector(".ra-cm-slot"),el=sec.querySelector(".ra-cm-dados");
+      if(!slot||!el||slot.querySelector("svg"))return;
+      var base=document.querySelector(".ra-mapa-guarda svg")||document.querySelector(".mapa-slot svg");
+      if(!base){{slot.innerHTML='<div class="ra-cm-vazio">Mapa indisponível</div>';return;}}
+      var M=JSON.parse(el.textContent),svg=base.cloneNode(true);
+      var rot=svg.querySelector(".mapa-rotulos");
+      if(rot)rot.parentNode.removeChild(rot);
+      svg.setAttribute("class","ra-cm-svg");
+      svg.setAttribute("aria-label","Mapa da distribuição do investimento por município");
+      todos(svg,"path").forEach(function(p){{
+        var d=M[p.dataset.k];
+        p.setAttribute("fill",d?d[0]:"{RA_MAPA_SEM_ACAO}");
+        p.removeAttribute("fill-opacity");
+        p.setAttribute("class",d?"com-acao":"");
+      }});
+      slot.appendChild(svg);
+      svg.addEventListener("mousemove",function(ev){{
+        var p=ev.target.closest("path");
+        if(!p){{dica.style.display="none";return;}}
+        var d=M[p.dataset.k];
+        mostrarDica("<b>"+p.dataset.n+"</b>"+(d
+          ?"<ul>"+linhaDica("Valor total",d[1])+linhaDica("Investimento",d[2])
+            +linhaDica("Orçamento (sem investimento)",d[3])+linhaDica("Ações",d[4])+"</ul>"
+          :"<div>sem ação no recorte</div>"),ev);
+      }});
+      svg.addEventListener("mouseleave",function(){{dica.style.display="none";}});
+    }});
+  }}
+
   function ligar(raiz){{
     todos(raiz,".det").forEach(function(b){{
       b.addEventListener("click",function(){{alternar(b);}});
@@ -2998,6 +3115,7 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
       b.addEventListener("blur",function(){{dica.style.display="none";}});
     }});
     ligarMapa(raiz);
+    ligarMapaConc(raiz);
   }}
   window.raLigar=ligar;
   ligar(document);
@@ -3130,6 +3248,32 @@ footer{{text-align:center;font-size:11.5px;color:var(--cinza);padding:0 0 24px}}
   document.addEventListener("keydown",function(ev){{
     var col=ev.target.closest&&ev.target.closest(".ra-conc-clic");
     if(col&&(ev.key==="Enter"||ev.key===" ")){{ev.preventDefault();abrirConclusao(col);}}
+  }});
+  // Clique num município do mapa ao lado da previsão de conclusão
+  // (02/01/2027): cards das ações dele no recorte (eixo/secretaria/objeto
+  // do recorte em data-fe/fx/fo, como nos quadros)
+  function abrirMunicipio(p){{
+    var sec=p.closest(".ra-cm");
+    if(!sec)return;
+    var fe=sec.dataset.fe||"",fx=sec.dataset.fx||"",fo=sec.dataset.fo||"",k=p.dataset.k;
+    dadosQuadros(sec).then(function(d){{
+      D=d;C={{}};(D.campos||[]).forEach(function(c,i){{C[c]=i;}});
+      var lista=D.acoes.filter(function(a){{
+        return a[C.mk]===k&&(!fe||a[C.ei]===fe)&&(!fx||a[C.fx]===fx)&&(!fo||a[C.ob]===fo);
+      }});
+      document.getElementById("ra-oc-titulo").textContent=p.dataset.n||"";
+      document.getElementById("ra-oc-sub").textContent=[fe,fx,fo,lista.length+(lista.length===1?" ação":" ações")].filter(Boolean).join(" · ");
+      document.getElementById("ra-oc-corpo").innerHTML=lista.map(card).join("")
+        ||'<div class="ra-oc-vazio">Nenhuma ação encontrada.</div>';
+      fundo.classList.add("aberta");
+    }});
+  }}
+  document.addEventListener("click",function(ev){{
+    var p=ev.target.closest&&ev.target.closest(".ra-cm-svg path.com-acao");
+    if(!p)return;
+    var dc=document.getElementById("dica");
+    if(dc)dc.style.display="none";
+    abrirMunicipio(p);
   }});
   if(fundo)fundo.addEventListener("click",function(ev){{if(ev.target===fundo)window.raOcFechar();}});
   document.addEventListener("keydown",function(e){{
@@ -3436,6 +3580,24 @@ CSS_CONC_HTML = """
 .conc-sem .ra-conc .ra-conc-sem-graf{display:flex}
 .conc-sem .ra-conc .ra-conc-tri-graf{display:none}
 @media print{.ra-conc{break-inside:avoid}}
+/* Mapa da distribuição do investimento por município: à direita da previsão
+   de conclusão na tela larga (16:9) e logo abaixo dela no celular — pedido
+   do usuário em 02/01/2027 */
+.ra-conc-duo{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:stretch;margin-bottom:22px}
+.ra-conc-duo>section{margin-bottom:0;min-width:0}
+.ra-conc-duo>section:only-child{grid-column:1/-1}
+.ra-cm{display:flex;flex-direction:column}
+.ra-cm-slot{flex:1;display:flex;align-items:center;justify-content:center;min-height:150px}
+.ra-cm-svg{width:100%;height:auto;max-height:250px;display:block}
+.ra-cm-svg path{stroke:#fff;stroke-width:.4}
+.ra-cm-svg path.com-acao{cursor:pointer}
+.ra-cm-svg path.com-acao:hover{stroke:var(--navy);stroke-width:1.4}
+.ra-cm-vazio{font-size:12.5px;color:var(--cinza)}
+.ra-cm-leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:11.5px;color:var(--cinza)}
+.ra-cm-leg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ra-cm-nota{margin-top:4px;font-size:11px;font-style:italic;color:var(--cinza)}
+@media (max-width:900px){.ra-conc-duo{grid-template-columns:1fr}}
+@media print{.ra-cm{break-inside:avoid}.ra-cm-svg{max-height:320px}}
 """
 
 
@@ -3696,11 +3858,23 @@ def _montar_recortes(caminho_base, dados, filtros, sufixo=None):
         bloco_total = f'<div class="cards">{pv["card_total_html"]}</div>' if pv.get("card_total_html") else ""
         # previsão de conclusão das obras em andamento, com a chave
         # Semestral, logo abaixo do total (pedido do usuário em 25/11/2026)
+        conc_html = mapa_html = ""
         try:
-            bloco_total += _html_conclusao_andamento(
+            conc_html = _html_conclusao_andamento(
                 _ra_conclusao_andamento(base_qd.iloc[dv["ids"]], com_ix=True), pos_qd)
         except Exception as exc:
             log.warning("[MONITORAMENTO] previsão de conclusão fora do HTML: %s", exc)
+        # ao lado dela (16:9) / logo abaixo (celular), o mapa da distribuição
+        # do investimento por município do recorte — o mesmo do dash (pedido
+        # do usuário em 02/01/2027)
+        try:
+            mapa_html = _html_mapa_conclusao(
+                _ra_mapa_municipios(base_qd.iloc[dv["ids"]]),
+                eixos[ie] if ie else "", secretarias[ix] if ix else "", objetos[io] if io else "")
+        except Exception as exc:
+            log.warning("[MONITORAMENTO] mapa por município fora do HTML: %s", exc)
+        if conc_html or mapa_html:
+            bloco_total += f'<div class="ra-conc-duo">{conc_html}{mapa_html}</div>'
         if dv.get("top30"):
             corpo = f'{corpo_filtros}{bloco_total}{bloco_quadros}{secoes_top30}'
         else:
