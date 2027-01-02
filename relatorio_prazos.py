@@ -677,7 +677,7 @@ def _html(linhas, res, info):
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="theme-color" content="#0B1F3F">
-<title>Relatório · Controle de Prazos</title>
+{interface_mobile.JS_TELA_LARGA}<title>Relatório · Controle de Prazos</title>
 <style>{_CSS_HTML}</style></head>
 <body>
 <header><div class="cab">

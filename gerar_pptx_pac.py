@@ -5459,7 +5459,7 @@ def montar_html_apresentacao(df, filtros=None, secoes=None, filtros_mon=None, pa
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
-<title>Apresentação CGAPE</title>
+{interface_mobile.JS_TELA_LARGA}<title>Apresentação CGAPE</title>
 <style>{css}{CSS_SLIDES_INSTITUCIONAIS}{CSS_SELETOR_GESTAO}{CSS_CARDS_OBJETO}{CSS_VISAO_GERAL_DASH}{chave_periodo.CSS}{dica_objetos.CSS}{css_monitoramento}{css_prazos}{_css_logo_pac()}{interface_mobile.CSS_BUSCA_HTML}{interface_mobile.CSS_APRESENTACAO}{CSS_IMPRESSAO}{ficha_pdf.CSS}</style>
 </head>
 <body>

@@ -57,6 +57,153 @@ JS_TECLADO = r"""
 """
 
 
+# HTML aberto no celular por um visualizador que IGNORA a <meta name="viewport">
+# (relato do usuário em 02/01/2027: a Apresentação aberta pelo visualizador do
+# app no celular aparecia como no computador — slide 16:9 pequeno, cards em 3
+# colunas). Esses visualizadores desenham a página com ~980px e encolhem. Se a
+# tela do aparelho é estreita (screen.width <= 900) e a janela bem mais larga
+# que ela, o HTML:
+#   - aplica zoom = janela / tela, para o conteúdo ter a largura do aparelho;
+#   - reavalia as @media de largura/altura com a medida do aparelho (o CSS
+#     do celular passa a valer) e faz o mesmo no window.matchMedia;
+#   - divide vw/vh pelo zoom (senão ficam maiores que a tela);
+#   - entrega aos scripts medidas em pixels da página (getBoundingClientRect,
+#     clientX/Y, innerWidth/innerHeight, elementFromPoint), para as dicas e
+#     menus aparecerem no lugar certo.
+# No Chrome, no computador e no programa a condição não vale e o script sai
+# sem mudar nada. Vai no <head>, antes de qualquer <style> e <script>.
+JS_TELA_LARGA = r"""<script>
+(function () {
+  var dIW = Object.getOwnPropertyDescriptor(window, 'innerWidth'), dIH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  if (!window.matchMedia || !window.screen || !dIW || !dIW.get || !dIH || !dIH.get) return;
+  function iwReal() { return dIW.get.call(window); }
+  function ihReal() { return dIH.get.call(window); }
+  function largo() { var sw = screen.width; return sw > 0 && sw <= 900 && iwReal() > sw * 1.15; }
+  if (!largo()) return;
+  var ORIG = window.matchMedia.bind(window), raiz = document.documentElement;
+  var z = 1, W = 0, H = 0, K = 1, ativo = false, regras = [], tamanhos = [], vistas = [], ouvintes = [];
+  function medir() {
+    ativo = largo();
+    z = ativo ? iwReal() / screen.width : 1;
+    W = iwReal() / z; H = ihReal() / z;
+  }
+  var GBCR = Element.prototype.getBoundingClientRect, EFP = document.elementFromPoint;
+  function medirK() {
+    if (!ativo) return 1;
+    var d = document.createElement('div');
+    d.style.cssText = 'position:absolute;left:0;top:0;width:100px;height:100px;visibility:hidden;pointer-events:none';
+    raiz.appendChild(d);
+    var k = GBCR.call(d).width / 100;
+    raiz.removeChild(d);
+    return k > 0 ? k : 1;
+  }
+  Element.prototype.getBoundingClientRect = function () {
+    var r = GBCR.call(this);
+    return K === 1 ? r : new DOMRect(r.x / K, r.y / K, r.width / K, r.height / K);
+  };
+  document.elementFromPoint = function (x, y) { return EFP.call(document, x * K, y * K); };
+  function envolver(alvo, nomes) {
+    nomes.forEach(function (p) {
+      var d = Object.getOwnPropertyDescriptor(alvo, p);
+      if (!d || !d.get) return;
+      Object.defineProperty(alvo, p, { configurable: true, enumerable: d.enumerable, set: d.set,
+        get: function () { var v = d.get.call(this); return K === 1 ? v : v / K; } });
+    });
+  }
+  envolver(window, ['innerWidth', 'innerHeight']);
+  envolver(MouseEvent.prototype, ['clientX', 'clientY', 'pageX', 'pageY', 'x', 'y']);
+  if (window.Touch) envolver(Touch.prototype, ['clientX', 'clientY', 'pageX', 'pageY']);
+
+  function px(v) { var n = parseFloat(v); return /em\s*$/.test(v) ? n * 16 : n; }
+  function avaliar(q) {
+    return String(q).split(',').some(function (m) {
+      m = m.trim().toLowerCase();
+      var neg = /^not\s/.test(m);
+      if (neg) m = m.slice(4);
+      if (/(^|\s)print(\s|$)/.test(m)) return neg;
+      var ok = true, re = /\(([^()]+)\)/g, x;
+      while ((x = re.exec(m))) {
+        var f = x[1].split(':'), k = f[0].trim(), v = (f[1] || '').trim();
+        if (k === 'max-width') ok = ok && W <= px(v);
+        else if (k === 'min-width') ok = ok && W >= px(v);
+        else if (k === 'max-height') ok = ok && H <= px(v);
+        else if (k === 'min-height') ok = ok && H >= px(v);
+        else if (k === 'orientation') ok = ok && v === (W > H ? 'landscape' : 'portrait');
+        else ok = ok && ORIG('(' + x[1] + ')').matches;
+      }
+      return neg ? !ok : ok;
+    });
+  }
+  var DIM = /width|height|orientation/, UNID = /(-?\d*\.?\d+)(d?vw|[dsl]?vh|vmin|vmax)\b/g;
+  function coletar(lista) {
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      if (r.media && r.cssRules && typeof r.conditionText === 'string' && DIM.test(r.media.mediaText))
+        regras.push({ r: r, t: r.media.mediaText });
+      if (r.style) for (var j = 0; j < r.style.length; j++) {
+        var p = r.style[j], v = r.style.getPropertyValue(p);
+        UNID.lastIndex = 0;
+        if (UNID.test(v)) tamanhos.push({ s: r.style, p: p, v: v, pr: r.style.getPropertyPriority(p) });
+      }
+      if (r.cssRules) coletar(r.cssRules);
+    }
+  }
+  function varrer() {
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var f = document.styleSheets[i];
+      if (vistas.indexOf(f) >= 0) continue;
+      vistas.push(f);
+      try { coletar(f.cssRules); } catch (e) {}
+    }
+  }
+  function aplicarZoom() {
+    raiz.style.zoom = ativo ? String(z) : '';
+    raiz.classList.toggle('tela-larga-celular', ativo);
+    K = medirK();
+  }
+  function aplicarCss() {
+    varrer();
+    regras.forEach(function (o) { o.r.media.mediaText = !ativo ? o.t : (avaliar(o.t) ? 'screen' : 'not all'); });
+    tamanhos.forEach(function (o) {
+      var v = !ativo ? o.v : o.v.replace(UNID, function (m, n, u) { return 'calc(' + n + u + ' / ' + z.toFixed(4) + ')'; });
+      o.s.setProperty(o.p, v, o.pr);
+    });
+  }
+  window.matchMedia = function (q) {
+    if (!DIM.test(q)) return ORIG(q);
+    var real = ORIG(q), fs = [];
+    var mql = {
+      media: q, onchange: null,
+      get matches() { return ativo ? avaliar(q) : real.matches; },
+      addEventListener: function (t, f) { if (t === 'change') fs.push(f); },
+      removeEventListener: function (t, f) { fs = fs.filter(function (g) { return g !== f; }); },
+      addListener: function (f) { fs.push(f); },
+      removeListener: function (f) { fs = fs.filter(function (g) { return g !== f; }); }
+    };
+    var antes = mql.matches;
+    function avisar() {
+      var m = mql.matches;
+      if (m === antes) return;
+      antes = m;
+      var ev = { matches: m, media: q };
+      fs.forEach(function (f) { f.call(mql, ev); });
+      if (mql.onchange) mql.onchange(ev);
+    }
+    ouvintes.push(avisar);
+    if (real.addEventListener) real.addEventListener('change', avisar);
+    return mql;
+  };
+  function tudo() { medir(); aplicarZoom(); aplicarCss(); ouvintes.forEach(function (f) { f(); }); }
+  medir();
+  aplicarZoom();
+  document.addEventListener('DOMContentLoaded', tudo);
+  window.addEventListener('load', tudo);
+  window.addEventListener('resize', tudo);
+})();
+</script>
+"""
+
+
 # Página Visão Geral: mesmo HTML na seção Detalhamento Financeiro do dash e na
 # Apresentação CGAPE (gerar_pptx_pac), então o ajuste é um só.
 _CSS_VISAO_GERAL_RETRATO = """

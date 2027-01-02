@@ -33,6 +33,7 @@ import ficha_pdf
 from registro import log
 
 import identidade_visual as iv
+import interface_mobile
 import relogio
 
 pac = None
@@ -3605,6 +3606,15 @@ CSS_CONC_HTML = """
 """
 
 
+# Só no HTML avulso (na Apresentação as mesmas regras já existem em
+# interface_mobile, sob .slide .mon-ra) — 02/01/2027: no celular o "R$ 53,64
+# BI*" e a nota de rodapé passavam da borda, e o botão de filtros (fixo, à
+# esquerda, logo abaixo do cabeçalho) cobria o começo do "Base completa.".
+CSS_MON_AVULSO_CELULAR = """
+@media screen and (max-width:768px){.destaque{gap:10px 20px}.destaque-valor{font-size:clamp(32px,11.5vw,60px)}.destaque-qtd{padding-left:14px}.destaque-qtd .destaque-valor{font-size:34px}.card-nota{padding-left:0;overflow-wrap:anywhere}.ra-recorte>.filtros{padding-left:52px;min-height:32px}}
+"""
+
+
 CSS_SELETOR_RECORTE = """
 /* Painel lateral (esquerda) no lugar da barra flutuante no rodapé — pedido
    do usuário em 18/11/2026: cobria conteúdo da página ao abrir perto do
@@ -3959,9 +3969,9 @@ def gerar_html_resumo_acoes(caminho_base, dados, filtros=None):
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ações em Monitoramento</title>
+{interface_mobile.JS_TELA_LARGA}<title>Ações em Monitoramento</title>
 <style>
-{p["css_bruto"]}{CSS_SELETOR_RECORTE}{chave_periodo.CSS}{CSS_CONC_HTML}{dica_objetos.CSS}{ficha_pdf.CSS}
+{p["css_bruto"]}{CSS_SELETOR_RECORTE}{chave_periodo.CSS}{CSS_CONC_HTML}{CSS_MON_AVULSO_CELULAR}{dica_objetos.CSS}{ficha_pdf.CSS}
 </style></head><body>
 <button type="button" class="btn-pdf" onclick="gerarPdf()" title="Imprime/salva em PDF o recorte selecionado, com o mapa, o gráfico, a avaliação e o detalhamento por status de cada município já abertos">Gerar PDF</button>
 <header><div><h1>{p["titulo"]}</h1><p>COORDENAÇÃO GERAL DE ACOMPANHAMENTO DE POLÍTICAS ESTRATÉGICAS</p></div>
