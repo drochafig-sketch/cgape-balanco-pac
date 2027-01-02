@@ -13872,7 +13872,15 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     letter-spacing: 0.02em;
     flex-shrink: 0;
     min-width: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
+  /* ícones das seções (02/01/2027), no lugar dos números 01–07 */
+  .ico-secao-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .ico-secao { width: 1em; height: 1em; display: block; fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .secao-num .ico-secao { width: 30px; height: 30px; }
   .secao-textos { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .secao-nome {
     font-size: 21px;
@@ -13940,7 +13948,11 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
     text-align: center;
     font-weight: 800;
     color: var(--cor-acento-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
+  .preview-nav-rapida button .nav-num .ico-secao { width: 20px; height: 20px; }
   .preview-nav-rapida button .nav-rotulo {
     max-width: 0;
     overflow: hidden;
@@ -14394,6 +14406,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
        configurarAccordionSecoes() no JS); cabeçalho mais compacto. --- */
     .preview-secao-titulo { padding: 12px 14px; gap: 10px; }
     .secao-num { font-size: 18px; min-width: 24px; }
+    .secao-num .ico-secao { width: 24px; height: 24px; }
     .secao-nome { font-size: 16px; }
     /* No celular só o nome da seção: a descrição tomava a tela inteira. */
     .secao-desc { display: none; }
@@ -14798,19 +14811,31 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
            só com os números — o nome abre na passagem do mouse); o clique reabre a
            seção se estiver recolhida e rola até ela; o chip da seção visível
            fica destacado (ver configurarAccordionSecoes() no JS). -->
+      <!-- Ícones das seções no lugar dos números 01–07 (pedido do usuário em
+           02/01/2027): desenhados uma vez aqui e usados no título de cada seção
+           e na barra de atalhos (<use href="#ico-secao-...">). -->
+      <svg class="ico-secao-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <symbol id="ico-secao-visao" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+        <symbol id="ico-secao-financeiro" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></symbol>
+        <symbol id="ico-secao-clausulas" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v4"/><path d="M12 18h.01"/></symbol>
+        <symbol id="ico-secao-secretaria" viewBox="0 0 24 24"><path d="M3 10 12 4l9 6z"/><path d="M5 10v8M9.7 10v8M14.3 10v8M19 10v8"/><path d="M3 21h18"/></symbol>
+        <symbol id="ico-secao-desempenho" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5.5"/><path d="M7.5 12.5l.9.6M12 8.5v1M16.5 12.5l-.9.6"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="ico-secao-tabela" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.8h18M9 9.5V20"/></symbol>
+        <symbol id="ico-secao-mapa" viewBox="0 0 24 24"><path d="M9 4 3 6.2v13.8l6-2.2 6 2.2 6-2.2V4l-6 2.2z"/><path d="M9 4v13.8M15 6.2V20"/></symbol>
+      </svg>
       <nav class="preview-nav-rapida" id="preview-nav-rapida" aria-label="Seções do dashboard">
-        <button type="button" data-alvo="secao-visao-geral"><span class="nav-num">01</span><span class="nav-rotulo">Visão geral</span></button>
-        <button type="button" data-alvo="secao-financeiro"><span class="nav-num">02</span><span class="nav-rotulo">Financeiro</span></button>
-        <button type="button" data-alvo="secao-clausulas"><span class="nav-num">03</span><span class="nav-rotulo">Cláusulas</span></button>
-        <button type="button" data-alvo="secao-secretaria"><span class="nav-num">04</span><span class="nav-rotulo">Secretaria | Executor</span></button>
-        <button type="button" data-alvo="secao-desempenho"><span class="nav-num">05</span><span class="nav-rotulo">Desempenho</span></button>
-        <button type="button" data-alvo="secao-tabela-acoes"><span class="nav-num">06</span><span class="nav-rotulo">Detalhamento das Ações</span></button>
-        <button type="button" data-alvo="secao-mapa"><span class="nav-num">07</span><span class="nav-rotulo">Mapa</span></button>
+        <button type="button" data-alvo="secao-visao-geral" title="Visão geral"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-visao"/></svg></span><span class="nav-rotulo">Visão geral</span></button>
+        <button type="button" data-alvo="secao-financeiro" title="Detalhamento Financeiro"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-financeiro"/></svg></span><span class="nav-rotulo">Financeiro</span></button>
+        <button type="button" data-alvo="secao-clausulas" title="Cláusulas Suspensivas por Executor"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-clausulas"/></svg></span><span class="nav-rotulo">Cláusulas</span></button>
+        <button type="button" data-alvo="secao-secretaria" title="Panorama por Secretaria | Executor"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-secretaria"/></svg></span><span class="nav-rotulo">Secretaria | Executor</span></button>
+        <button type="button" data-alvo="secao-desempenho" title="Índice de Desempenho por Secretaria"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-desempenho"/></svg></span><span class="nav-rotulo">Desempenho</span></button>
+        <button type="button" data-alvo="secao-tabela-acoes" title="Detalhamento das Ações"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-tabela"/></svg></span><span class="nav-rotulo">Detalhamento das Ações</span></button>
+        <button type="button" data-alvo="secao-mapa" title="Mapa de Investimentos por Município"><span class="nav-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-mapa"/></svg></span><span class="nav-rotulo">Mapa</span></button>
       </nav>
       <div id="dash-busca-vazia" role="status"></div>
       <div id="preview-nota-secretaria"></div>
       <section class="preview-secao" id="secao-visao-geral">
-        <h3 class="preview-secao-titulo"><span class="secao-num">01</span><span class="secao-textos"><span class="secao-nome">Visão geral</span><span class="secao-desc">Quantidade de ações e investimento do recorte, previsão de conclusão, resumo financeiro por fonte, panorama das fases e situação do Termo de Compromisso.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-visao"/></svg></span><span class="secao-textos"><span class="secao-nome">Visão geral</span><span class="secao-desc">Quantidade de ações e investimento do recorte, previsão de conclusão, resumo financeiro por fonte, panorama das fases e situação do Termo de Compromisso.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
       <div id="preview-cards"></div>
       <div class="preview-grid">
@@ -14849,7 +14874,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
       <!-- Logo abaixo da Visão geral — pedido do usuário em 18/11/2026 -->
       <section class="preview-secao" id="secao-financeiro">
-        <h3 class="preview-secao-titulo"><span class="secao-num">02</span><span class="secao-textos"><span class="secao-nome">Detalhamento Financeiro</span><span class="secao-desc">Investimento total, recursos contratados e a contratar por fonte, status das ações e composição por fase, eixo/executor e executor/objeto. Clique nos cards para abrir o detalhamento.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-financeiro"/></svg></span><span class="secao-textos"><span class="secao-nome">Detalhamento Financeiro</span><span class="secao-desc">Investimento total, recursos contratados e a contratar por fonte, status das ações e composição por fase, eixo/executor e executor/objeto. Clique nos cards para abrir o detalhamento.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div id="preview-panorama-carteira"></div>
         </div>
@@ -14857,14 +14882,14 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
 
       <!-- Antes do Panorama por Secretaria — pedido do usuário em 10/11/2026 -->
       <section class="preview-secao" id="secao-clausulas">
-        <h3 class="preview-secao-titulo"><span class="secao-num">03</span><span class="secao-textos"><span class="secao-nome">Cláusulas Suspensivas por Executor</span><span class="secao-desc">Ações com cláusula suspensiva ainda não retirada, agrupadas por executor, com a situação da vigência (vencida, vence em até 90 dias, no prazo, sem data) e filtro por fase.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-clausulas"/></svg></span><span class="secao-textos"><span class="secao-nome">Cláusulas Suspensivas por Executor</span><span class="secao-desc">Ações com cláusula suspensiva ainda não retirada, agrupadas por executor, com a situação da vigência (vencida, vence em até 90 dias, no prazo, sem data) e filtro por fase.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div id="preview-clausulas"></div>
         </div>
       </section>
 
       <section class="preview-secao" id="secao-secretaria">
-        <h3 class="preview-secao-titulo"><span class="secao-num">04</span><span class="secao-textos"><span class="secao-nome">Panorama por Secretaria | Executor</span><span class="secao-desc">Distribuição do investimento por fase em cada combinação Secretaria | Executor, separada por gestão estadual e federal.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-secretaria"/></svg></span><span class="secao-textos"><span class="secao-nome">Panorama por Secretaria | Executor</span><span class="secao-desc">Distribuição do investimento por fase em cada combinação Secretaria | Executor, separada por gestão estadual e federal.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div class="preview-legenda-fases">
             <span class="preview-legenda-fases-item"><span class="preview-legenda-fases-swatch" data-paleta="vermelho"></span>Selecionada</span>
@@ -14877,7 +14902,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       </section>
 
       <section class="preview-secao" id="secao-desempenho">
-        <h3 class="preview-secao-titulo"><span class="secao-num">05</span><span class="secao-textos"><span class="secao-nome">Índice de Desempenho por Secretaria</span><span class="secao-desc">Nota de 0 a 100 de cada Secretaria | Executor, da melhor para a pior. Combina status, fase, cláusula suspensiva, prazos, volume de ações e valor contratado.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-desempenho"/></svg></span><span class="secao-textos"><span class="secao-nome">Índice de Desempenho por Secretaria</span><span class="secao-desc">Nota de 0 a 100 de cada Secretaria | Executor, da melhor para a pior. Combina status, fase, cláusula suspensiva, prazos, volume de ações e valor contratado.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div class="preview-texto-explicativo">
             O índice combina Status, Fase, Cláusula Suspensiva, o tempo entre aviso de licitação, O.S. e
@@ -14893,7 +14918,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
            usuário em 01/12/2026 (como a das Ações em Monitoramento). A
            coluna Descrição fica fixa na rolagem lateral. -->
       <section class="preview-secao" id="secao-tabela-acoes">
-        <h3 class="preview-secao-titulo"><span class="secao-num">06</span><span class="secao-textos"><span class="secao-nome">Detalhamento das Ações</span><span class="secao-desc">Todas as ações do recorte em tabela: situação, prazos, pendências, valores e links. Clique no cabeçalho para ordenar e na linha para abrir a Ficha Cadastral.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-tabela"/></svg></span><span class="secao-textos"><span class="secao-nome">Detalhamento das Ações</span><span class="secao-desc">Todas as ações do recorte em tabela: situação, prazos, pendências, valores e links. Clique no cabeçalho para ordenar e na linha para abrir a Ficha Cadastral.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <style>
             .tab-topo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px;
@@ -14941,7 +14966,7 @@ def montar_html_painel(df_base, abrir_monitoramento=False, abrir_prazos=False, a
       </section>
 
       <section class="preview-secao" id="secao-mapa">
-        <h3 class="preview-secao-titulo"><span class="secao-num">07</span><span class="secao-textos"><span class="secao-nome">Mapa de Investimentos por Município</span><span class="secao-desc">Investimento por município da Bahia em faixas de valor. Passe o mouse para ver os objetos e clique para ver as ações.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
+        <h3 class="preview-secao-titulo"><span class="secao-num" aria-hidden="true"><svg class="ico-secao"><use href="#ico-secao-mapa"/></svg></span><span class="secao-textos"><span class="secao-nome">Mapa de Investimentos por Município</span><span class="secao-desc">Investimento por município da Bahia em faixas de valor. Passe o mouse para ver os objetos e clique para ver as ações.</span></span><span class="secao-seta" aria-hidden="true">▾</span></h3>
         <div class="preview-secao-corpo">
           <div id="preview-mapa"></div>
         </div>
