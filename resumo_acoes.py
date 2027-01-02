@@ -3579,6 +3579,10 @@ CSS_CONC_HTML = """
 .conc-sem .ra-conc .ra-conc-so-tri{display:none}
 .conc-sem .ra-conc .ra-conc-sem-graf{display:flex}
 .conc-sem .ra-conc .ra-conc-tri-graf{display:none}
+/* celular (02/01/2027): as colunas encolhiam até os rótulos se encostarem
+   ("Vencidas" x "1º tri"); o gráfico passa a rolar para o lado, com colunas
+   de no mínimo 58px — como na Apresentação (interface_mobile) */
+@media screen and (max-width:768px){.ra-conc-graf{overflow-x:auto;padding-bottom:4px}.ra-conc-col{flex:1 0 58px}}
 @media print{.ra-conc{break-inside:avoid}}
 /* Mapa da distribuição do investimento por município: à direita da previsão
    de conclusão na tela larga (16:9) e logo abaixo dela no celular — pedido

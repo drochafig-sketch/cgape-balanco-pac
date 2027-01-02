@@ -64,6 +64,16 @@ class MapaAoLadoDaConclusao(unittest.TestCase):
         self.assertIn("ligarMapaConc(raiz);", fonte)
         self.assertIn('closest(".ra-cm-svg path.com-acao")', fonte)
 
+    def test_rotulos_do_grafico_no_celular(self):
+        # HTML avulso no celular: as colunas encolhiam até os rótulos se
+        # encostarem ("Vencidas" x "1º tri"); agora o gráfico rola para o lado,
+        # como na Apresentação (pedido do usuário em 02/01/2027)
+        css = ra.CSS_CONC_HTML
+        m = re.search(r"@media screen and \(max-width:768px\)\{(.*?)\}\n", css)
+        self.assertIsNotNone(m)
+        self.assertIn(".ra-conc-graf{overflow-x:auto", m.group(1))
+        self.assertIn(".ra-conc-col{flex:1 0 58px", m.group(1))
+
 
 if __name__ == "__main__":
     unittest.main()
